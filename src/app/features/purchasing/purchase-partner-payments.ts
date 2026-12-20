@@ -21,7 +21,7 @@ import { pctLabel } from './purchase-nacalc-metrics';
   template: `
     @if (order().partnerCustomerId != null) {
       <section class="partner-money" aria-label="Partnerfinanciering en ontvangsten">
-        <header class="partner-money__head"><div><span class="eyebrow">Partnerfinanciering · inkomend</span><h3>{{ summary()?.partnerName || 'Samen inkopen' }}</h3></div><button class="btn btn--sm" type="button" [disabled]="loading()" (click)="load()">Vernieuwen</button></header>
+        <header class="partner-money__head"><div><span class="eyebrow">Partnerfinanciering · inkomend</span><h3>{{ summary()?.partnerName || 'Samen inkopen' }}</h3></div><button class="btn btn--sm" type="button" [disabled]="loading()" (click)="reloadFinancing()">Vernieuwen</button></header>
         @if (error()) { <p class="partner-money__error" role="alert">{{ error() }}</p> }
         @if (summary(); as summary) {
           <section class="money-section" aria-label="Financieringsafspraak">
@@ -192,6 +192,7 @@ export class PurchasePartnerPayments {
   received(view: SalesOrderView): void { this.invoiceSelection.set(view.order.id); this.selected.set(view); void this.load(); this.changed.emit(); }
   created(view: SalesOrderView): void { this.received(view); this.focusSelected(); }
   private focusSelected(): void { requestAnimationFrame(() => { const target = this.selectedInvoice()?.nativeElement; target?.scrollIntoView({ behavior: 'smooth', block: 'start' }); target?.focus({ preventScroll: true }); }); }
-  refresh(): void { void this.load(); this.changed.emit(); }
+  reloadFinancing(): void { void this.load(); void this.plan()?.load(); }
+  refresh(): void { this.closeInvoice(); void this.load(); this.changed.emit(); }
   stamp(instant: string, timeZone: string): string { try { return new Intl.DateTimeFormat('nl-BE', { timeZone, dateStyle: 'short', timeStyle: 'medium' }).format(new Date(instant)); } catch { return instant; } }
 }

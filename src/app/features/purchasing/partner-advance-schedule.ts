@@ -1,19 +1,20 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import type { PartnerAdvanceSchedule as Schedule, SalesOrderView } from '../../core/api/models';
+import type { PartnerAdvanceSchedule as Schedule, PartnerCostConfirmation, SalesOrderView } from '../../core/api/models';
 import { SourcingApi } from '../../core/api/sourcing-api';
 import { messageOf } from '../../core/api/errors';
 import { DateField } from '../../shared/date-field';
 import { DateNlPipe, EurPipe, NumPipe } from '../../shared/pipes';
-import { AdvanceScheduleDraft, cents, remainderRequest, resplitRemainder, scheduleConceptNote, scheduleDraft, scheduleDraftChanges, scheduleDraftStatus, schedulePreset, scheduleRemainder, scheduleRequest, scheduleRowAmounts, scheduleRowFixed, thirdsResplitAvailable } from './partner-advance-schedule-state';
+import { AdvanceScheduleDraft, cents, historicalRate, remainderRequest, resplitRemainder, scheduleConceptNote, scheduleDraft, scheduleDraftChanges, scheduleDraftStatus, schedulePreset, scheduleRemainder, scheduleRequest, scheduleRowAmounts, scheduleRowFixed, thirdsResplitAvailable } from './partner-advance-schedule-state';
 import { STATUS_LABEL } from '../sales/quote-status';
 import { Ui } from '../../shared/ui';
+import { PartnerCostChangeCard } from './partner-cost-change';
 
 @Component({
   selector: 'app-partner-advance-schedule',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { id: 'purchase-advance-invoices', tabindex: '-1' },
-  imports: [RouterLink, DateField, DateNlPipe, EurPipe, NumPipe],
+  imports: [RouterLink, DateField, DateNlPipe, EurPipe, NumPipe, PartnerCostChangeCard],
   template: `
     <section class="advance-plan" aria-label="Afzonderlijke voorschotfacturen">
       <header><h4><span class="step">2</span> Voorschotfacturen</h4>
@@ -21,8 +22,12 @@ import { Ui } from '../../shared/ui';
       </header>
       @if (error()) { <p class="plan-error" role="alert">{{ error() }}</p> }
       @if (schedule(); as plan) {
-        @if (plan.financingBasisEur != null) { <p class="plan-copy">Basis van deze afspraak: <b>{{ plan.financingBasisEur | eur }}</b> · {{ plan.financingBasis === 'PURCHASE_TOTAL_WITH_SEPARATE_COSTS' ? 'inkoop totaal incl. aparte kosten' : 'opgeslagen historische externe kostenbasis' }}. De partner financiert {{ plan.financingPct | num }}% daarvan.</p> }
-        <p class="plan-copy">Verdeel de partnerbijdrage van <b>{{ plan.agreedAmountEur | eur }}</b> in termijnen. Elke termijn krijgt een eigen voorschotfactuur. Percentages gelden voor dit partnerbedrag; bedragen zijn excl. btw.</p>
+        @if (plan.costChange) {
+          <app-partner-cost-change [plan]="plan" [disabled]="busy() || loading()" [dirty]="splitDirty()" (confirmed)="applyCosts($event)" />
+        } @else if (plan.financingBasisEur != null) {
+          <p class="plan-copy">Basis van deze afspraak: <b>{{ plan.financingBasisEur | eur }}</b> · {{ plan.financingBasis === 'PURCHASE_TOTAL_WITH_SEPARATE_COSTS' ? 'inkooptotaal incl. aparte kosten' : 'opgeslagen historische externe kostenbasis' }}. De partner financiert {{ plan.financingPct | num }}% daarvan.</p>
+        }
+        @if (editing() || !plan.rows.length) { <p class="plan-copy">Verdeel de partnerbijdrage van <b>{{ plan.agreedAmountEur | eur }}</b> in termijnen. Elke termijn krijgt een eigen voorschotfactuur. Percentages gelden voor dit partnerbedrag. Bedragen zijn excl. btw.</p> }
         @if (plan.invoicingBlocked) { <p class="plan-copy">De veilingafrekening is al begonnen. Nieuwe voorschotfacturen zijn daarom niet meer mogelijk. Eventuele ongebruikte termijnen kun je verwijderen via Termijnen aanpassen; bestaande facturen en betalingen blijven beschikbaar.</p> }
         @if (plan.reservedOutsideScheduleEur > 0) { <p class="plan-copy"><b>{{ plan.reservedOutsideScheduleEur | eur }}</b> is al gefactureerd of gepland buiten deze termijnen. Dit bedrag telt mee in het partnerbedrag; verdeel alleen het restant.</p> }
         @if (editing()) {
@@ -59,10 +64,10 @@ import { Ui } from '../../shared/ui';
             <p class="plan-total"><b>{{ allocated() | eur }} ingepland</b><span [class.plan-error]="unallocated() < 0">{{ unallocated() | eur }} nog te verdelen</span></p>
           }
           <div class="plan-presets"><button class="btn btn--primary btn--sm" type="button" [disabled]="busy()" (click)="save()">{{ busy() ? 'Bewaren…' : draftFixed().length ? 'Nieuwe verdeling bewaren' : 'Factuurtermijnen bewaren' }}</button><button class="btn btn--sm" type="button" [disabled]="busy()" (click)="editing.set(false)">Annuleren</button></div>
-          @if (!hasInvoices() && !plan.invoicingBlocked) { <p class="plan-copy">Is het inkooptotaal incl. aparte kosten of het financieringspercentage veranderd? <button class="linklike" type="button" [disabled]="busy()" (click)="recalculate()">Afgesproken bedrag opnieuw berekenen</button>. Bewaar eerst eventuele wijzigingen aan de container.</p> }
+          @if (!hasInvoices() && !plan.invoicingBlocked && !plan.costChange) { <p class="plan-copy">Is het inkooptotaal incl. aparte kosten of het financieringspercentage veranderd? <button class="linklike" type="button" [disabled]="busy()" (click)="recalculate()">Afgesproken bedrag opnieuw berekenen</button>. Bewaar eerst eventuele wijzigingen aan de container.</p> }
         } @else {
           @for (row of plan.rows; track row.id; let index = $index) {
-            <article class="plan-row"><div><small class="plan-label">TERMIJN {{ index + 1 }}</small><b>{{ row.label }}</b><small>{{ row.percentage == null ? 'Vast bedrag' : (row.percentage | num) + '% van partnerbedrag' }} · {{ row.dueDate ? 'vervalt ' + (row.dueDate | dateNl) : 'geen vervaldatum' }}</small>
+            <article class="plan-row"><div><small class="plan-label">TERMIJN {{ index + 1 }}</small><b>{{ row.label }}</b><small>{{ row.percentage == null ? 'Vast bedrag' : (row.percentage | num) + (historicalRate(row, plan.agreedAmountEur) ? '% van de eerdere afspraak' : '% van partnerbedrag') }} · {{ row.dueDate ? 'vervalt ' + (row.dueDate | dateNl) : 'geen vervaldatum' }}</small>
               @if (row.invoiceId) { <a [routerLink]="['/sales', row.invoiceId]">{{ row.invoiceNumber || 'Conceptfactuur' }} · {{ row.invoiceStatus ? statusLabel[row.invoiceStatus] : 'status onbekend' }} ›</a>@if (conceptNote(row, false); as note) { <small>{{ note }}</small> } @else { <small>{{ row.receivedEur | eur }} netto ontvangen · {{ row.remainingEur | eur }} open (incl. btw)</small> } }
               @else { <small>{{ plan.invoicingBlocked ? 'Ongebruikte termijn · afrekening al begonnen' : 'Nog niet gefactureerd' }}</small> }
             </div><div class="plan-actions"><b>{{ row.amountEur | eur }}</b>@if (!row.invoiceId && !plan.invoicingBlocked) { <button class="btn btn--primary btn--sm" type="button" [disabled]="busy() || loading() || !canCreateInvoice()" (click)="makeInvoice(row.id)">Conceptfactuur maken</button> } @else if (row.invoiceId) { <button class="btn btn--sm" type="button" [disabled]="busy()" (click)="openInvoice.emit(row.invoiceId)">{{ row.invoiceStatus === 'CONCEPT' ? 'Factuur bekijken & uitgeven' : 'Betalingen bekijken' }}</button> }</div></article>
@@ -101,10 +106,15 @@ export class PartnerAdvanceSchedule {
   readonly schedule = signal<Schedule | null>(null);
   readonly draft = signal<AdvanceScheduleDraft[]>([]);
   readonly editing = signal(false);
+  readonly splitDirty = computed(() => {
+    const saved = this.schedule()?.rows ?? [];
+    return this.editing() && (this.draft().length !== saved.length || scheduleDraftChanges(this.draft(), saved));
+  });
   readonly loading = signal(false);
   readonly busy = signal(false);
   readonly error = signal('');
   readonly statusLabel = STATUS_LABEL;
+  readonly historicalRate = historicalRate;
   readonly hasInvoices = computed(() => (this.schedule()?.reservedOutsideScheduleEur ?? 0) > 0 || (this.schedule()?.rows.some((row) => row.invoiceId != null) ?? false));
   /** Saved terms the server calls fixed (no longer a concept, paid or credited): they never change. A reopened concept is not one. */
   readonly fixedRows = computed(() => this.schedule()?.rows.filter(scheduleRowFixed) ?? []);
@@ -139,14 +149,33 @@ export class PartnerAdvanceSchedule {
   /** ?terms=edit, from an advance invoice: Termijnen aanpassen opens once the plan is in. */
   private editRequested = this.route?.snapshot.queryParamMap.get('terms') === 'edit';
   private version = 0;
-  constructor() { effect(() => { const id = this.purchaseOrderId(); this.documents(); void this.load(id); }); }
+  constructor() { effect(() => { const id = this.purchaseOrderId(); this.documents(); untracked(() => void this.load(id)); }); }
   async load(id = this.purchaseOrderId()): Promise<void> {
+    if (this.schedule()?.purchaseOrderId !== id) { this.schedule.set(null); this.editing.set(false); this.draft.set([]); }
     const version = ++this.version; this.loading.set(true); this.error.set('');
     try { const plan = await this.sourcing.partnerAdvanceSchedule(id); if (version === this.version) { this.schedule.set(plan); this.openRequestedEdit(plan); } }
     catch (failure) { if (version === this.version) this.error.set(messageOf(failure, 'Factuurtermijnen laden mislukt')); }
     finally { if (version === this.version) this.loading.set(false); }
   }
   edit(): void { this.draft.set(scheduleDraft(this.schedule()?.rows ?? [])); this.error.set(''); this.editing.set(true); }
+  async applyCosts(confirmation: PartnerCostConfirmation): Promise<void> {
+    const id = this.purchaseOrderId();
+    if (this.busy() || this.loading() || this.splitDirty() || this.schedule()?.purchaseOrderId !== id) return;
+    this.busy.set(true); this.error.set('');
+    try {
+      const saved = await this.sourcing.applyPartnerCosts(id, confirmation);
+      if (this.purchaseOrderId() !== id) return;
+      this.version++;
+      this.loading.set(false);
+      this.schedule.set(saved); this.editing.set(false); this.draft.set([]);
+      this.saved.emit();
+      this.ui.toast(confirmation.target.invoiceId ? 'Partnerbijdrage en conceptfactuur bijgewerkt' : 'Partnerbijdrage en termijn bijgewerkt', 'ok');
+    } catch (failure) {
+      if (this.purchaseOrderId() !== id) return;
+      await this.load(id);
+      if (this.purchaseOrderId() === id) this.error.set(messageOf(failure, 'Nieuwe kosten overnemen mislukt'));
+    } finally { this.busy.set(false); }
+  }
   /**
    * Once: the flag leaves the URL (section=payments stays), so a later reload, a rail tab switch
    * that recreates this card, a browser reload or history navigation never reopens the editor.

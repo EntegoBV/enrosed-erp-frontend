@@ -10,6 +10,8 @@ export interface AdvanceScheduleDraft {
   /** A FIXED term: its invoice is no longer a concept, has payment history or a live credit note. It stays exactly as it is. */
   locked: boolean;
   fixedAmountEur?: number;
+  /** An unchanged percentage can refer to the basis before another term absorbed a cost change. */
+  savedRate?: { percentage: number; amountEur: number };
   /** A concept invoice on an open term, also one issued and reopened: it follows the new split (same number), but the term cannot go. */
   conceptNumber?: string | null;
   /** The concept was issued or sent before and reopened ('heropend'). */
@@ -40,12 +42,13 @@ export function scheduleRowFixed(row: Pick<PartnerAdvanceScheduleRow, 'invoiceId
   return typeof row.invoiceFixed === 'boolean' ? row.invoiceFixed : true;
 }
 
-export function scheduleDraft(rows: readonly PartnerAdvanceScheduleRow[]): AdvanceScheduleDraft[] {
+export function scheduleDraft(rows: readonly PartnerAdvanceScheduleRow[], keepAmounts = true): AdvanceScheduleDraft[] {
   return rows.map((row) => {
     const fixed = scheduleRowFixed(row);
     return { id: row.id, label: row.label, mode: row.percentage == null ? 'AMOUNT' : 'PERCENT',
       value: row.percentage ?? row.amountEur, dueDate: row.dueDate ?? '', locked: fixed,
       ...(fixed ? { fixedAmountEur: row.amountEur } : {}),
+      ...(keepAmounts && row.percentage != null ? { savedRate: { percentage: row.percentage, amountEur: row.amountEur } } : {}),
       ...(!fixed && row.invoiceId != null ? { conceptNumber: row.invoiceNumber ?? '' } : {}),
       ...(!fixed && row.invoiceId != null && row.invoiceReopened === true ? { conceptReopened: true } : {}) };
   });
@@ -100,8 +103,8 @@ export function shouldRecalculateLegacySchedule(plan: PartnerAdvanceSchedule | n
 
 /** Preview a new agreement without writing or changing any linked invoice. */
 export function recreatedScheduleDraft(plan: PartnerAdvanceSchedule, agreedEur: number): AdvanceScheduleDraft[] {
-  const rows = scheduleDraft(plan.rows);
-  if (!shouldRecalculateLegacySchedule(plan)) return rows;
+  if (!shouldRecalculateLegacySchedule(plan)) return scheduleDraft(plan.rows);
+  const rows = scheduleDraft(plan.rows, false);
   if (!rows.length) return schedulePreset('30_70', agreedEur);
   if (rows.every(row => row.mode === 'PERCENT')) return rows;
   const previous = plan.agreedAmountEur;
@@ -130,19 +133,28 @@ export function schedulePreset(preset: '30_70' | 'THIRDS' | 'FULL', agreedEur: n
 
 export function scheduleRowAmount(row: AdvanceScheduleDraft, agreedEur: number): number {
   if (row.locked && row.fixedAmountEur != null) return row.fixedAmountEur;
+  if (row.mode === 'PERCENT' && row.savedRate?.percentage === row.value) return row.savedRate.amountEur;
   return row.mode === 'PERCENT' ? percentageAmount(agreedEur, row.value) : cents(row.value);
 }
 
-/** A 100% percentage plan consumes the exact agreed cents; linked invoices stay fixed. */
+/** Match the server: the last uninvoiced term absorbs rounding, then the last editable concept. */
 export function scheduleRowAmounts(rows: readonly AdvanceScheduleDraft[], agreedEur: number): number[] {
   const amounts = rows.map((row) => scheduleRowAmount(row, agreedEur));
   if (rows.length && rows.every((row) => row.mode === 'PERCENT')
       && Math.abs(rows.reduce((total, row) => total + row.value, 0) - 100) < .0000001) {
     let index = rows.length - 1;
-    while (index >= 0 && rows[index].locked) index -= 1;
+    while (index >= 0 && (rows[index].locked || rows[index].conceptNumber != null)) index -= 1;
+    if (index < 0) {
+      index = rows.length - 1;
+      while (index >= 0 && rows[index].locked) index -= 1;
+    }
     if (index >= 0) amounts[index] = cents(amounts[index] + agreedEur - amounts.reduce((total, amount) => total + amount, 0));
   }
   return amounts;
+}
+
+export function historicalRate(row: Pick<PartnerAdvanceScheduleRow, 'percentage' | 'amountEur'>, agreedEur: number): boolean {
+  return row.percentage != null && Math.abs(percentageAmount(agreedEur, row.percentage) - row.amountEur) > .010001;
 }
 
 export function scheduleRequest(rows: readonly AdvanceScheduleDraft[], agreedEur: number, reservedOutsideEur = 0, allowEmpty = false): PartnerAdvanceScheduleRequest {

@@ -55,7 +55,7 @@ import { advancePurchasePricing } from './sales-advance-pricing';
             </dl>
           }
           <div class="contents-claim"><span>Deze voorschotfactuur <small>excl. btw</small></span><strong>{{ view().priced.totals.total | eur }}</strong></div>
-          <p class="contents-note">De inkoopprijzen zijn alleen voor intern inzicht. Het bedrag van deze voorschotfactuur blijft vaststaan; op de PDF staan de producten zonder prijzen.</p>
+          <p class="contents-note">Inkoopprijzen zijn alleen intern zichtbaar. Vernieuwen wijzigt het voorschotbedrag niet. Op de PDF staan de producten zonder prijzen.</p>
         } @else {
           <p>De lading en planning van de container zoals vastgelegd bij deze factuur.</p>
           <dl class="contents-delivery">

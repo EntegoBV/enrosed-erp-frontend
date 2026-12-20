@@ -2495,7 +2495,32 @@ export interface PartnerAdvanceScheduleRow {
   remainingEur: number;
 }
 export type PartnerFinancingBasis = 'EXTERNAL_FORECAST' | 'PURCHASE_TOTAL_WITH_SEPARATE_COSTS';
+/** One server-calculated option. Only this term receives the difference. */
+export interface PartnerCostTarget {
+  rowId: number;
+  invoiceId: number | null;
+  invoiceNumber: string | null;
+  label: string;
+  previousAmountEur: number;
+  amountEur: number;
+}
+export interface PartnerCostChange {
+  basisEur: number;
+  agreedAmountEur: number;
+  differenceEur: number;
+  targets: PartnerCostTarget[];
+  blockedReason: string | null;
+}
+export interface PartnerCostConfirmation {
+  partnerCustomerId: number;
+  previousBasisEur: number;
+  basisEur: number;
+  previousAgreedAmountEur: number;
+  agreedAmountEur: number;
+  target: PartnerCostTarget;
+}
 export interface PartnerAdvanceSchedule {
+  costChange?: PartnerCostChange | null;
   financingBasisEur?: number | null;
   financingBasis?: PartnerFinancingBasis | null;
   invoicingBlocked?: boolean;

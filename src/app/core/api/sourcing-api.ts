@@ -10,7 +10,7 @@ import {
   FreightRate, LandedCost, MarketSourceStatus, PurchaseArrivalRequest, PurchaseOrder, PurchaseOrderView, Supplier, Receipt,
   ReceiptVarianceFilters, ReceiptVarianceReport, ReceiptIssue, ExpectedStock, PurchasePayment, Currency, Payee,
   PurchaseDocument, DocumentKind, PartnerFinancing, PurchasePaymentRow, PurchaseReconciliation,
-  PartnerAdvanceSchedule, PartnerAdvanceScheduleRequest, PartnerSettlementAvailability, SalesOrderView,
+  PartnerAdvanceSchedule, PartnerAdvanceScheduleRequest, PartnerCostConfirmation, PartnerSettlementAvailability, SalesOrderView,
   PartnerCreditProposal, PurchasePaymentWrite, SupplierCreditOffsetWrite, SupplierCreditUpdate, SupplierCreditWrite,
   PurchaseInvoice, PurchaseInvoiceWrite, PaymentSplitResult, BankPartHigher, PaymentPartRequest, PurchasePaymentOrigin,
 } from './models';
@@ -73,6 +73,11 @@ export class SourcingApi {
 
   savePartnerAdvanceSchedule(id: number, body: PartnerAdvanceScheduleRequest): Promise<PartnerAdvanceSchedule> {
     return firstValueFrom(this.http.put<PartnerAdvanceSchedule>(api(`/api/purchase-orders/${id}/partner-advance-schedule`), body));
+  }
+
+  applyPartnerCosts(id: number, confirmation: PartnerCostConfirmation): Promise<PartnerAdvanceSchedule> {
+    return firstValueFrom(this.http.post<PartnerAdvanceSchedule>(
+      api(`/api/purchase-orders/${id}/partner-advance-schedule/apply-current-costs`), confirmation));
   }
 
   invoicePartnerAdvance(id: number, rowId: number): Promise<SalesOrderView> {

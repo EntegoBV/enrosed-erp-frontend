@@ -39,6 +39,12 @@ export function advanceInvoicePurchaseId(order: SalesOrder): number | null {
               }
             </nav>
             @if (!plan.invoicingBlocked) {
+              @if (costTarget(); as target) {
+                <div class="advance-invoices__terms cost-change">
+                  <span>Nieuwe inkoopkosten · dit concept kan van {{ target.previousAmountEur | eur }} naar <b>{{ target.amountEur | eur }}</b> excl. btw.</span>
+                  <a class="btn btn--primary btn--sm" [routerLink]="['/purchasing', purchaseId]" [queryParams]="{ section: 'payments', costTerm: target.rowId }">Nieuwe kosten overnemen</a>
+                </div>
+              }
               <div class="advance-invoices__terms"><a class="btn btn--sm" [routerLink]="['/purchasing', purchaseId]" [queryParams]="{ section: 'payments', terms: 'edit' }">Termijnen aanpassen</a>
                 <small>Verdeel het nog niet vaste deel opnieuw, bijv. 1/3 · 1/3 · 1/3, op de inkooporder. Een concept houdt zijn nummer en volgt het nieuwe bedrag.</small></div>
             }
@@ -48,6 +54,8 @@ export function advanceInvoicePurchaseId(order: SalesOrder): number | null {
     }
   `,
   styles: `
+    .cost-change{background:var(--surface);border:1px solid var(--rose-line);border-radius:11px;padding:12px;font-size:13px;line-height:1.55}
+    .cost-change span{flex:1 1 255px}.cost-change b{white-space:nowrap}.cost-change .btn{white-space:normal}
     :host{display:block;min-width:0}.advance-invoices{margin:14px 0;padding:16px;border:1px solid var(--rose-line);border-radius:16px;background:var(--rose-soft)}header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header div>span{color:var(--muted);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em}h2{font-size:17px;margin:3px 0 0}header>a{font-size:12px;color:var(--rose-dark);min-height:44px;display:flex;gap:8px;align-items:center}p{font-size:12px;line-height:1.6;color:var(--muted);margin:10px 0 0}nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr));gap:9px;margin-top:13px}.advance-invoice{display:grid;gap:5px;min-width:0;padding:12px;background:var(--surface);border:1px solid var(--line);border-radius:11px;color:var(--ink);text-decoration:none;font-size:12px;transition:border-color .15s,background .15s}.advance-invoice:hover,.advance-invoice:focus-visible{border-color:var(--rose);background:var(--surface-2)}.advance-invoice.is-current{border-color:var(--rose);box-shadow:inset 0 0 0 1px var(--rose)}.advance-invoice__label{font-weight:650;overflow-wrap:anywhere}.advance-invoice strong{font-size:16px;font-variant-numeric:tabular-nums}.advance-invoice small{font-size:11px;font-weight:400;color:var(--muted);line-height:1.4}.advance-invoice>span{overflow-wrap:anywhere}.advance-invoices__terms{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;margin-top:12px}.advance-invoices__terms .btn{min-height:44px}.advance-invoices__terms small{flex:1 1 220px;min-width:0;font-size:11px;line-height:1.5;color:var(--muted)}@media(max-width:430px){.advance-invoices{padding:13px}header>a{min-height:36px}nav{grid-template-columns:1fr}.advance-invoice{grid-template-columns:minmax(0,1fr) auto}.advance-invoice strong{text-align:right}.advance-invoice>small{grid-column:1/-1}.advance-invoice strong small{display:block}}
   `,
 })
@@ -60,6 +68,8 @@ export class SalesAdvanceInvoices implements OnDestroy {
   /** Issuing or reopening this invoice on the page changes what the plan says about it (fixed, heropend). */
   readonly documentStatus = computed(() => this.order().status);
   readonly schedule = signal<PartnerAdvanceSchedule | null>(null);
+  readonly costTarget = computed(() => this.documentStatus() === 'CONCEPT'
+    ? this.schedule()?.costChange?.targets.find(target => target.invoiceId === this.documentId()) : undefined);
   readonly loading = signal(false);
   readonly error = signal('');
   readonly statusLabel = STATUS_LABEL;

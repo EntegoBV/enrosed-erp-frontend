@@ -20,6 +20,14 @@ digital signing, change proposals) served by the same app.
   `POST /api/auth/session` and only the signed, expiring session token is persisted.
   Portal routes remain public via their customer token.
 
+## Changed partner purchase costs (2026-12-20)
+
+The shared partner schedule shows the server's optional `costChange` in the Partner panel.
+**Nieuwe kosten overnemen** previews one term, asks for confirmation, then submits those
+exact values. A scheduled draft invoice links to the panel with `section=payments&costTerm=<rowId>`.
+No read, route or ordinary re-split adopts new costs. Unchanged percentage terms keep their
+saved cents even if another term absorbed the cost difference.
+
 ## Standing conventions (agreed with the owner)
 
 - **Code and code comments in English; UI texts in Dutch.** Commit
