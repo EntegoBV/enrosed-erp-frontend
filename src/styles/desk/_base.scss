@@ -1,0 +1,80 @@
+@use 'scope' as *;
+
+/* Desk kit: base. What a desktop application does everywhere, below the level of any one control: chrome that is not
+   text, one keyboard ring, native controls in the accent, a selection tint, quiet scrollbars, no drag ghosts.
+   See DESIGN.md of the round (3.1) and AI-CONTEXT.md, "Desk kit".
+
+   Two rules here are defaults that must lose to anything more specific the app already says: the focus ring and the
+   scrollbar width. They are written as :where(:root[data-desk]) so the prefix adds nothing to their specificity; the
+   condition (on screen, data-desk on <html>) is the same as the scope mixin's. */
+
+/* ------------------------------------------------------------- chrome is not text */
+@include desk {
+  /* Pressing or double-clicking a button, a tab or the sidebar selects its label in a browser; in a desktop
+     application it never does. Data stays selectable: rows, cells, titles, numbers and every field are not listed. */
+  :is(.sidebar, .workspace-strip, .wk-side__nav, .subnav,
+      .btn, .wk-btn, .ios-capsule, .ios-circle, .sheet__close,
+      .chip, .wk-chip, .ios-chip, .wk-seg, .ios-seg,
+      [role=tablist], [role=tab], [role=menuitem], [role=menuitemradio], [role=menuitemcheckbox],
+      .wk-thead, thead, [role=columnheader]) {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  /* Safari will not let anyone type into a field whose ancestor is unselectable. */
+  :is(.sidebar, .workspace-strip, .wk-side__nav, .subnav, [role=tablist], .wk-thead, thead) :is(input, textarea, [contenteditable=true]) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  /* A press-and-move on a link in the sidebar, the tab strip or on a button drags a ghost of its address around the
+     window. Elements the app made draggable on purpose (folders in Documenten, table columns) keep their drag. */
+  :is(.sidebar a, .workspace-strip a, .wk-side__nav a, a.btn, a.wk-btn, a.chip, a.wk-chip, [role=tab], a[role=menuitem]):not([draggable=true]) {
+    -webkit-user-drag: none;
+  }
+
+  /* Native checkboxes, radios, ranges and progress bars without a colour of their own draw in the browser's blue.
+     accent-color is inherited, so the 56 places that set their own keep it. */
+  accent-color: var(--rose);
+
+  ::selection { background-color: color-mix(in srgb, var(--rose) 20%, transparent); }
+
+  /* Quiet thin scrollbars: the thumb in the ink at low strength, no track. scrollbar-color is inherited; the width is
+     not and comes from the default below. */
+  scrollbar-color: color-mix(in srgb, var(--ink) 24%, transparent) transparent;
+
+  /* Rows of chips and tabs that scroll sideways hid their scrollbar for a phone, where a swipe needs no cue; a mouse
+     wheel user cannot see there is more. On the desk they show a thin one. Chrome draws the standard properties and
+     ignores the -webkit- pseudo-elements once they are set; Safari before 18.2 knows only the pseudo-elements, which
+     the app set to display: none, so they are drawn here in the same quiet way. */
+  :is(.chips, .ios-chips, .set-tabs, .category-chips, .log-chips, .an-tabs, .ws-filterbar .wk-chips, .pay-sheet__chips, .subnav__rail) {
+    scrollbar-width: thin;
+    &::-webkit-scrollbar { display: block; height: 6px; }
+    &::-webkit-scrollbar-thumb { border-radius: 3px; background: color-mix(in srgb, var(--ink) 24%, transparent); }
+    &::-webkit-scrollbar-track { background: transparent; }
+  }
+}
+
+@media screen {
+  :where(:root[data-desk]) * { scrollbar-width: thin; }
+  :where(:root[data-desk]) { scrollbar-width: thin; }
+
+  /* One keyboard ring for everything without its own. It replaces the app's two 3 px defaults (studio.scss:118,
+     styles.scss:1539, which also differed for textareas) at the same specificity, so every control that draws its own
+     ring keeps it. An outline follows the control's radius in current browsers. */
+  :where(:root[data-desk]) :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline: 2px solid var(--dk-ring);
+    outline-offset: 2px;
+  }
+}
+
+/* ---------------------------------------------- rings that were removed with nothing in their place */
+@include desk {
+  /* The inline field rows of the pallet sheet and the freight planner take the focus off the field and show only a
+     darker figure (features/sales/pallet-sheet.ts:131, planner-freight.ts:141): from the keyboard there was no sign
+     which row had it. The ring sits inside the row, as on a grouped list. */
+  :is(.ps-field, .fr-field):has(:focus-visible) {
+    outline: 2px solid var(--dk-ring);
+    outline-offset: -2px;
+    border-radius: var(--dk-r-sm);
+  }
+}

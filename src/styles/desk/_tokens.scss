@@ -1,0 +1,46 @@
+@use 'scope' as *;
+
+/* The desk kit's own measures, built on the tokens of styles/_materials.scss (they carry the dark appearance and the
+   themes). One compact scale for a mouse: a control is 32 px high with 13 px text, a small one 26 px. */
+@include desk {
+  --dk-h: 32px;
+  --dk-h-sm: 26px;
+  --dk-h-lg: 36px;
+  --dk-pad: 12px;
+  --dk-text: 13px;
+  --dk-text-sm: 12px;
+  --dk-r: 8px;
+  --dk-r-sm: 6px;
+  --dk-r-menu: 11px;
+  --dk-r-dialog: 14px;
+  --dk-hairline: color-mix(in srgb, var(--ink) 11%, transparent);
+  --dk-hover: color-mix(in srgb, var(--ink) 5%, transparent);
+  --dk-press: color-mix(in srgb, var(--ink) 9%, transparent);
+  /* A field's border under the pointer: one step stronger than --line-strong. In light that is darker (26 % ink on the
+     surface); in dark the same mix lands on the lightness of --line-strong itself and nothing can be seen, so dark has
+     its own, lighter step below. */
+  --dk-line-hover: color-mix(in srgb, var(--ink) 26%, var(--surface));
+  --dk-select: color-mix(in srgb, var(--rose) 9%, var(--surface));
+  --dk-ring: color-mix(in srgb, var(--rose-mid) 78%, var(--rose));
+  /* A scrim is dark in both appearances: it dims the window, it does not take the surface colour. */
+  --dk-scrim: rgb(24 12 20 / 26%);
+  --dk-scrim-2: rgb(24 12 20 / 12%);
+  --dk-shadow-dialog: 0 0 0 1px var(--dk-hairline), 0 14px 34px -10px rgb(36 9 29 / 30%), 0 44px 90px -30px rgb(36 9 29 / 30%);
+  --dk-shadow-menu: 0 0 0 1px var(--dk-hairline), 0 6px 16px -6px rgb(36 9 29 / 22%), 0 18px 40px -16px rgb(36 9 29 / 26%);
+  --dk-shadow-tip: 0 2px 8px -2px rgb(20 8 16 / 35%);
+  --dk-ease: cubic-bezier(.2, .8, .2, 1);
+  --dk-fast: 110ms;
+  --dk-open: 170ms;
+
+  &[data-appearance=dark] {
+    --dk-scrim: rgb(0 0 0 / 46%);
+    --dk-scrim-2: rgb(0 0 0 / 20%);
+    --dk-hairline: color-mix(in srgb, var(--ink) 16%, transparent);
+    --dk-line-hover: color-mix(in srgb, var(--ink) 38%, var(--surface));
+    --dk-shadow-dialog: 0 0 0 1px var(--dk-hairline), 0 18px 44px -10px rgb(0 0 0 / 60%), 0 44px 90px -30px rgb(0 0 0 / 60%);
+    --dk-shadow-menu: 0 0 0 1px var(--dk-hairline), 0 8px 20px -6px rgb(0 0 0 / 55%), 0 18px 40px -16px rgb(0 0 0 / 55%);
+  }
+}
+@media screen and (prefers-reduced-motion: reduce) {
+  :root[data-desk] { --dk-fast: 0ms; --dk-open: 0ms; }
+}

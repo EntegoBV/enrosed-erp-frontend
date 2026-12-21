@@ -1,0 +1,233 @@
+@use 'scope' as *;
+
+/* Desk kit: area-purchasing-products. See DESIGN.md of the round and AI-CONTEXT.md, "Desk kit".
+   Inkoop, leveranciers, douane, producten, voorraad, catalogus: corrections for one screen each, on a computer with a
+   mouse only. No rule here changes what a screen says or where it says it. */
+@include desk {
+  /* Inkoop (/purchasing): the list card sets no sticky offset, so its column head stuck at the window's top, under the
+     page header. The same contract as Verkoop (sales-list.scss): the head stops under the page header. */
+  app-purchase-list .pl-card {
+    --wk-sticky-top: var(--appbar-h, 0px);
+  }
+
+  /* Inkoop (/purchasing) at a 1070 px window: the six columns' minimum widths and gaps (styles/purchase-list.scss:58) add
+     up to 32 px more than the card, so the row ran past its right edge and the row's eye (Voorvertoning, drawn at a fixed
+     place from the row's right edge, styles/studio-registers.scss:110) sat on "Totaal geland". A narrower gap and a
+     first column that gives 12 px make the columns fit the card; every figure keeps its column. */
+  @container wk-pane (max-width: 819.98px) {
+    app-purchase-list .pl-table {
+      --wk-gap: 8px;
+      --wk-cols: minmax(182px, 2.6fr) minmax(138px, 1fr) minmax(112px, .8fr) minmax(100px, .8fr) 104px 64px;
+    }
+  }
+
+  /* Leveranciers (/suppliers): the inspector's two actions were full-width bars stacked under the details
+     (features/suppliers/supplier-inspector.scss: .actions grid). On the desk they are buttons as wide as their words,
+     side by side in the same order, as in every other inspector. */
+  app-supplier-inspector .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  /* Product toevoegen aan de container (purchase-desk-picker.ts, from /purchasing/:id/edit and a concept's next step):
+     the row gives the stepper an 84 px column (purchase-desk-picker.ts:115) while the stepper is 126 px wide
+     (styles/studio-orders.scss:78), so "Toevoegen" lay over its "+". The column takes the stepper's own width, as the
+     app's own rule for this dialog meant (studio-orders.scss:128); the stepper takes the height of the small
+     "Toevoegen" beside it (28 px). */
+  app-purchase-desk-picker .pick__row {
+    grid-template-columns: 44px minmax(0, 1fr) minmax(80px, auto) auto auto;
+  }
+  app-purchase-desk-picker .studio-qty > button {
+    min-height: 26px; /* inside the stepper's 1 px border: 28 px in all */
+    font-size: 16px;
+  }
+  app-purchase-desk-picker .studio-qty > .input {
+    min-height: 26px !important; /* the kit's .input floor (_controls.scss) is 32 px; here it sits inside the stepper */
+    font-size: var(--dk-text) !important;
+  }
+
+  /* Enrosed kost per product (purchase-extra-split.ts): the line under each cost field ("typ de kostprijs, de Enrosed kost
+     ernaast volgt") was cut with an ellipsis in a dialog that has the room for a second line. It wraps. */
+  app-purchase-extra-split .xs__money small {
+    white-space: normal;
+    text-overflow: clip;
+  }
+  /* One hint can now take two lines while its neighbour keeps one: the two fields of a row still stand level. */
+  app-purchase-extra-split .xs__money { align-self: start; }
+
+  /* Track & trace (/purchasing/tracking): the search field (42 px), the square icon buttons (40 px) and the B/L field with
+     16 px text (46 px) were the phone's sizes on a desk page whose filter beside them is 32 px. */
+  app-container-tracking .ct-search {
+    border-radius: var(--dk-r);
+  }
+  app-container-tracking .ct-search input {
+    min-height: 30px; /* inside the field's 1 px border: 32 px in all */
+  }
+  app-container-tracking-panel .tp-icon-button {
+    width: var(--dk-h);
+    height: var(--dk-h);
+    border-radius: var(--dk-r);
+  }
+  app-container-tracking-panel .tp-input-row input {
+    min-height: var(--dk-h);
+    padding: 5px 10px;
+    border-radius: var(--dk-r);
+    font-size: var(--dk-text);
+  }
+  app-container-tracking-panel .tp-bill-button {
+    min-height: var(--dk-h) !important; /* the kit's .btn floor; the panel's own 40 px (container-tracking-panel.ts:154) */
+  }
+
+  /* Product editor, Verkoopprijs (product-sales-setup.ts): the one-line choices "Los · Geschenkdoosje · Display" were a
+     48 px segmented control. One-line options come onto the compact height; options with a second line (Stuk "Elk
+     aantal") keep the height their two lines need. */
+  app-product-sales-setup .pss__seg {
+    padding: 2px;
+    gap: 2px;
+    border-radius: 11px;
+  }
+  app-product-sales-setup .pss__seg > button {
+    border-radius: 9px;
+  }
+  app-product-sales-setup .pss__seg > button:not(:has(small)) {
+    min-height: 28px;
+    padding-block: 3px;
+  }
+  app-product-sales-setup .pss__seg > button b {
+    font-size: var(--dk-text);
+  }
+
+  /* Product editor, Leveranciersafspraken (product-supplier-agreement-editor.ts:698): "Kleuren toepassen" and the shared
+     agreement's link and button were 44 px. */
+  app-product-supplier-agreement-editor .shared-agreement :is(button, a) {
+    min-height: var(--dk-h);
+    padding: 5px 12px;
+    border-radius: var(--dk-r);
+  }
+  /* "Kleuren toepassen" sat as a full-width bar under the colours; a button as wide as its words. */
+  app-product-supplier-agreement-editor .shared-agreement > button {
+    justify-self: start;
+  }
+
+  /* Product editor › Voorraad and the product sheet of /stock: "Verplaatsen", "Stuk / demo", "Hertelling" … were 70 px
+     tiles with a round icon over the word (product-editor.ts:1731, styles/products/_stock.scss:124). On the desk they
+     are buttons: the same icon, small, before the same word, each as wide as its word and in the same order. */
+  :is(app-product-editor, app-stock-page) .book-actions {
+    display: flex;
+    flex-wrap: wrap;
+    max-width: none;
+  }
+  :is(app-product-editor, app-stock-page) .book-action {
+    white-space: nowrap;
+    grid-auto-flow: column;
+    justify-content: center;
+    align-items: center;
+    gap: 7px;
+    min-height: var(--dk-h);
+    padding: 4px 10px;
+    border-radius: var(--dk-r);
+    font-size: 12.5px;
+    line-height: 1.25;
+  }
+  :is(app-product-editor, app-stock-page) .book-action i {
+    width: 20px;
+    height: 20px;
+    font-size: 11px;
+  }
+  /* Desk buttons do not shrink under the pointer (as the kit's .btn). */
+  app-product-editor .book-action:active {
+    transform: none;
+  }
+
+  /* EAN-codes (/barcodes): the free codes were 40 px chips. */
+  app-barcode-pool-page .ean-chip__copy {
+    min-height: var(--dk-h);
+    border-radius: var(--dk-r);
+  }
+
+  /* Catalogus PDF (/catalog-export): the arrangement's ↑ ↓ were 44 px squares with an 18 px arrow beside one-line
+     product names (catalog-product-arrangement.ts:117), and the photo choice a 40 px segmented control
+     (catalog-brochure-settings.ts:104). */
+  app-catalog-product-arrangement .arrangement__controls button {
+    width: 28px;
+    height: 28px;
+    font-size: 14px;
+    border-radius: var(--dk-r-sm);
+  }
+  app-catalog-product-arrangement .arrangement__position select {
+    width: 54px;
+    height: 28px;
+    font-size: var(--dk-text);
+    border-radius: var(--dk-r-sm);
+  }
+  app-catalog-product-arrangement .arrangement__intro > button {
+    min-height: var(--dk-h);
+  }
+  app-catalog-brochure-settings .photo-choice__segments {
+    padding: 2px;
+    gap: 2px;
+    border-radius: 11px;
+  }
+  app-catalog-brochure-settings .photo-choice__segments button {
+    min-height: 26px;
+    border-radius: 9px;
+    font-size: var(--dk-text);
+  }
+
+  /* Catalogusteksten (/catalog/texts): the filter chips (Alles · Catalog · …) and "Geavanceerd +" were 48 px with 15 px
+     text (content-translation-workspace.ts:587, :623), the size of the phone's list. */
+  app-content-translations-page .ct-catalog .prefix-filters button {
+    min-height: 28px;
+    padding: 3px 11px;
+    gap: 6px;
+    font-size: 12.5px;
+  }
+  app-content-translations-page .ct-catalog .prefix-filters small {
+    font-size: 11.5px;
+  }
+  app-content-translations-page .ct-catalog .locked-scope { /* the label on the left of that button, on one line with it */
+    min-height: var(--dk-h);
+    padding: 4px 12px;
+    border-radius: var(--dk-r);
+    font-size: var(--dk-text);
+  }
+  app-content-translations-page .ct-catalog .advanced-toggle {
+    min-height: var(--dk-h);
+    padding: 4px 12px;
+    gap: 8px;
+    border-radius: var(--dk-r);
+    font-size: var(--dk-text);
+  }
+  app-content-translations-page .ct-catalog .advanced-toggle span {
+    font-size: 16px;
+  }
+
+  /* Catalogusteksten (/catalog/texts): the editor head's "Kopieer deze vertaalopdracht voor Codex" may not wrap
+     (content-translation-workspace.ts: .group-editor__head-actions .btn) and ran 60 px past the card at 1070 px, where
+     the card cut it off. It wraps over two lines instead, as the workspace itself lets it below 820 px. */
+  app-content-translations-page .ct-catalog .group-editor__head-actions .btn {
+    white-space: normal;
+    text-align: center;
+  }
+
+  /* Voorraad (/stock): the filter row (products/stock-page.ts:172) needed 13 px more than it has at 1070 px, so "Locaties
+     beheren" stood outside the list. A little less room between and inside the chips, and it ends where the list ends. */
+  app-stock-page .sk-subbar { gap: 6px; }
+  app-stock-page .sk-subbar > .wk-chip { padding-inline: 9px; }
+
+  /* ------------------------------------------------ Betaalplan leverancier (purchasing/purchase-payment-plan-sheet.ts:36):
+     the head row of the term table carries the order's total in a column header, and _base.scss makes every column
+     header unselectable. An amount stays selectable. */
+  app-purchase-payment-plan-sheet .payment-plan-form__row--head > [role=columnheader] { -webkit-user-select: text; user-select: text; }
+
+  /* ------------------------------------------------ 4K-foto's (features/products/studio-photo-library.ts): drawn only
+     by a build labelled TEST (studio-photos.ts:6), so on main these rules match nothing. The kit already brings the
+     page's .btn and the select's text onto the scale; the page's own search box, kind buttons, "Wis filters" and the
+     "Artikel" link stayed at the phone's 38 to 42 px beside 28 px buttons, and the select kept a 42 px box around
+     13 px text. */
+  app-studio-photo-library .controls :is(.select, .find) { height: var(--dk-h); min-height: var(--dk-h); font-size: var(--dk-text); }
+  app-studio-photo-library .find { padding-inline: 10px; border-radius: var(--dk-r); }
+  app-studio-photo-library :is(.roles button, .reset) { min-height: 28px; padding-block: 3px; border-radius: var(--dk-r); }
+  app-studio-photo-library .downloads a { min-height: 28px; }
+}

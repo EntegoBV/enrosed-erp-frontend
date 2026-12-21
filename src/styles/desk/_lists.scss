@@ -1,0 +1,27 @@
+@use 'scope' as *;
+
+/* Desk kit: rows of lists and tables. A row that opens something answers the pointer with one quiet tint; a row that
+   only shows figures does not answer at all, so the tint means "this opens". The keyboard ring sits inside the row,
+   where a card's rounded clip cannot cut it off. See DESIGN.md of the round, 3.4; the behaviour is app/desk/desk-keys.ts. */
+@include desk {
+  /* Both hover rules sit at the specificity of the workspace kit's own row hover (:where), so they replace it by order
+     while any feature rule that beats it today (a flash, a selected row, a warning tint) still does. */
+
+  /* Rows that open, select or carry something: one tint, the neutral one most of them show today (workspace-kit.scss);
+     studio.scss gave some link rows a rose tint instead. A sub row (already surface-2) keeps the app's own hover. */
+  :where(.wk-tr:is(a, button, .wk-tr--link, [tabindex], [role=button], [role=option]):not([aria-selected=true], .wk-tr--sub, .wk-tr--total, .wk-tr--drop)):hover {
+    background: var(--surface-2);
+  }
+
+  /* Rows that open nothing (totals of a figure table, a drill list): no hover (workspace-kit.scss gives every row one).
+     Rows with a modifier (--sub, --drop, …) or a control across their width keep the app's own look. */
+  :where(div.wk-tr:not(.wk-tr--link, [tabindex], [aria-selected], [draggable], [class*='--'], :has(> :is(a, button)))):hover {
+    background: var(--surface);
+  }
+
+  /* The keyboard ring of a row, inside it. */
+  :is(.wk-tr, :is(a, button):is(.ios-cell, .list-item), .list-item > button):focus-visible {
+    outline: 2px solid var(--dk-ring);
+    outline-offset: -2px;
+  }
+}

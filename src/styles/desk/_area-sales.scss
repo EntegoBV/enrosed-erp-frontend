@@ -1,0 +1,233 @@
+@use 'scope' as *;
+
+/* Desk kit: area-sales. See DESIGN.md of the round and AI-CONTEXT.md, "Desk kit".
+   Corrections for the sales area only (Verkoop, the sales document, Klanten, Landen & vracht, Palletberekening).
+   Each block names its screen and starts from the feature's host element. Component styles are emulated: Angular adds
+   an attribute to every compound, so a feature rule like `.mode > div button` weighs (0,4,2). Where a measure of ours
+   cannot win otherwise it carries !important with the rule it beats named; looks never do. */
+@include desk {
+
+  /* ------------------------------------------------ /sales: Los scannen · Scansessies (sales/scan/pick-launcher.ts)
+     Two 44 px pills with 14 px text above a 32 px toolbar. On the scale of the toolbar beside them; same fills. */
+  app-pick-launcher {
+    > button {
+      min-height: var(--dk-h);
+      gap: 6px;
+      padding: 4px 12px;
+      border-radius: var(--dk-r);
+      font-size: var(--dk-text);
+      transition: box-shadow var(--dk-fast);
+    }
+    > button svg { width: 16px; height: 16px; }
+    /* No hover before. A tint over the fill; .history keeps its hairline (pick-launcher.ts: inset 0 0 0 1px --line). */
+    > button.begin:hover { box-shadow: inset 0 0 0 99px rgb(255 255 255 / 9%); }
+    > button.history:hover { box-shadow: inset 0 0 0 1px var(--line), inset 0 0 0 99px var(--dk-hover); }
+    > button:active { scale: none; transform: none; }
+  }
+
+  /* ------------------------------------------------ Scansessies (sales/scan/pick-history.ts)
+     A phone list in a desk dialog: 40 px segment, 44 px search with 16 px text, 40 px actions. */
+  app-pick-history .picks {
+    gap: 8px;
+    font-size: 13.5px;
+    .tabs { border-radius: 10px; padding: 2px; }
+    .tabs button { min-height: 28px; border-radius: 8px; font-size: 12.5px; }
+    .tabs button:not([aria-pressed=true]):hover { background: var(--dk-hover); color: var(--ink); }
+    > input { min-height: var(--dk-h); padding: 4px 10px; border-radius: var(--dk-r); font-size: var(--dk-text); }
+    /* It has the first focus: shown as in every desk field, in the border and the soft halo. */
+    > input:focus-visible { outline: none; border-color: var(--rose-mid); box-shadow: 0 0 0 3px var(--rose-soft); }
+    .actions button { min-height: var(--dk-h); border-radius: var(--dk-r); font-size: var(--dk-text); }
+    .actions button:not(.start):not(:disabled):hover { background: var(--dk-hover); }
+    .actions button.start:hover { box-shadow: inset 0 0 0 99px rgb(255 255 255 / 9%); }
+    .entry > button:not(.resume-pick) { min-height: var(--dk-h); border-radius: var(--dk-r); }
+    .resume-pick strong { font-size: 14px; }
+  }
+
+  /* ------------------------------------------------ Los scannen / Pallet scannen (sales/scan/pallet-scan-panel.scss)
+     The phone scanner in a desk dialog: every button 44 px, the Camera/Code switch 38 px. On a desk a hand scanner
+     types the code, so the panel is used with a mouse: controls on the compact scale, the camera view untouched. */
+  /* The real ancestors (the dialog's body) are named: pallet-scan-panel.scss rules such as `.mode > div button` weigh
+     (0,6,2) once emulated. Its min-heights (44 / 38 px) still win over that, hence !important on those. */
+  app-pallet-scan-panel .overlay > .sheet > .sheet__body .scan-board {
+    /* "Scannen hervatten" (.resume) stands in for the camera view while paused and keeps its 130 px. */
+    button:not(.resume) { min-height: var(--dk-h) !important; }
+    .mode > div { padding: 2px; border-radius: 10px; }
+    .mode > div button { min-height: 28px !important; border-radius: 8px; font-size: 12.5px; }
+    .mode > div button:not([aria-pressed=true]):hover { color: var(--ink); background: var(--dk-hover); }
+    .pause, .adjust { width: var(--dk-h); height: var(--dk-h); }
+    .pause svg, .adjust svg { width: 17px; height: 17px; }
+    .scan-button { padding-inline: 14px; border-radius: var(--dk-r); font-size: var(--dk-text); }
+    .carriers button, button.add-unit { min-height: 30px !important; padding-block: 3px; border-radius: var(--dk-r); font-size: var(--dk-text); }
+    .carriers svg, .add-unit svg { width: 16px; height: 16px; }
+    .carriers b { padding: 1px 6px; font-size: 12px; }
+    .pick-actions button, header button { font-size: var(--dk-text); }
+    button:active { transform: none; }
+    /* Code mode: the field a hand scanner types into (36 px, 16 px monospace, a 3 px ring outside its border). As every
+       desk field: 32 px, focus in the border and the soft halo. */
+    .keyboard { padding: 10px; border-radius: 12px; }
+    .keyboard input { min-height: var(--dk-h); padding: 4px 9px; border-radius: var(--dk-r); font-size: 14px; }
+    .keyboard input:focus-visible { outline: none; border-color: var(--rose-mid); box-shadow: 0 0 0 3px var(--rose-soft); }
+  }
+  /* The camera's "Code invoeren" over the dark camera view (sales/scan/carton-camera.ts: 44 px). */
+  app-pallet-scan-panel app-carton-camera button { min-height: var(--dk-h); padding-inline: 14px; border-radius: var(--dk-r); font-size: var(--dk-text); }
+
+  /* ------------------------------------------------ the sales document: week field in the Levering column
+     (sales/sales-desk.ts .desk-week inside td.c-delivery, 108 px at 1070, 136 px at 1440). The week field's face
+     (12 px padding, 13 px text) left 84 px, so "Kies een week…" ran over three lines. The field uses the cell's
+     right padding (the × column follows) and a slightly smaller face: one line at 1440, two at 1070. Its left edge
+     stays on the cell's text. */
+  app-sales-desk .desk-week {
+    margin-right: -10px;
+    .weekfield__pick {
+      gap: 4px;
+      padding-inline: 7px;
+      /* _controls.scss sets 13px !important on every week field face. */
+      font-size: var(--dk-text-sm) !important;
+      line-height: 1.3;
+    }
+    .weekfield__icon { font-size: 11px; }
+  }
+
+  /* ------------------------------------------------ Order splitsen (sales/sales-split-sheet.ts)
+     Steppers 42 px with an 18 px sign, the move and pause buttons 42 px. */
+  app-sales-split-sheet .split {
+    /* .split__stepper>button { min-height: 42px } and .split__move { min-height: 42px } weigh (0,3,1) emulated. */
+    .split__stepper > button { min-height: 30px; width: 30px; font-size: 16px; }
+    .split__stepper > button:not(:disabled):hover { background: var(--dk-hover); }
+    .split__stepper > input { width: 52px; }
+    .split__move, .split__pause { min-height: 30px; padding-block: 5px; }
+    .split__move:not(:disabled):hover { background: color-mix(in srgb, var(--ink) 5%, var(--surface-2)); }
+  }
+  /* The stepper's field has border: 0 and box-shadow: none (sales-split-sheet.ts:92), so the old outline was its only
+     sign of focus, and _controls.scss takes the outline off every .input. The stepper clips what is drawn outside it
+     (overflow: hidden), so the ring sits inside the field. */
+  app-sales-split-sheet .split__stepper > .input:focus-visible { outline: 2px solid var(--dk-ring); outline-offset: -2px; }
+
+  /* ------------------------------------------------ the document header (styles/studio-orders.scss:166): light text on
+     the wine --hero fill, the same in light and dark. The kit's selection tint (_base.scss: the accent at 20 %) cannot
+     be seen on the accent itself, so selected text looked unselected there. On this block the highlight is a white
+     veil. Its current step is a white pill with wine text (sales-workstation.scss:11, literals in both appearances):
+     there the veil is that ink. Not currentColor: Chromium shares one ::selection style between siblings, so a veil
+     "in the text's own colour" comes out in a neighbour's colour. */
+  app-sales-desk .desk-hero { &::selection, ::selection { background-color: rgb(255 255 255 / 28%); } }
+  app-sales-desk .desk-hero .desk-status__step--now { &::selection, ::selection { background-color: rgb(86 12 45 / 22%); } }
+
+  /* ------------------------------------------------ Prijzen aanpassen (products/catalog-price-sheet.ts:594-598): the
+     sheet had set its tools row to one height (36 px); the scale left five (chip 28, sign 36, field 32, small button
+     28, picker 32). One height again, the scale's. */
+  app-catalog-price-sheet .cps-tools__row :is(.chip, .btn--sm) { min-height: var(--dk-h) !important; }
+  app-catalog-price-sheet .cps-pct__sign { width: var(--dk-h); height: var(--dk-h); }
+
+  /* ------------------------------------------------ Voorschotfactuur maken (sales/sales-advance-invoice-sheet.ts,
+     styles/sales-advance-billing.scss): the size chips were 44 px pills, the amount field 44 px. */
+  app-sales-advance-invoice-sheet {
+    .adv-chips { gap: 6px; }
+    .adv-chip { min-height: 28px; padding: 3px 12px; font-size: 12.5px; }
+    .adv-chip:not(.adv-chip--on):hover { background: var(--surface-2); }
+    .adv-sheet { gap: 14px; }
+  }
+
+  /* ------------------------------------------------ Deelveiling afrekenen (sales/auction-settlement-sheet.ts)
+     A six-column table (product, verkocht, netto opbrengst, kost, winst, ons deel) squeezed into the 620 px dialog:
+     product names wrapped over three lines and the body scrolled 2,800 px. At 860 px the names stay on one line and
+     the scrolling drops by about 40 %. */
+  app-auction-settlement-sheet .overlay > .sheet { width: 100%; max-width: min(860px, calc(100vw - 48px)); }
+  /* Its figure columns are right-aligned, but `.as__table thead th` outweighs `.num` once emulated, so their heads stood
+     left; in the wider columns that shows. A head stands over its figures. */
+  app-auction-settlement-sheet .as__table thead th.num { text-align: right; }
+
+  /* ------------------------------------------------ Landen & vracht › Verzendorganisaties › Bewerken
+     (settings/carrier-manager.ts): the "Actief" checkbox had no styles of its own, so the box sat against a bold 15 px
+     word with its help text glued on. A desk check row: box, label, help, with gaps. */
+  app-carrier-manager .check-option {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 4px;
+    cursor: pointer;
+    > input { flex: none; margin: 0; transform: translateY(2px); }
+    > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+    strong { font-size: var(--dk-text); font-weight: 600; }
+    small { color: var(--muted); font-size: var(--dk-text-sm); }
+  }
+
+  /* ------------------------------------------------ Palletberekening (sales/pallet-calculator-page.ts)
+     The Max. hoogte and Spill steppers: 42 px round buttons with a 20 px sign and a 16 px figure. */
+  app-pallet-calculator-page .pc-step {
+    button { width: 30px; height: 30px; font-size: 17px; }
+    button:not(:disabled):hover { background: var(--dk-hover); }
+    button:active:not(:disabled) { background: var(--surface-2); }
+    input { width: 52px; height: 30px; font-size: 13.5px; }
+  }
+
+  /* ------------------------------------------------ Klant bewerken / Nieuwe klant › Opvolging (customers/customer-sheet.ts)
+     The contact moments were 44 px finger rows; the two hints under it inherited 15 px (a .hint outside a .field has
+     no size of its own). Rows on the compact scale with a hover, hints as every field hint (styles.scss .field .hint). */
+  app-customer-sheet .cl-followup {
+    > .hint { color: var(--muted); font-size: var(--dk-text-sm); }
+    .cl-touch__row { min-height: var(--dk-h); padding-block: 5px; font-size: var(--dk-text); }
+    .cl-touch__row:hover { background: var(--dk-hover); }
+    .cl-touch__row:active { background: var(--surface-2); }
+    .cl-touch__box { width: 16px; height: 16px; border-radius: 4px; }
+    .cl-touch__box svg { width: 12px; height: 12px; }
+  }
+
+  /* ------------------------------------------------ Btw-controle en zoeken met AI in Nieuwe klant / Klant bewerken
+     (company-research/vat-preview.ts:90): two buttons side by side that the card gives one height and one size (43 px,
+     13 px); the scale left 32 beside 28. One height again, the scale's. */
+  app-vat-preview .actions > .btn { min-height: var(--dk-h) !important; font-size: var(--dk-text) !important; }
+
+  /* ------------------------------------------------ Klanten (customers/customer-list.ts): "klant sinds 28 aug 2026"
+     in the row's end column inherited 15 px and broke over two lines at 1070 px. The Duo's side pose already sets it
+     at 11 px (customer-list.ts .cl-side); on the desk the field-hint size. */
+  app-customer-list .list-item__end .cl-since { font-size: var(--dk-text-sm); }
+
+  /* ------------------------------------------------ Contactaanvragen (contact-inquiries/contact-inquiries-page.ts):
+     the "Status" label is a span, so it kept 15 px where every other field label is 12 px. */
+  app-contact-inquiries-page .contact-toolbar .field > span { color: var(--ink-2); font-size: var(--dk-text-sm); font-weight: 650; }
+
+  /* ------------------------------------------------ TICA-meldingen (tica/tica-page.html, app-time-field in an iOS cell):
+     the time input has no border and no radius, so the keyboard ring (the kit's first focus lands here) was a square
+     box hugging the figures. Rounded, with a little air inside. */
+  app-tica-page .tl-ftime .tl-fdate { padding-inline: 6px; border-radius: var(--dk-r-sm); }
+
+  /* ------------------------------------------------ the sales document, Levering column: "Tijdelijk niet beschikbaar"
+     (sales/sales-desk.ts .desk-availability) is a 44 px box with 11 px text in a 108-136 px cell. Its content sets the
+     height. */
+  app-sales-desk td.c-delivery .desk-availability { min-height: 0; padding-block: 4px; border-radius: var(--dk-r-sm); }
+
+  /* ------------------------------------------------ "Pallet scannen" in the document's rail and in the PDF sheet
+     (sales/scan/pallet-scan-entry.ts: 44 px, 14 px, 22 px icon). The header copy (.scan-header) is already 34 px. */
+  :is(app-sales-desk, app-sales-pdf-sheet) app-pallet-scan-entry:not(.scan-header) .scan-open {
+    min-height: var(--dk-h);
+    padding-block: 4px;
+    border-radius: var(--dk-r);
+    font-size: var(--dk-text);
+    svg { width: 17px; height: 17px; }
+  }
+
+  /* ------------------------------------------------ the sales document's lines table with the rail beside it
+     (sales/sales-desk.ts; styles.scss .desk-body puts the rail beside the table from 1440 px). The table is then about
+     790 px wide at 1440 and stays under 900 px up to about 1700, while .desk-table--editing keeps min-width 800 and the
+     product copy does not wrap: "Glass Bowl - M - Red" and its meta ran under the Aantal field. The app already has the
+     answer for a small window (sales-desk.ts @media 900-1199 px, "the figures give some width to the product"); the
+     same rules here, for the widths where the rail sits beside the table. Nothing moves; the name wraps in its column. */
+  @media (min-width: 1440px) and (max-width: 1799.98px) {
+    app-sales-desk .desk-table--editing {
+      min-width: 0;
+      .c-qty { width: 82px; }
+      .c-price { width: 104px; }
+      .c-disc { width: 66px; }
+      .c-money { width: 92px; }
+      .c-delivery { width: 108px; }
+      .c-act { width: 32px; }
+      thead th.c-price { letter-spacing: .02em; }
+      .c-qty .desk-cell { padding-inline: 6px; }
+      .desk-product { gap: 8px; }
+      .desk-product__copy { flex: 1; grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+      .desk-row--variant td.c-product { padding-left: 20px; }
+      .desk-product__meta { min-width: 0; }
+      .desk-product__meta > * { min-width: 0; white-space: normal; }
+    }
+  }
+}

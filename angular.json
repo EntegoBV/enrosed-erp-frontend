@@ -35,6 +35,11 @@
                 "input": "src/styles/host-r5.scss",
                 "bundleName": "host-r5",
                 "inject": false
+              },
+              {
+                "input": "src/styles/desk.scss",
+                "bundleName": "desk",
+                "inject": false
               }
             ]
           },

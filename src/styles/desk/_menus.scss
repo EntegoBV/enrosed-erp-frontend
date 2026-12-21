@@ -1,0 +1,154 @@
+@use 'scope' as *;
+
+/* Menus and popovers on the desk: the row and action menu (shared/context-menu.ts, `.cm`) as a desktop menu, and one
+   look for the other small panels that hang under a control. The behaviour that goes with it (one highlight, type-ahead,
+   the row under an open menu, right-click on rows that only have a ⋯) is app/desk/desk-menus.ts.
+   The phone shape of every menu stays as it is: `.cm--touch` (a menu at a phone button) and the sheet branch of the
+   context menu never match here, and the desk kit is off on a phone anyway (styles/desk/_scope.scss).
+   The component styles are emulated (each compound carries an Angular attribute, so `.cm__item:hover` weighs (0,3,0));
+   the kit's prefix makes every rule here at least one class heavier. */
+
+/* Opening: a short fade with a hint of travel from the pointer's corner; no bloom, no scale from a point. */
+@keyframes dk-menu-in { from { opacity: 0; transform: translateY(-3px); } }
+
+/* The panel every menu and popover shares: the menu radius, a hairline drawn by the shadow, the menu shadow. A panel
+   that has a border of its own keeps its box (a transparent border) so nothing inside moves by a pixel. */
+@mixin menu-panel {
+  border-color: transparent;
+  border-radius: var(--dk-r-menu);
+  box-shadow: var(--dk-shadow-menu);
+}
+
+@include desk {
+  /* ---- The context menu (desk popover). ---- */
+  .cm:not(.cm--touch) {
+    @include menu-panel;
+    min-width: 200px;
+    padding: 5px;
+    animation: dk-menu-in var(--dk-fast) var(--dk-ease);
+    transform-origin: top left;
+  }
+  .cm:not(.cm--touch) .cm__head {
+    padding: 4px 8px 5px;
+    font-size: 11px;
+  }
+  .cm:not(.cm--touch) .cm__divider {
+    margin: 4px 8px;
+    border-top-color: var(--dk-hairline);
+  }
+  .cm:not(.cm--touch) .cm__item {
+    min-height: 28px;
+    padding: 4px 8px;
+    gap: 8px;
+    border-radius: var(--dk-r-sm);
+    /* The component lights an item on :hover by itself; here the highlight is only what the rules below give. */
+    background: transparent;
+    transition: background-color var(--dk-fast) linear;
+  }
+  .cm:not(.cm--touch) .cm__item b {
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.35;
+  }
+  .cm:not(.cm--touch) .cm__item small {
+    font-size: 11.5px;
+    line-height: 1.3;
+  }
+  .cm:not(.cm--touch) .cm__item i {
+    width: 16px;
+    font-size: 13px;
+  }
+  .cm:not(.cm--touch) .cm__icon {
+    color: var(--muted);
+    & svg { width: 15px; height: 15px; }
+  }
+  .cm:not(.cm--touch) .cm__tick {
+    color: var(--rose);
+    & svg { width: 14px; height: 14px; }
+  }
+  /* One highlight: the item under the mouse, or the keyboard's item. While the keys move, the mouse's highlight rests
+     (desk-menus.ts marks the menu with data-dk-keys until the mouse moves again), so two items never light up. */
+  .cm:not(.cm--touch):not([data-dk-keys]) .cm__item:not(:disabled):hover,
+  .cm:not(.cm--touch) .cm__item:focus-visible {
+    background: var(--dk-select);
+    outline: none;
+    box-shadow: none;
+  }
+  /* A checked choice is not a hovered one: it keeps the plain surface and says "chosen" with its tick alone. */
+  .cm:not(.cm--touch) .cm__item[aria-checked=true] {
+    color: var(--ink);
+    background: transparent;
+  }
+  .cm:not(.cm--touch):not([data-dk-keys]) .cm__item[aria-checked=true]:not(:disabled):hover,
+  .cm:not(.cm--touch) .cm__item[aria-checked=true]:focus-visible {
+    background: var(--dk-select);
+  }
+  .cm:not(.cm--touch) .cm__item--danger :is(b, .cm__icon, i) { color: var(--danger); }
+  .cm:not(.cm--touch) .cm__item:disabled { cursor: default; }
+  .cm:not(.cm--touch) .cm__search {
+    margin: 0 0 5px;
+    padding: 0 8px;
+    gap: 6px;
+    border-radius: var(--dk-r-sm);
+    & input { min-height: 28px; font-size: 13px; }
+    & svg { width: 14px; height: 14px; }
+  }
+  .cm:not(.cm--touch) .cm__search:focus-within { box-shadow: 0 0 0 2px var(--dk-ring); }
+  .cm:not(.cm--touch) .cm__empty { padding: 6px 8px; font-size: 12.5px; }
+
+  /* The row a menu is about (desk-menus.ts sets the attribute while the menu is open). Rows carry their own hover and
+     selection backgrounds at up to (0,3,0) in the feature sheets: the mark names the row kinds to stay above them. */
+  :is([role=row], tr, li, .list-item)[data-dk-menu-row],
+  :is([role=row], tr, li, .list-item)[data-dk-menu-row]:hover {
+    background-color: var(--dk-select);
+  }
+
+  /* ---- Other popovers: one panel look. ---- */
+
+  /* The workspace kit's popover (Home "Waarom deze volgorde", Analyses period and "Hoe gerekend", the finance filters,
+     TICA period, Klantprijzen): studio.scss turned it into a glass sheet of radius 18. */
+  .wk-popover {
+    @include menu-panel;
+    animation: dk-menu-in var(--dk-fast) var(--dk-ease);
+  }
+
+  /* "Bewaarde filters" on Verkoop and Inkoop (shared/order-register.ts): a native <details>; the kit closes it on a
+     press outside and on Escape (desk-menus.ts). */
+  .shell .register-tools__saved-actions {
+    @include menu-panel;
+    padding: 5px;
+    animation: dk-menu-in var(--dk-fast) var(--dk-ease);
+    & button {
+      min-height: 28px;
+      padding: 4px 8px;
+      border-radius: var(--dk-r-sm);
+      font-size: 13px;
+      transition: background-color var(--dk-fast) linear;
+    }
+    & button:hover:not(:disabled), & button:focus-visible { background: var(--dk-select); outline: none; }
+  }
+
+  /* The customer picker's panel (shared/customer-picker.ts, a <dialog> on the desk). Its two-line rows and their one
+     highlight (the keyboard's row, which the mouse takes over) stay as the picker draws them. */
+  .customer-popover {
+    @include menu-panel;
+    animation: dk-menu-in var(--dk-fast) var(--dk-ease);
+  }
+
+  /* The country picker's panel (shared/country-picker.ts). */
+  .cp-pop {
+    @include menu-panel;
+    animation: dk-menu-in var(--dk-fast) var(--dk-ease);
+  }
+  .cp-pop .cp-search input { height: var(--dk-h); font-size: 13px; }
+  .cp-pop .cp-opt { min-height: 30px; padding-block: 4px; border-radius: var(--dk-r-sm); }
+  .cp-pop .cp-opt.is-active { background: var(--dk-select); }
+
+  /* The price source of a sales line (features/sales/line-price-source.ts). */
+  .lpp {
+    @include menu-panel;
+    animation: dk-menu-in var(--dk-fast) var(--dk-ease);
+  }
+  .lpp .lpp__action { min-height: 28px; padding-block: 4px; border-radius: var(--dk-r-sm); }
+  .lpp .lpp__action:hover, .lpp .lpp__action:focus-visible { background: var(--dk-select); }
+}

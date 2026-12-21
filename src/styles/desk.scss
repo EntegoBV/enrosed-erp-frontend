@@ -1,0 +1,30 @@
+/* ==========================================================================
+   The desk kit: what a computer with a mouse or trackpad gets on top of the app's look.
+   Compact controls, dialogs that behave like windows, menus, tooltips, keyboard focus.
+
+   - Its own file (angular.json: a bundle that is not injected), linked from the <body> of index.html, so it is outside
+     the initial bundle and last in the cascade.
+   - Every rule goes through styles/desk/_scope.scss: on screen, and only under <html data-desk>. A phone, an iPhone Duo,
+     a touch tablet, the native app, the login page, a customer's page, the partner portal and the Mail app never match.
+   - Colours come from the tokens of styles/_materials.scss; the kit's own measures are the --dk-* of desk/_tokens.scss.
+   - Never @use a partial that emits the app's own rules here (materials, workspace-kit): they would be emitted twice.
+   - Order: tokens, then the shared pieces, then one partial per area for what only that area needs. An area partial
+     may undo a shared rule for one place. A shared partial names an area's class only where one rule serves several
+     areas (the rows of chips that scroll sideways, the inline field rows).
+   - The behaviour that belongs to these styles is app/desk/ (a lazy chunk).
+   - A change here or in desk/ needs DESK_STYLES_VERSION in app/desk/desk-kit.ts raised: desk.css has no hash in its
+     name, so an open tab loads a new sheet only when that number renames the build.
+   AI-CONTEXT.md, "Desk kit".
+   ========================================================================== */
+@use 'desk/tokens';
+@use 'desk/base';
+@use 'desk/controls';
+@use 'desk/dialogs';
+@use 'desk/menus';
+@use 'desk/tooltips';
+@use 'desk/lists';
+@use 'desk/shell';
+@use 'desk/area-sales';
+@use 'desk/area-purchasing-products';
+@use 'desk/area-money-home';
+@use 'desk/area-workspaces-settings';
