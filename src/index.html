@@ -107,8 +107,49 @@
       }, true);
     })();
   </script>
+  <!-- The desk kit (styles/desk.scss, app/desk/): on a computer with a mouse or trackpad the ERP gets compact
+       controls, real dialogs and menus. The device is marked here, before the first paint, so nothing changes its look
+       after loading. data-desk-device: such a computer; never a phone, a touch tablet or the native app, and "Klassiek"
+       under Weergave switches it off for this browser. data-desk: that, and a staff screen of the ERP; here a first
+       guess from the address, app/desk/desk-kit.ts keeps it right once the app runs. Without data-desk the kit's
+       stylesheet and script do nothing. -->
+  <script>
+    (function () {
+      try {
+        var root = document.documentElement, off = false;
+        try { off = localStorage.getItem('enrosed.deskKit') === 'off'; } catch (e) { /* storage closed: the kit stays on */ }
+        if (off || window.enrosedHost || /EnrosedHost\//.test(navigator.userAgent) || typeof matchMedia !== 'function') return;
+        var device = matchMedia('(min-width: 680px) and (hover: hover) and (pointer: fine)');
+        /* /voorwaarden is not here: signed in, staff read it inside the shell (app.ts, bare()); a visitor has no session. */
+        var outside = /^\/(?:login|offerte|partner|mail|inbox)(?:\/|$)|^\/files\/(?:documents|media)\/login$/;
+        /* Staff signed in. Nobody signed in: whatever the address says, the login page comes next, and that is not a
+           staff screen. A partner (the role 'partner' without 'admin', core/api/auth.ts) never sees one either: the app
+           sends that login to the partner portal from every address. Read each time: a sign-in needs no reload. */
+        var staff = function () {
+          try {
+            if (!localStorage.getItem('enrosed.auth')) return false;
+            var user = JSON.parse(localStorage.getItem('enrosed.auth.user') || 'null');
+            var roles = user && Array.isArray(user.roles) ? user.roles : [];
+            return !(roles.indexOf('partner') >= 0 && roles.indexOf('admin') < 0);
+          } catch (e) { return false; /* storage closed */ }
+        };
+        var mark = function () {
+          root.toggleAttribute('data-desk-device', device.matches);
+          if (!root.hasAttribute('data-desk-kit')) root.toggleAttribute('data-desk', device.matches && staff() && !outside.test(location.pathname));
+        };
+        mark();
+        device.addEventListener('change', mark);
+        /* Until the kit's script has taken over (a slow connection), the guess follows the address: Mail and the login
+           page must not keep the look of the staff screen the page was loaded on. */
+        if (window.navigation && navigation.addEventListener) navigation.addEventListener('currententrychange', mark);
+      } catch (e) { /* no desk kit */ }
+    })();
+  </script>
 </head>
 <body>
+  <!-- The desk kit's own stylesheet: outside the first bundle, and in the body so it comes after every other sheet in
+       the cascade. It holds the first paint only where its media matches; its rules need <html data-desk>. -->
+  <link rel="stylesheet" href="desk.css" media="screen and (min-width: 680px) and (hover: hover)">
   <app-root></app-root>
 </body>
 </html>

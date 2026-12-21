@@ -1,0 +1,245 @@
+@use 'scope' as *;
+
+/* Buttons and fields on the desk: one compact scale for a mouse.
+   The app's base controls are sized for a finger (.btn 44 px, .input 46 px with 16 px text) and about 220 rules in
+   feature files restate those sizes; only the workspace kit's .wk-btn (32 / 26 px) was drawn for a mouse. Here every
+   shared control comes onto that one scale: 32 px with 13 px text, small 26-28 px.
+   The measures carry !important, and only they: a scale that the next feature rule can undo is no scale, and the three
+   ID-scoped workspaces cannot be outranked any other way. A place that needs another size on the desk says so in an
+   area partial (desk/_area-*.scss), with !important and a comment. Looks (fill, border colour, ink) carry no
+   !important: they keep every variant and state the app gives them, and the states added here (hover, disabled,
+   read-only) are written to lose to any look a feature set itself. */
+
+@include desk {
+  /* The app's small radius is drawn for 44 px controls; on 32 px it reads as a pill. */
+  --r-sm: var(--dk-r);
+  --wk-radius: var(--dk-r);
+
+  /* ------------------------------------------------------------------ buttons */
+  .btn {
+    min-height: var(--dk-h) !important;
+    padding-block: 4px !important;
+    padding-inline: 13px;
+    font-size: var(--dk-text) !important;
+    line-height: 1.35;
+    gap: 6px;
+  }
+  .btn.btn--sm {
+    min-height: 28px !important;
+    padding-block: 3px !important;
+    padding-inline: 10px;
+    font-size: 12.5px !important;
+  }
+  /* Two lines by design (a label over a figure): the scale is the floor, the content sets the height. */
+  .btn.btn--stacked { padding-block: 5px !important; }
+  /* A plain button had no hover at all. A tint laid over whatever fill the button has, so every variant keeps its own. */
+  .btn:not(.btn--primary):not(:disabled):hover { box-shadow: inset 0 0 0 99px var(--dk-hover); }
+  .btn:not(.btn--primary):not(:disabled):active { box-shadow: inset 0 0 0 99px var(--dk-press); }
+  /* Mac buttons do not shrink under the pointer (AI-CONTEXT, motion: "desk buttons never shrink"). */
+  :is(.btn, .wk-btn, .chip):active:not(:disabled) { scale: none; }
+  .btn.btn--primary:disabled:hover { background: linear-gradient(145deg, color-mix(in srgb, var(--action) 89%, white), var(--action) 78%); }
+
+  /* The phone kit's capsule and circle, where a shared component draws them on the desk too. */
+  .ios-capsule { min-height: var(--dk-h) !important; height: auto !important; padding-block: 4px !important; font-size: var(--dk-text) !important; }
+
+  /* ------------------------------------------------------------------- fields */
+  :is(.input, .select) {
+    min-height: var(--dk-h) !important;
+    padding-block: 4px !important;
+    padding-inline: 10px;
+    font-size: var(--dk-text) !important;
+    line-height: 1.4;
+  }
+  .select { padding-right: 28px; background-position: right 10px center; }
+  .textarea {
+    min-height: 64px;
+    padding: 7px 10px !important;
+    font-size: var(--dk-text) !important;
+    line-height: 1.45;
+  }
+  .input.input--sm { min-height: 28px !important; font-size: 12.5px !important; padding-inline: 8px; }
+  /* A small field that is a select (.input.input--sm.select, the supplier choice on a product page) keeps the room for
+     its chevron: the rule above weighs more than .select's and took it. */
+  .select.input--sm { padding-right: 28px; }
+  /* One ring: the app drew a soft ring against the border and a second one 2 px outside it. */
+  :is(.input, .select, .textarea):focus-visible { outline: none; }
+  /* The field of the house stepper has no border or halo of its own to show focus with (styles/studio-orders.scss:104
+     takes both: the frame is the stepper's), so the stepper's own ring (:119) was its only sign. It stays. */
+  .studio-qty > .input:focus-visible { outline: 2px solid var(--rose); outline-offset: -2px; }
+  .input-affix__suffix { padding-inline: 9px; font-size: 12.5px; }
+
+  /* The date field's calendar button was 34 px, taller than a compact field. */
+  /* A feature sheet may give the date field a fixed height (styles/purchase-desk.scss:234, 36 px): min-height alone left
+     it taller than the fields beside it. */
+  .datefield__text.input { padding-right: 34px; height: auto !important; }
+  .datefield__btn, .datefield__native { width: 26px !important; height: 26px !important; right: 3px !important; }
+  .datefield__btn { font-size: 13px; }
+
+  /* The house label over a field: on every staff screen, not only in the shell at 1024 px and up (studio.scss:304),
+     so a desk window of 900 px gets the same form as one of 1440. Same specificity as studio's rule, later. */
+  .field { gap: 4px; margin-bottom: 12px; }
+  .field > label { font-size: var(--dk-text-sm); }
+
+  /* --------------------------------------------------------- pickers drawn as fields */
+  /* The week field draws its own face (shared/week-field.ts:46) at 44 px with 14 px text, beside 32 px fields. */
+  .weekfield__pick {
+    min-height: var(--dk-h) !important;
+    padding-block: 4px !important;
+    padding-inline: 10px;
+    font-size: var(--dk-text) !important;
+    line-height: 1.4;
+  }
+  .weekfield__clear { min-width: 0 !important; min-height: var(--dk-h) !important; padding-inline: 6px; font-size: var(--dk-text-sm) !important; }
+  /* Its focus was a 2 px ring around the face; a field shows focus in its border and soft halo, as every other field. */
+  .weekfield__pickwrap:has(:focus-visible) .weekfield__pick { outline: none; }
+  .weekfield__pickwrap:has(:focus) .weekfield__pick { border-color: var(--rose-mid); box-shadow: 0 0 0 3px var(--rose-soft); }
+
+  /* The country picker's trigger is "the house .select, as a button" (shared/country-picker.ts:114) and stayed at the
+     phone's 46 px with 16 px text. */
+  .cp-trigger {
+    min-height: var(--dk-h) !important;
+    padding-block: 4px !important;
+    padding-inline: 10px 28px;
+    font-size: var(--dk-text) !important;
+    line-height: 1.4;
+    background-position: right 10px center;
+  }
+  .cp-trigger__flag { font-size: 15px; }
+  .cp-trigger:focus-visible { outline: none; }
+
+  /* In a form (.field), a field is drawn on the quiet fill with the light border (studio.scss:324); the two pickers
+     above kept the white face and stood out as the only white boxes of the form. */
+  .field :is(.weekfield__pickwrap:not(:has(:focus)) .weekfield__pick, .cp-trigger:not(:focus):not(:disabled)) {
+    background-color: var(--surface-2);
+    border-color: var(--line);
+  }
+  /* Their hover in a form, as on the fields beside them. Said here, after the rule above and heavier than it: the
+     default hover at the end of this file weighs less than the resting look. The week field's face lies under its
+     invisible native input (shared/week-field.ts:32) and is never under the pointer itself, so its wrapper is asked. */
+  .field :is(.weekfield__pickwrap:not(:has(:focus, :disabled)):hover .weekfield__pick, .cp-trigger:not(:focus):not(:disabled):hover) {
+    border-color: var(--line-strong);
+  }
+
+  /* The Mail panel of a dossier (shared/dossier-mail.ts:142, in the customer inspector, Klant bewerken and a sales
+     document): its refresh button is a 44 px square beside one line of text. */
+  app-dossier-mail .refresh { width: var(--dk-h); height: var(--dk-h); border-radius: var(--dk-r); }
+  app-dossier-mail .refresh:not(:disabled):hover { background: var(--dk-hover); color: var(--ink); }
+
+  /* -------------------------------------------------------------- search fields */
+  /* The search fields of the two shared pickers (35 and 36 px, 14 px text). */
+  :is(.customer-search, .cp-search) input { height: var(--dk-h) !important; font-size: var(--dk-text) !important; }
+  /* A workspace search with its own grey clear button also showed the browser's blue one beside it (Inkooporders,
+     Producten, EAN-codes). One is enough; a search without the app's button keeps the browser's. */
+  .wk-search:has(.wk-search__clear) input::-webkit-search-cancel-button { display: none; }
+
+  /* ---------------------------------------------------------------- file inputs */
+  /* A visible file input showed the browser's own grey "Bestand kiezen" button. Drawn as a small house button. */
+  input[type=file]::file-selector-button {
+    margin-right: 10px;
+    padding: 2px 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--dk-r-sm);
+    background: var(--surface);
+    color: var(--ink);
+    font: inherit;
+    font-size: var(--dk-text-sm);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  input[type=file]:not(:disabled)::file-selector-button:hover { background: var(--surface-2); border-color: var(--dk-line-hover); }
+  input[type=file]:disabled::file-selector-button { opacity: .45; cursor: default; }
+
+  /* ----------------------------------------------------------- chips and switches */
+  .chip {
+    min-height: 28px !important;
+    padding-block: 3px !important;
+    padding-inline: 11px;
+    font-size: 12.5px !important;
+    line-height: 1.35;
+  }
+  .ios-chip {
+    min-height: 28px !important;
+    padding-inline: 11px;
+    font-size: 12.5px !important;
+  }
+  /* Neither chip had a hover. The fill changes only on chips that are not chosen, so a chosen chip keeps its own. */
+  .chip:not(.active):hover { border-color: var(--dk-line-hover); background-color: var(--surface-2); }
+  .ios-chip:not([aria-pressed=true]):not(.is-on):hover { background-color: color-mix(in srgb, var(--ink) 5%, var(--surface)); }
+
+  /* The phone kit's switch (51 x 31) where a desk screen shows it (Palletberekening): a Mac switch is about 36 x 22. */
+  .ios-switch { width: 36px !important; height: 22px !important; }
+  .ios-switch::after { top: 2px; left: 2px; width: 18px; height: 18px; box-shadow: 0 1px 3px rgb(0 0 0 / 22%), 0 0 0 .5px rgb(0 0 0 / 6%); }
+  .ios-switch:checked::after { transform: translateX(14px); }
+
+  /* ---------------------------------------------------------- segmented controls */
+  /* The phone kit's segmented control where a desk screen renders it: as tall as .wk-seg, the same corners. Stacked and
+     two-line variants carry two lines of content and keep their size. */
+  .ios-seg:not(.ios-seg--stacked):not(.ios-seg--sub) {
+    height: var(--dk-h) !important;
+    padding: 2px;
+    border-radius: 11px;
+    &::before { top: 2px; bottom: 2px; left: 2px; width: calc((100% - 4px) / var(--seg-n, 1)); border-radius: 9px; }
+    .ios-seg__opt { border-radius: 9px; font-size: 12.5px !important; }
+  }
+  /* Hover on the options that are not chosen; the chosen one sits on the thumb and needs none. */
+  :is(.wk-seg__opt, .ios-seg__opt):not([aria-checked=true]):not([aria-selected=true]):not(:disabled):hover {
+    background-color: var(--dk-hover);
+    color: var(--ink);
+  }
+
+  /* ---------------------------------------------------------------- tab strips */
+  /* The country list's document tabs (features/settings/country-list.ts:168) were 40 px. */
+  .doc-tabs button { min-height: var(--dk-h) !important; }
+  /* The product editor's section list (styles/product-editor-workspace.scss:249) is the one .subnav on the desk: a
+     source list of one-line items at 38 px. From 1800 px its items carry a second line (:289) and keep their size. */
+  @media (max-width: 1799.98px) {
+    .subnav .erp-workspace__nav-item { min-height: var(--dk-h) !important; padding-block: 4px !important; }
+  }
+}
+
+/* --------------------------------------------------------------- field states
+   Defaults that must give way to any look a feature gave its own fields: written as :where(:root[data-desk]) so they
+   weigh no more than the app's base .input rule plus the state, and lose to every variant (agreed price, AI tint,
+   invalid) that is more specific. */
+@media screen {
+  /* Hover: the border one step stronger. */
+  /* The state sits in :where() too, so the rule weighs (0,1,0), as the app's base .input rule: a variant written with
+     one class (the status pill of the product editor, .select--status, has no border) keeps its own border. */
+  :where(:root[data-desk]) :is(.input, .select, .textarea):where(:hover):where(:not(:focus, :disabled, [readonly], [aria-invalid=true])) {
+    border-color: var(--dk-line-hover);
+  }
+  :where(:root[data-desk]) .shell:not(.shell--bare) .field :is(.select, .textarea, .input):hover:not(:focus):not([aria-invalid=true]):not(:disabled):not([readonly]) {
+    border-color: var(--line-strong);
+  }
+  /* The two pickers outside a form: the same step as a plain field. The wrapper is asked for the week field (see above). */
+  :where(:root[data-desk]) :is(.cp-trigger:not(:focus):not(:disabled):hover, .weekfield__pickwrap:not(:has(:focus, :disabled)):hover .weekfield__pick) {
+    border-color: var(--dk-line-hover);
+  }
+
+  /* Disabled and read-only: outside a .field a disabled field looked enabled but for the browser's text colour, and a
+     read-only one looked editable. Both take the quiet fill; disabled text is muted. */
+  :where(:root[data-desk]) :is(.input, .select, .textarea):disabled {
+    border-color: var(--line);
+    background-color: var(--surface-2);
+    color: var(--muted);
+  }
+  :where(:root[data-desk]) :is(.input, .textarea)[readonly] {
+    border-color: var(--line);
+    background-color: var(--surface-2);
+  }
+
+  /* A hint outside a .field has no size of its own (styles.scss styles only .field .hint), so it was drawn as body
+     text, larger than the fields it explains (Container ontvangen, the stock sheet, the product editor's Voorraad).
+     The size of a field hint, as a default: a hint a feature styled itself keeps its own. Only the measure: its ink
+     stays what the place gives it (a hint can stand on a tinted or dark block). */
+  :where(:root[data-desk]) :where(.hint):where(:not(.field .hint)) {
+    font-size: var(--dk-text-sm);
+    line-height: 1.45;
+  }
+
+  /* The browser's grey placeholder, in the house's muted ink. */
+  :where(:root[data-desk]) :is(.input, .textarea)::placeholder {
+    color: color-mix(in srgb, var(--muted) 80%, var(--surface));
+    opacity: 1;
+  }
+}

@@ -1,0 +1,10 @@
+/* The one condition of the desk kit. No CSS output.
+   Every rule of the kit goes through this mixin: on screen only (never in print), and only while <html> carries
+   data-desk, which index.html and app/desk/desk-screen.ts set on a computer with a mouse on a staff screen of the ERP.
+   The prefix adds (0,2,0) to each selector, and desk.css is linked last in the document, so a kit rule wins a tie with
+   any other sheet without !important. */
+@mixin desk {
+  @media screen {
+    :root[data-desk] { @content; }
+  }
+}

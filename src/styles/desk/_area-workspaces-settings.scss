@@ -1,0 +1,152 @@
+@use 'scope' as *;
+
+/* Desk kit: area-workspaces-settings. See DESIGN.md of the round and AI-CONTEXT.md, "Desk kit".
+   Documenten & media (/files), Website beheren (/website/*), Instellingen (/settings), Verwijderde items, Logboek
+   (/activity) and Meer (/more). Not the Mail app (/mail): the kit is off there.
+   The files workspace styles are global and ID-scoped (styles/files-*.scss: app-files-page#files-workspace, (1,2,1));
+   a rule here names the same host and ID, so the kit prefix (0,2,0) and its place last in the cascade decide. */
+/* The Logboek drawer's way up with the page header, see "Logboek" below. */
+@keyframes dk-log-drawer {
+  from { top: calc(var(--desk-inset, 0px) + var(--dk-strip) + var(--appbar-h, 52px)); }
+  to { top: var(--appbar-h, 52px); }
+}
+
+@include desk {
+
+  /* ------------------------------------------------------------------ Documenten & media: the pickers */
+  /* "Koppelen aan…", "Verplaatsen…" and "In map" (features/files/files-link-picker.ts, files-folder-picker.ts): the list
+     is a grid whose one implicit column took the width of the longest product name, so the list scrolled sideways
+     and every name was cut hard at the edge with its size or count out of view (styles/files-inspector.scss:56). One
+     column as wide as the list: long names end in an ellipsis (files-inspector.scss:64) and the figure on the right
+     shows again. */
+  app-files-page#files-workspace .files-picker__list { grid-template-columns: minmax(0, 1fr); }
+  /* Rows and the filter on the compact scale: a 40 px row and a 38 px filter with 14 px text were drawn for a finger.
+     files-inspector.scss:53 and :56 set them at (1,2,1). */
+  app-files-page#files-workspace .files-picker__row { min-height: 34px; padding-block: 5px; font-size: var(--dk-text); }
+  app-files-page#files-workspace .files-picker__filter { min-height: var(--dk-h); border-radius: var(--dk-r); }
+  app-files-page#files-workspace .files-picker__filter input { font-size: var(--dk-text); }
+  /* The new-folder field inside the folder picker (files-inspector.scss:68: 38 px, 16 px text, the phone's no-zoom size). */
+  app-files-page#files-workspace .files-picker__new input { min-height: var(--dk-h); border-radius: var(--dk-r); font-size: var(--dk-text); }
+  /* "In map" of Nieuwe map / Map bewerken (files-page.ts:60, files-inspector.scss:72): a 44 px button with 15 px text
+     under a 32 px name field. It is a field that opens a picker: the field's height and text. */
+  app-files-page#files-workspace .files-draft__parent { min-height: var(--dk-h); gap: 8px; padding-inline: 10px; font-size: var(--dk-text); }
+
+  /* ------------------------------------------------------------------ Documenten & media: Quick Look */
+  /* The picture ran off the bottom of the window (files-quick-look.ts:62): the stage is a grid with an auto track, so
+     the image's max-height: 100% had nothing to resolve against (files-inspector.scss:115-116). One track as big as
+     the stage: a photo of any size fits between the bar and the bottom edge, as in Finder's Quick Look. */
+  app-files-page#files-workspace .files-ql__stage { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+
+  /* ------------------------------------------------------------------ Instellingen: the section tabs */
+  /* At 1070 px the nine section tabs (settings-page.ts:180, :983-985) needed 884 px in a strip of 762: "Catalogusdata"
+     was cut and "Dit toestel" out of view, with no cue on a Mac (overlay scrollbars). On the desk they are tabs of one
+     strip, not separate pills: only the chosen one is drawn, the others show their outline on hover; less padding and
+     a 2 px gap let all nine fit there, down to a window of 1050 px. The strip still scrolls if it is narrower. */
+  app-settings-page .set-tabs { gap: 2px; }
+  app-settings-page .set-tabs .wk-chip { padding-inline: 7px; font-size: var(--dk-text-sm); }
+  app-settings-page .set-tabs .wk-chip:not(.is-on) { border-color: transparent; background: transparent; }
+  app-settings-page .set-tabs .wk-chip:not(.is-on):hover { border-color: var(--line); background: var(--dk-hover); }
+
+  /* ------------------------------------------------------------------ Instellingen › Dit toestel and Meer: appearance */
+  /* The appearance control (shared/appearance-control.ts) and, under it, the kit's own "Desktop: nieuw / klassiek":
+     two 44 px trays of 36 px options beside the kit's 32 px segmented controls. On the desk both take the kit's
+     segmented measure (desk/_controls.scss .ios-seg): 32 px tray, 2 px inset, 28 px options, the same corners. */
+  :is(app-settings-page, app-more-page) app-appearance-control {
+    div[role=group] { gap: 2px; padding: 2px; border-radius: 11px; }
+    div.desk-kit { margin-top: 6px; }
+    button { min-height: 28px; border-radius: 9px; font-size: 12.5px; }
+    button:not([aria-pressed=true]):hover { background: var(--dk-hover); color: var(--ink); }
+  }
+
+  /* The accent colours under it (settings-page.ts:455, :1024-1030) are 40 px pills: the kit's chip, 32 px with 12.5 px
+     text, so the card reads as one set of controls. Only measures: every state keeps the component's look. */
+  app-settings-page .theme-picker { gap: 6px; }
+  app-settings-page .theme-picker__option { gap: 7px; min-height: var(--dk-h); padding-inline: 8px 12px; font-size: 12.5px; }
+  app-settings-page .theme-picker__swatch { width: 14px; height: 14px; }
+
+  /* ------------------------------------------------------------------ Logboek */
+  /* The record drawer at 1070 px (activity-page.ts:158) is fixed from the top of the workspace kit's bar (52 px,
+     workspace-kit.scss:175), but in the ERP shell the tab strip and the page header sit above it: its title row lay
+     under the page header. It starts under the header, as the purchase drawer does (purchase-desk.scss:102). The tab
+     strip (studio.scss:222, 32 px + 2 x 6 px + 1 px line) shows from 1024 px; the panel's inset and border come first.
+     When the list is scrolled the strip leaves and the header moves up to the window's top: the drawer goes along with
+     it, tied to the page's scroll. A browser without scroll timelines keeps the drawer at its first place. */
+  app-activity-page .log-drawer { --dk-strip: 1px; top: calc(var(--desk-inset, 0px) + var(--dk-strip) + var(--appbar-h, 52px)); }
+  @media (min-width: 1024px) {
+    .shell:has(.workspace-strip) app-activity-page .log-drawer { --dk-strip: 46px; }
+  }
+  @supports (animation-timeline: scroll(root)) {
+    app-activity-page .log-drawer {
+      /* The first animation is the drawer's own opening (workspace-kit.scss:175), said again beside the kit's. */
+      animation: wk-drawer var(--dur-2, .18s) var(--ease-snap, cubic-bezier(.3, .7, 0, 1)), dk-log-drawer linear both;
+      animation-timeline: auto, scroll(root);
+      animation-range: normal, 0px calc(var(--desk-inset, 0px) + var(--dk-strip));
+    }
+  }
+  /* The category chips (activity-page.ts:59) needed 731 px in 703 at 1070 px: "Overige" was cut. 9 px sides fit all. */
+  app-activity-page .log-chips .wk-chip { padding-inline: 9px; }
+
+  /* ------------------------------------------------------------------ Website beheren › Homepage: the toolbar */
+  /* With an unsaved change the toolbar (website-builder-page.ts, .wk-toolbar__tools) holds the state pill, Herstellen,
+     Opslaan ⌘S and Opslaan & publiceren: at 1070 px it needed 40 px more than the bar has, and the pill slid under the
+     Indeling / Voorbeeld segment ("iet opgeslagen"). Tighter gaps and sides in this one bar give the room back; every
+     label stays. */
+  app-website-builder-page .wk-toolbar {
+    .wk-toolbar__lead { gap: 8px; }
+    .wk-toolbar__lead .wk-seg__opt { padding-inline: 8px; }
+    .wk-toolbar__tools { gap: 4px; }
+    .wk-toolbar__tools .ws-state { padding-inline: 8px; }
+    .wk-toolbar__tools .wk-btn--ghost { padding-inline: 8px; }
+  }
+
+  /* ------------------------------------------------------------------ Website beheren › Teksten: Geavanceerd */
+  /* The Geavanceerd panel (features/settings/content-translation-workspace.ts:91, styles at :630-646) was drawn a size
+     larger than the page around it: a 20 px title, 16 px text and labels, 48 px fields and buttons. On the desk it
+     takes the page's own sizes (the group editor under it: 15 px title, 13 px text, 32 px controls). */
+  .shell--website app-content-translation-workspace .advanced-panel {
+    padding: 14px 16px;
+    .advanced-panel__head h3 { font-size: 15px; }
+    .advanced-panel__head p { font-size: var(--dk-text); }
+    .btn { min-height: var(--dk-h) !important; font-size: var(--dk-text) !important; } /* over :634 and the kit's .btn */
+    :is(.create-group label, .advanced-selected__label > span) { font-size: var(--dk-text-sm); }
+    :is(.create-group, .advanced-selected) .input { min-height: var(--dk-h) !important; font-size: var(--dk-text) !important; } /* over :641 */
+    .advanced-selected { gap: 10px 16px; margin-top: 14px; padding-top: 14px; }
+    .required-toggle { min-height: var(--dk-h); gap: 8px; font-size: var(--dk-text); } /* :647, 48 px and 16 px */
+    .required-toggle input { width: 16px; height: 16px; }
+    .technical-meta div { padding: 8px 10px; }
+    .technical-meta dt { font-size: 11px; letter-spacing: .04em; }
+    .technical-meta dd { font-size: var(--dk-text); }
+  }
+
+  /* ------------------------------------------------------------------ Website beheren › Categorieën: the translations */
+  /* The language part of the category drawer (features/settings/category-translation-editor.ts:98-128, :172-203) kept
+     phone measures under the kit's form above it: labels at 15 px over 12 px ones, so "Korte navigatienaam (desktop)"
+     wrapped and its field stood lower than its neighbour's; the state line at 15 / 14 px; 48 px language tabs. On the
+     desk: the house label (12 px, as .field > label in desk/_controls.scss) and the drawer's text size. The phone
+     layout below 620 px is the component's own and is not on the desk's path. */
+  app-category-translation-editor {
+    /* Its card is a bare #fff (:152): in the dark appearance a white panel with light labels nobody can read (the same on
+       today's main). The surface token is white in the light appearance and the card colour in dark. */
+    .category-translations { background: var(--surface); }
+    .translation-head h4 { font-size: 15px; }
+    .translation-head p { font-size: var(--dk-text); }
+    .translation-grid .field > span { font-size: var(--dk-text-sm); }
+    /* At 1070 px "Korte navigatienaam (desktop)" still takes two lines: the two half-width fields stand on one line. */
+    .translation-grid .field:not(.span-2) { justify-content: flex-end; }
+    .language-state b { font-size: 13.5px; }
+    .language-state small { font-size: 12.5px; }
+    .language-tabs button { min-height: 40px; gap: 1px; padding-block: 2px; } /* code over its tick: two lines */
+  }
+
+  /* ------------------------------------------------------------------ Instellingen › Partnerportaal */
+  /* After "Wijzigen" the password field sat between a 128 px label column and Toon + Annuleren and shrank to ~80 px at
+     1070 px: its placeholder read "minstens" (settings-partner-portal.ts:92-98, :279). Fields on the compact scale
+     (36 px with 14 px text, :284) and a label column as wide as its longest label give the field the room back. */
+  app-settings-partner-portal {
+    .spp-field { grid-template-columns: 112px minmax(0, 1fr); }
+    .spp-input { height: var(--dk-h); padding-inline: 10px; border-radius: var(--dk-r); font-size: var(--dk-text); }
+    .spp-pw { gap: 4px; }
+    /* The component's own narrow card puts the label over the field (:306); restated, the column above outranks it. */
+    @container spp (max-width: 479px) { .spp-field { grid-template-columns: minmax(0, 1fr); } }
+  }
+}

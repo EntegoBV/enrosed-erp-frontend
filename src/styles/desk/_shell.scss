@@ -1,0 +1,129 @@
+@use 'scope' as *;
+
+/* Desk kit: the shell around the pages. The recent strip above the page, the toasts, the fixed action bar and the
+   legacy empty state. The sidebar, the palette and the workspaces' own sides are drawn for a mouse already and are
+   not touched here. Behaviour that belongs to these rules: app/desk/desk-shell.ts. */
+@include desk {
+  /* ------------------------------------------------------- the recent strip
+     Today every page in the strip shrinks by the same share of its own width, so at 1070 px each label is cut, the
+     current one too, while short labels could have stayed whole. Here the strip fills like water: every page gets
+     the width its label needs, and only when the row is full do the longest labels give way, down to their icon.
+     Where the row is tight (the owner's window), the x of a previous page shows over its icon, as Finder and Safari
+     do, and only once the pointer has rested on that page or the keyboard is in it, so it takes no label's room and a
+     click on the icon as the pointer arrives still opens the page; a wide row keeps the x after the label. A middle
+     click closes a page too (desk-shell.ts). */
+  .workspace-strip { container: dk-strip / inline-size; }
+  .workspace-strip > :is(.workspace-strip__active, .workspace-strip__link) {
+    flex: 1 1 0;
+    max-width: max-content;
+  }
+  .workspace-strip > .workspace-strip__active { min-width: 42px; }
+  .workspace-strip > .workspace-strip__active > span { max-width: 175px; }
+  .workspace-strip > .workspace-strip__link { position: relative; min-width: 38px; }
+  .workspace-strip__link > a { flex: 1 1 auto; padding-inline-end: 10px; }
+  .workspace-strip__link > a > span { max-width: 140px; }
+  .workspace-strip__link > button {
+    position: absolute;
+    top: 50%;
+    left: 5px;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    justify-content: center;
+    translate: 0 -50%;
+    border-radius: var(--dk-r-sm);
+    /* Over the page's icon: the label stays whole while the x shows. */
+    background: var(--rose-soft);
+    opacity: 0;
+    transition: opacity var(--dk-fast), background-color var(--dk-fast);
+  }
+  .workspace-strip__link:is(:hover, :focus-within) > button { opacity: 1; }
+  /* The x lies over the icon, so a click on the icon as the pointer arrives must still open the page: hidden, the x
+     takes no press; it comes, and takes presses, once the pointer has rested on the page. The keyboard gets it at once.
+     Where a browser cannot delay pointer-events (before transition-behavior), the x simply comes with the pointer. */
+  @supports (transition-behavior: allow-discrete) {
+    .workspace-strip__link > button {
+      pointer-events: none;
+      transition: opacity var(--dk-fast), background-color var(--dk-fast), pointer-events 0s;
+      transition-behavior: allow-discrete;
+    }
+    .workspace-strip__link:is(:hover, :focus-within) > button { pointer-events: auto; }
+    .workspace-strip__link:hover:not(:focus-within) > button { transition-delay: 400ms, 0s, 400ms; }
+    /* While the page's link is held down the x stays out of the press: a click that began on the icon ends on the
+       link, also when the rest runs out during the press (the release would land on the x, and the click on neither). */
+    .workspace-strip__link:hover:has(> a:active) > button { pointer-events: none; transition-delay: 0s; }
+  }
+  .workspace-strip__link:focus-within { background: var(--rose-soft); }
+  .workspace-strip__link > button:hover { background: color-mix(in srgb, var(--rose) 16%, var(--surface)); }
+  .workspace-strip__link > button:active { background: color-mix(in srgb, var(--rose) 22%, var(--surface)); }
+  /* Keyboard focus on a page or its x: the ring stays inside the strip's rounded pages. */
+  .workspace-strip__link > :is(a, button):focus-visible { outline-offset: -2px; }
+  /* At the owner's window the search button gives up its extra width before any label is cut. */
+  @container dk-strip (max-width: 1000px) {
+    button.workspace-strip__search { min-width: 0; }
+  }
+  /* A wide strip has room for every x: it stays after the label, as today and as in a desktop browser's wide tab row. */
+  @container dk-strip (min-width: 1100px) {
+    .workspace-strip__link > a { padding-inline-end: 2px; }
+    .workspace-strip__link > button { position: static; translate: none; opacity: 1; background: transparent; pointer-events: auto; transition-delay: 0s; }
+  }
+
+  /* ------------------------------------------------------------- page header
+     Its buttons were drawn for a mouse already (styles/shell.scss: 32 px, 13 px, 12 px sides); the compact scale must
+     not make the small ones smaller. The title and the crumb are not touched: the crumb folds by their measures. */
+  .appbar__actions > .btn { padding-inline: 12px; font-size: var(--dk-text) !important; }
+  @media (max-width: 1023.98px) {
+    .appbar__actions > .btn { padding-inline: 10px; }
+  }
+
+  /* ------------------------------------------------------------------ toasts
+     A small note in the corner, not a phone banner: as wide as its text (at most 360 px), 13 px. With a dialog open
+     whose foot would be covered, desk-shell.ts moves the stack beside the dialog or just above its foot. */
+  .toasts { width: auto; max-width: 360px; align-items: flex-end; }
+  .toast {
+    max-width: 100%;
+    padding: 9px 12px;
+    gap: 9px;
+    border-radius: 10px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .toast__dot { width: 6px; height: 6px; }
+  .toast__action { min-height: 24px; margin: -3px -4px -3px 4px; padding: 0 9px; border-radius: var(--dk-r-sm); font-size: 12.5px; }
+  /* The toast is dark in both appearances; on a dark page an edge keeps it apart from the cards under it. */
+  &[data-appearance=dark] .toast { box-shadow: 0 0 0 1px var(--dk-hairline), var(--sh-2); }
+  .toasts[data-dk-toast=left] { left: 20px; right: auto; align-items: flex-start; }
+  .toasts[data-dk-toast=above] { bottom: var(--dk-toast-b); right: var(--dk-toast-r); }
+
+  /* ------------------------------------------------------ fixed action bar
+     The bar (catalogue export, stock count) stood at a fixed 96 or 244 px from the left, so it ran under a folded
+     sidebar's page or past the page's edge. It now keeps 8 px inside the page card, whatever the sidebar's width;
+     desk-shell.ts measures the card. Until it has, today's places hold. */
+  .action-bar {
+    left: calc(var(--dk-main-l, 88px) + 8px);
+    right: calc(var(--dk-main-r, 4px) + 8px);
+    bottom: 16px;
+  }
+  @media (min-width: 1024px) {
+    .action-bar { left: calc(var(--dk-main-l, 236px) + 8px); }
+  }
+  /* The bar's fill is a fixed light glass (styles.scss), so in the dark appearance its light text stood on a light
+     bar. The page's own surface instead, as the catalogue's bar already has it. */
+  &[data-appearance=dark] .action-bar {
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    border-color: var(--line);
+  }
+
+  /* ------------------------------------------------- the workspaces' own search
+     "Zoek overal" at the top of the side of Kosten & bank, Documenten & media and Website beheren (styles/studio.scss
+     .workspace-finder): 38 px, the one control of a workspace side above the scale. */
+  .workspace-finder { min-height: var(--dk-h); border-radius: var(--dk-r); }
+
+  /* --------------------------------------------------------- empty states
+     The legacy empty state (.empty) was drawn for a phone screen; on the desk it takes the measures of the
+     workspace kit's own (.wk-empty). */
+  .empty { padding: 30px 20px; }
+  .empty__icon { margin-bottom: 8px; font-size: 26px; }
+  .empty__title { margin-bottom: 3px; font-size: 14px; }
+  .empty__text { margin-bottom: 14px; font-size: 13px; line-height: 1.45; }
+}

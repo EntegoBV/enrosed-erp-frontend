@@ -1,0 +1,117 @@
+@use 'scope' as *;
+
+/* Desk kit: area-money-home. See DESIGN.md of the round and AI-CONTEXT.md, "Desk kit".
+   The home screen (/dashboard), Kosten & bank (/costs) and Analyses (/analyses): corrections the shared pieces could
+   not make there. Kosten & bank's own sheets sit under the page host's id (#finance-workspace, costs-page.ts:99), so a
+   rule for that workspace names the id too; that outranks the feature rule honestly, without !important. */
+@include desk {
+  /* ================================================================ Kosten & bank: forms in its sheets */
+
+  /* Vaste kost instellen and every finance form (.fin-form, a two-column grid): a field with a hint under it made its
+     row taller, and the field beside it (Eerste keer op beside Laatste keer op) stretched its own label and input
+     apart, so the two inputs sat 12 px apart vertically (finance-workspace.scss:84 has no align-content). */
+  #finance-workspace .fin-field { align-content: start; }
+
+  /* The folded Btw-regeling row (details[app-cost-regime-fields], finance-workspace.scss:118) is 48 px with 14 px text,
+     a finger's row between 32 px fields. */
+  #finance-workspace .fin-disclosure > summary { min-height: var(--dk-h-lg); padding-block: 6px; }
+  #finance-workspace .fin-disclosure > summary > span { font-size: var(--dk-text); }
+
+  /* A small inline button inside a form or an error line ("Opnieuw laden", finance-workspace.scss:98): 36 px, 14 px. */
+  #finance-workspace .fin-inline-btn { min-height: var(--dk-h); font-size: var(--dk-text); }
+  #finance-workspace .fin-inline-btn:hover:not(:disabled) { border-color: var(--line-strong); }
+
+  /* ================================================================ Kosten & bank › Bank: Odoo-verbinding */
+
+  /* The Odoo-verbinding sheet (odoo-connection-panel.ts:133, odoo-import-monitor.ts:45): Details and
+     Verbinding controleren were 38 px, the import refresh 34 px, beside the kit's 32 px controls. Their own hover
+     was none. */
+  app-odoo-connection-panel .odoo-button { min-height: var(--dk-h); padding-block: 5px; border-radius: var(--dk-r); }
+  app-odoo-connection-panel .odoo-button:not(:disabled):hover { box-shadow: inset 0 0 0 99px var(--dk-hover); }
+  app-odoo-import-monitor .import-head button { width: 28px; height: 28px; border-radius: var(--dk-r-sm); }
+  app-odoo-import-monitor .import-head button:not(:disabled):hover { background: var(--surface-2); color: var(--ink); }
+
+  /* Saldogeschiedenis (account-history-sheet.ts:19): the readings are phone cells (55 px, 16 px text) in a desk dialog.
+     A desk list row: the same two lines and chevron, at the text size of the rest of the dialog, with a hover. */
+  app-account-history-sheet .ios-cell { min-height: 40px; padding-block: 6px; font-size: var(--dk-text); }
+  app-account-history-sheet .ios-cell :is(.ios-cell__title, .ios-cell__value) { font-size: 13.5px; }
+  app-account-history-sheet .ios-cell .ios-cell__sub { font-size: var(--dk-text-sm); }
+  app-account-history-sheet .ios-cell:hover { background: color-mix(in srgb, var(--ink) 4%, var(--surface)); }
+  app-account-history-sheet .ios-cell:active { background: color-mix(in srgb, var(--ink) 7%, var(--surface)); }
+
+  /* ================================================================ Kosten & bank › Transacties: the detail */
+
+  /* "Factuur of uitgave · Al genoteerd · Peppol / Odoo" (bank-allocation-steps.scss:9): three equal thirds with 11 px
+     padding, so "Factuur of uitgave" broke over two lines and the strip stood 61 px high in the 440 px panel. Each
+     option takes its own width (the labels fit one line there) and a desk tab's height. */
+  app-bank-allocation-steps .bank-alloc-tabs button { flex: 1 1 auto; padding-block: 6px; }
+  app-bank-allocation-steps .bank-alloc-tabs button:not([aria-pressed=true]):not(:disabled):hover { background: var(--dk-hover); }
+
+  /* Boeken als… (book-as-sheet.ts:41, bank-detail.scss:86): ten radio cards of 58 px made the list scroll in a dialog
+     of 800 px. The cards keep their two lines, with less air. */
+  #finance-workspace app-book-as-sheet .fin-bookas__options { gap: 4px; }
+  #finance-workspace app-book-as-sheet .fin-bookas__option { padding-block: 5px; }
+  #finance-workspace app-book-as-sheet .fin-bookas__option:not(.is-on):hover { border-color: var(--line-strong); }
+
+  /* ================================================================ Kosten & bank › Rapportage › Btw-aangifte */
+
+  /* "Nog te bepalen" (vat-return-panel.ts:101): the description cell is one line with an ellipsis, and the
+     "Btw-regeling kiezen…" link at its end was pushed out of the cell at 1070 px, out of reach of the mouse. The cell
+     wraps instead, so the link stays visible after the description. Only the cards' own rows (Nog te bepalen, Nog niet
+     ontvangen); the document rows inside an opened rooster (details > ul) keep their one line. */
+  #finance-workspace app-vat-return-panel .wk-card > .fin-vat__rows > .fin-vat__row > span:has(> .wk-link) { white-space: normal; }
+
+  /* ================================================================ Analyses */
+
+  /* "Hoe gerekend" (analyses-how.ts:96) is a 340 px popover without a scroller: Kasprognose's runs 1,039 px, past the
+     bottom of the window. It keeps its width and scrolls inside, and ends inside the window (its button sits at most
+     about 170 px down the page's tool row). */
+  app-an-how .an-how__pop {
+    max-height: calc(100dvh - 200px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    /* A Mac shows its scrollbar only while scrolling, and the visible part can end exactly at the end of a paragraph, so
+       the text looked complete. A soft shade at the edge says there is more: the two covers scroll with the text and
+       hide it at the end, the two shades stay with the box. A text that fits shows neither. */
+    --dk-more: color-mix(in srgb, var(--ink) 20%, transparent);
+    background:
+      linear-gradient(var(--surface) 35%, transparent) top / 100% 36px no-repeat local,
+      linear-gradient(transparent, var(--surface) 65%) bottom / 100% 36px no-repeat local,
+      linear-gradient(var(--dk-more), transparent) top / 100% 14px no-repeat scroll,
+      linear-gradient(transparent, var(--dk-more)) bottom / 100% 14px no-repeat scroll,
+      var(--surface);
+  }
+
+  /* Resultaat, "Marge en kosten per maand" (result-month-bars.ts:38, analyses-tabs.scss:249): each month's result is
+     one line, and at 1070 px "– € 325,00" is wider than its month, so the figures ran into each other
+     ("– € 325,00– € 325,00–"). A figure that does not fit takes a second line under its month instead. */
+  app-an-month-bars .an-mbars__x b { white-space: normal; line-height: 1.25; }
+
+  /* Verkoop, "Omzet per kanaal" (analyses-page.ts:1274, analyses.scss:131): the share column is 44 px, so "100 %" was
+     cut to "10…" in both poses. The column takes the width of its widest share instead. */
+  app-analyses-page .an-card__body:has(> .an-share) { grid-template-columns: minmax(0, 1.1fr) minmax(60px, 1fr) max-content minmax(44px, max-content); }
+
+  /* Markt & container, "EUR ⇄ USD omkeren" (market-analysis.ts:489): a 44 px pill button above each rate; on the
+     compact scale like the period buttons beside it. */
+  app-market-analysis .fx-pair__flip { min-height: var(--dk-h); padding-block: 4px; }
+
+  /* ================================================================ Kosten & bank: the account cards */
+
+  /* "Beginsaldo invullen" is placed right above the card's last line (bank-cockpit.scss:113), but in a card that is as
+     tall as its neighbours that line floated higher and the link ran over the "te koppelen" pill and the count. The last
+     line of every card stands at its foot, so the link is free and the lines of the cards in a row are level. */
+  .fin-acct:not(.fin-acct--wide) .fin-acct__foot { align-self: end; }
+
+  /* ================================================================ Home: Taak / Afspraak (planner-cards.ts) */
+
+  /* "Bewaar de afspraak; daarna kun je bijlagen toevoegen." (planner-cards.ts:444) stood at the body's 15 px, larger
+     than every label and hint of the form: a hint, at the size and ink of the other hints. */
+  app-planner-cards .sheet__body p.hint { margin-block: 0; color: var(--muted); font-size: var(--dk-text-sm); }
+
+  /* ================================================================ Home › Cijfers: Google zoeken */
+
+  /* "Koppeling controleren" / "Opnieuw proberen" in the Google-zoeken tile (dashboard-search-console.ts:103): a
+     44 px finger button with 11 px text. The tile itself is left as it is; only the button comes onto the small scale. */
+  app-dashboard-search-console :is(.search-summary__state, .search-summary__notice) button { min-height: 28px; padding-block: 4px; }
+  app-dashboard-search-console :is(.search-summary__state, .search-summary__notice) button:hover { box-shadow: inset 0 0 0 99px var(--dk-hover); }
+}

@@ -1,0 +1,38 @@
+@use 'scope' as *;
+
+/* Desk kit: the tooltip (app/desk/desk-tooltips.ts draws it, one element under <body>). A small dark tip in the
+   app's ink with surface-coloured text, so it inverts with the dark appearance and follows every theme. Line breaks
+   of a title are kept: the Verkoop and Inkoop rows carry their figures in theirs. See DESIGN.md of the round, 3.4. */
+@include desk {
+  [data-dk-tip] {
+    /* The tip is a manual popover (top layer): undo the browser's centred popover box. */
+    position: fixed;
+    inset: 0 auto auto 0;
+    /* Only for a browser without the top layer; in it the order is the top layer's own. */
+    z-index: 2147483000;
+    margin: 0;
+    border: 0;
+    overflow: visible;
+    max-width: 320px;
+    padding: 5px 8px;
+    border-radius: var(--dk-r-sm);
+    background: color-mix(in srgb, var(--ink) 92%, transparent);
+    color: var(--surface);
+    box-shadow: var(--dk-shadow-tip);
+    font-size: 11.5px;
+    font-weight: 500;
+    line-height: 1.35;
+    letter-spacing: 0;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+    user-select: none;
+    animation: dk-tip-in var(--dk-fast) var(--dk-ease);
+  }
+  [data-dk-tip][hidden] { display: none; }
+}
+
+@keyframes dk-tip-in {
+  from { opacity: 0; }
+}
