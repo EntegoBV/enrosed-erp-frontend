@@ -22,7 +22,7 @@
               <button type="button" class="preview" aria-label="Grote foto bekijken" (click)="zoom.set(true)">
                 @if (photo.studio) { <img [src]="photo.mediumUrl" [alt]="photo.title" /> }
                 @else { <img [appAuthSrc]="photo.mediumUrl" appAuthSize="medium" [alt]="photo.title" /> }
-                <span class="zoom"><app-icon name="expand" [size]="15" /></span>
+                <span class="zoom"><app-icon name="expand" [size]="15" /><span class="zoom-label">Vergroot</span></span>
               </button>
             }
             <div class="sources" role="group" aria-label="Bron van de foto’s">
@@ -31,7 +31,7 @@
               }
               <button type="button" [attr.aria-pressed]="group() === 'erp'" (click)="switchGroup('erp')">Artikel · {{ erpItems().length }}</button>
             </div>
-            <div class="choice-rail" role="group" aria-label="Beschikbare foto’s">
+            <div class="choice-rail" [class.compact-set]="group() === 'studio' || erpItems().length <= 4" role="group" aria-label="Beschikbare foto’s">
               @for (item of group() === 'studio' ? studioItems() : erpItems(); track item.key) {
                 <button type="button" class="choice-thumb" [attr.aria-pressed]="item.key === selected()" (click)="select(item.key)" [disabled]="saving()">
                   @if (item.studio) { <img [src]="item.smallUrl" alt="" /> }
