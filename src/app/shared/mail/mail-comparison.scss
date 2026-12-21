@@ -1,0 +1,65 @@
+:host {
+  --bg: var(--em-c-surface, var(--surface, #fff));
+  --fg: var(--em-c-ink, var(--ink, #2d2026));
+  --secondary: var(--em-c-ink2, var(--muted, #6e6369));
+  --divider: var(--em-c-hairline, var(--line, #e0dadd));
+  --accent: var(--em-c-accent-deep, var(--rose, #841e43));
+  --tint: color-mix(in srgb, var(--bg), var(--accent) 5%);
+  display: block; min-width: 0; color: var(--fg); text-align: left;
+}
+:host(:has(> dialog:only-of-type):not(:has(> .tools))) { display: contents }
+.tools, .bar, .heading, small, button, .fields { display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
+.tools:not(:empty) { margin: 0 0 6px }
+.tools { justify-content: flex-start }
+.expand { margin-left: auto }
+.pair { display: grid; min-width: 0; gap: 12px }
+.customer, .reading { min-width: 0; display: grid; align-content: start; gap: 6px }
+.reading { padding: 12px 14px; border-radius: 14px; background: var(--tint) }
+.heading { justify-content: space-between; font-size: 13px; font-weight: 690; line-height: 1.4; color: var(--accent) }
+small { font-weight: 500; font-size: 12px; color: var(--secondary); gap: 4px }
+svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; width: 16px; height: 16px }
+small svg { width: 13px; height: 13px }
+button { margin: 0; padding: 5px 7px; cursor: pointer; border: 0; background: transparent; color: var(--accent);
+  font: inherit; font-size: 13px; line-height: 1.35; font-weight: 630; border-radius: 9px; min-height: 34px; touch-action: manipulation }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+button:disabled { opacity: .6; cursor: default }
+.words, textarea { font: inherit; color: var(--fg); font-size: 15px; line-height: 1.55; white-space: pre-wrap;
+  overflow-wrap: anywhere; min-width: 0; max-width: 100%; margin: 0; -webkit-user-select: text; user-select: text }
+textarea { min-height: 140px; width: 100%; white-space: pre-wrap; resize: vertical; padding: 11px 12px; border: 1px solid var(--divider); border-radius: 13px; background: var(--bg) }
+textarea:focus { outline: 2px solid color-mix(in srgb, var(--accent) 65%, transparent); outline-offset: 1px }
+p { color: var(--secondary); margin: 0; font-size: 13px }
+mark { background: color-mix(in srgb, var(--accent) 14%, transparent); color: inherit; border-radius: 4px }
+.fill, .field { font-weight: 650; color: #693e00; background: #ffe8b6; box-shadow: inset 0 0 0 1px #e6b45875 }
+.field { display: inline-block; vertical-align: baseline; font-size: inherit; border-radius: 7px; padding: 4px 7px;
+  min-height: 29px; text-align: left; white-space: normal; max-width: 100%; overflow-wrap: anywhere; margin: 2px 1px }
+.fields .field { font-size: 13px }
+.fill { padding-inline: 10px }
+.refresh { justify-self: start; background: var(--bg) }
+@media (hover: hover) {
+  button.quiet:hover { background: color-mix(in srgb, var(--accent) 10%, transparent) }
+  .field:hover, .fill:hover { background: #ffd78b }
+}
+@media (hover: none), (max-width: 630px) {
+  button, .fields .field { min-height: 44px }
+  .words, textarea { font-size: 16px }
+  .field { min-height: 38px; padding: 6px 8px }
+}
+dialog { pointer-events: auto; padding: 0; border: 0; width: min(990px, calc(100vw - 48px)); max-width: 100%;
+  margin: auto; overflow: hidden; max-height: min(90dvh, var(--mf-vvh, 95dvh)); background: var(--bg); color: var(--fg);
+  text-align: left; white-space: normal; border-radius: 22px; box-shadow: 0 20px 70px #23121b42 }
+dialog[open] { display: flex; flex-direction: column }
+dialog::backdrop { background: rgb(25 13 21 / 38%); backdrop-filter: blur(3px) }
+.bar { justify-content: space-between; padding: 10px 20px; border-bottom: 1px solid var(--divider); font-size: 16px }
+.bar button { font-size: 15px }
+.scroll { min-height: 0; padding: 20px; overflow: auto; overscroll-behavior: contain }
+.scroll .words { font-size: 16px; line-height: 1.65 }
+.scroll .pair { gap: 18px }
+.scroll .heading { margin-bottom: 9px; font-size: 15px }
+@media (min-width: 720px) {
+  .scroll .foreign { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  .scroll section { padding: 18px }
+}
+@media (max-width: 620px) {
+  dialog { margin: auto 0 0; width: 100%; border-radius: 22px 22px 0 0; padding-bottom: env(safe-area-inset-bottom) }
+  .scroll { padding: 16px }
+}

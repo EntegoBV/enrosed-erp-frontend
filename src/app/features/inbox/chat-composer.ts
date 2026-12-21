@@ -19,6 +19,8 @@ import { outgoingLanguage } from './chat-language';
 import { mentionsAttachment } from './composer/attachment-reminder';
 import { ComposerDetails } from './composer/composer-details';
 import { fillTemplate, type TemplateFacts } from './crm-model';
+import { MailComparison, type MailReading } from '../../shared/mail/mail-comparison';
+import { fieldAt, mailFields, pairedDutch, type FilledMail } from '../../shared/mail/mail-fields';
 import { ClaudeDesk, inTheirs, languageWord, type ClaudeGiven, type ClaudeWriter } from './claude/claude-desk';
 import { ClaudeRow, type ClaudePill } from './claude/claude-row';
 import { ChatDrafts, type ChatDraft, type ComposerAside, type ComposerReply } from './data/chat-drafts';
@@ -123,7 +125,7 @@ interface TrLine {
   selector: 'app-chat-composer',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [MailIcon, ComposerDetails, MountBar, NgTemplateOutlet, ClaudeRow, SplitHandle],
+  imports: [MailIcon, ComposerDetails, MountBar, NgTemplateOutlet, ClaudeRow, SplitHandle, MailComparison],
   styleUrls: ['./composer/composer.scss', './composer/duo-writer.scss'],
   host: {
     class: 'mc',
@@ -298,6 +300,11 @@ interface TrLine {
         @if (trLine(); as tr) {
           <div class="mc__acc mc__tr" animate.leave="mc-leave" [class.is-busy]="tr.busy" role="status">
             @if (tr.busy) { <app-mail-icon class="mc__spark" name="sparkle" [size]="16" /> }
+            @if (openFields().length) {
+              <button type="button" class="mc__act mc__fill" (click)="review.fill()" (pointerdown)="keepTextFocus($event)">Invullen ({{ openFields().length }})</button>
+            } @else if (reviewable()) {
+              <button type="button" class="mc__act" (click)="review.open()" (pointerdown)="keepTextFocus($event)">Nederlands</button>
+            }
             <span class="mc__tr-lead">{{ tr.lead }}</span>
             @if (tr.restore) {
               <span class="mc__dot" aria-hidden="true">·</span>
@@ -320,7 +327,7 @@ interface TrLine {
       <div class="mc__write">
         <textarea #field class="mc__text" rows="1" enterkeyhint="enter" [class.has-big]="bigShown()"
                   [attr.aria-label]="placeholder()" [value]="body()" (input)="typedBody($any($event.target))"
-                  (keydown)="bodyKey($event)" (paste)="pastedBody($event)" (focus)="focused$()" (blur)="blurred()"></textarea>
+                  (click)="fieldTap(field, $event)" (keydown)="bodyKey($event)" (paste)="pastedBody($event)" (focus)="focused$()" (blur)="blurred()"></textarea>
         @if (!body()) {
           <!-- The placeholder as the field draws it: one line, cut with an ellipsis (a textarea's own cannot be). -->
           <span class="mc__ph" aria-hidden="true">{{ placeholderShown() }}</span>
@@ -349,6 +356,9 @@ interface TrLine {
     </button>
     <input #picker type="file" multiple hidden (change)="picked($any($event.target))" />
 
+    <app-mail-comparison #review mode="modal" [text]="body()" [language]="reviewLanguage()" [languageName]="reviewName()"
+      [auto]="ai()" [gaps]="openFields()" [dutch]="cleanReading()" [scope]="{ threadId: targetSubject()?.threadId, to: to() }"
+      (filled)="fill($event)" (read)="saveReading($event)" />
     <ng-template #detailsSheet><app-composer-details [bar]="this" /></ng-template>
   `,
 })
@@ -643,10 +653,11 @@ export class ChatComposer implements ClaudeWriter {
     const busy = this.busy();
     if (busy === 'template') return { busy: true, lead: 'Sjabloon klaarzetten…', restore: false, back: '' };
     const aside = this.aside();
-    if (!aside) return null;
+    if (!aside) return this.openFields().length ? { busy: false, lead: 'Open velden', restore: false, back: '' } : null;
     const restore = aside.restore !== null;
     if (aside.swapped) return { busy: false, lead: 'Je tekst', restore, back: 'nieuwste tekst' };
     const back = 'vorige tekst';
+    if (aside.label === 'Invulvelden') return { busy: false, lead: 'Ingevuld', restore, back };
     const kind = aside.kind ?? (aside.revision ? 'improved' : aside.back === 'Terugzetten' ? 'translated' : 'concept');
     if (kind === 'translated') {
       const name = languageWord(aside.language ?? this.chatLanguage() ?? this.lang());
@@ -654,6 +665,54 @@ export class ChatComposer implements ClaudeWriter {
     }
     return { busy: false, lead: kind === 'improved' ? 'Verbeterd' : 'Concept van Claude', restore, back };
   });
+  private readonly review = viewChild.required(MailComparison);
+  readonly openFields = computed(() => {
+    const aside = this.aside();
+    const text = this.body();
+    const known = aside && !aside.swapped ? (aside.gaps ?? []).filter(gap => text.includes(gap)) : [];
+    return [...new Set([...known, ...mailFields(text, text)])];
+  });
+  readonly reviewLanguage = computed(() => {
+    const aside = this.aside();
+    if (aside?.given === this.body() && !aside?.swapped) return aside?.language ?? null;
+    return outgoingLanguage(this.body()) ?? aside?.language ?? this.chatLanguage();
+  });
+  readonly reviewName = computed(() => languageWord(this.reviewLanguage()));
+  readonly reviewable = computed(() => !this.aside()?.swapped && this.reviewLanguage() !== 'nl' && !!this.body().trim()
+    && (!!this.cleanReading() || this.ai()));
+  readonly cleanReading = computed(() => {
+    const aside = this.aside();
+    return !aside?.swapped && aside?.reviewed === this.body().trim() ? aside?.text || null : null;
+  });
+
+  saveReading(value: MailReading): void {
+    const aside = this.aside();
+    if (!aside || aside.swapped || value.source !== this.body().trim() || value.language !== this.reviewLanguage()) return;
+    this.aside.set({ ...aside, text: value.text, reviewed: value.source });
+  }
+
+  fieldTap(field: HTMLTextAreaElement, event: Event): void {
+    const gap = fieldAt(field, this.openFields());
+    if (!gap) return;
+    event.stopPropagation();
+    field.blur();
+    this.review().fill(gap);
+  }
+
+  fill(change: FilledMail): void {
+    if (change.original !== this.body()) return;
+    const aside = this.aside();
+    const paired = pairedDutch(this.cleanReading(), change);
+    const language = this.reviewLanguage();
+    const gaps = this.openFields().filter(gap => change.text.includes(gap));
+    this.body.set(change.text);
+    this.aside.set({
+      kind: aside?.kind ?? 'improved', label: 'Invulvelden', restore: aside?.restore ?? change.original, back: 'vorige tekst',
+      language, given: change.text, text: paired ?? '', reviewed: paired ? change.text.trim() : undefined, gaps,
+    });
+    this.settle();
+  }
+
   /** A mail to answer with an incoming mail in it: Claude can write a concept (D9). */
   readonly canAnswer = computed(() => {
     const subject = this.targetSubject();
@@ -1206,7 +1265,7 @@ export class ChatComposer implements ClaudeWriter {
       ? kept?.forward ?? { id: input.forwardOfMessageId, subject: input.forwardSubject ?? '', words: '' } : null);
     if (input.dutch?.trim()) {
       this.aside.set({ label: 'Je tekst', text: input.dutch, restore: input.dutch, back: 'Terugzetten', kind: 'translated',
-        given: entry.body, language: input.mailLanguage });
+        given: entry.body, reviewed: entry.body.trim(), language: input.mailLanguage });
     }
     if (entry.files.length) this.files.update((files) => [...files, ...entry.files.filter((file) => !files.includes(file))]);
     else if (entry.fileNames.length) this.lost.set([...entry.fileNames]);
@@ -1646,17 +1705,28 @@ export class ChatComposer implements ClaudeWriter {
       const rendered = await this.chats.renderTemplate(template.id, language);
       if (version !== this.version) return;
       this.busy.set(null);
-      this.insert(fillTemplate(rendered.text, this.facts()));
+      this.insertTemplate(rendered.text, rendered.translated ? language : 'nl');
       if (language !== 'nl' && !rendered.translated) this.ui.toast('Het sjabloon staat er in het Nederlands.');
     } catch {
       if (version !== this.version) return;
       this.busy.set(null);
-      this.insert(fillTemplate(template.body, this.facts()));
+      this.insertTemplate(template.body, 'nl');
       /* For a Dutch chat nothing is lost: the text that was asked for is the one that now stands there. */
       if (language !== 'nl') this.ui.toast('Vertalen lukte niet: het sjabloon staat er in het Nederlands.', 'err');
     } finally {
       if (version === this.version) this.busy.set(null);
     }
+  }
+
+  private insertTemplate(template: string, language: string): void {
+    const facts = this.facts();
+    const before = this.body();
+    this.insert(fillTemplate(template, { ...facts, company: facts.company || '[bedrijf]', number: facts.number || '[nummer]' }));
+    const text = this.body();
+    const gaps = mailFields(text, before);
+    if (language === 'nl' && !gaps.length) return;
+    this.aside.set({ label: 'Sjabloon', kind: language === 'nl' ? 'improved' : 'translated', text: '', restore: before || null,
+      back: 'vorige tekst', language: before.trim() ? outgoingLanguage(text) : language, given: text, gaps });
   }
 
   /* ------------------------------------------------------------ Claude: his text and Claude's (ClaudeDesk) */
@@ -1694,14 +1764,8 @@ export class ChatComposer implements ClaudeWriter {
   private sendNow(): void {
     for (const kind of ['to', 'cc', 'bcc'] as const) this.commit(kind);
     if (this.canSend()) {
-      const gap = this.aside()?.swapped ? undefined : this.aside()?.gaps?.find((entry) => this.body().includes(entry));
-      if (!gap) {
-        void this.send();
-        return;
-      }
-      const key = this.key();
-      this.ui.confirm({ title: `Er staat nog ${gap} in je mail.`, message: '', confirmLabel: 'Invullen', secondaryLabel: 'Toch versturen' },
-        () => this.selectGap(gap), () => { if (this.key() === key && this.canSend()) void this.send(); });
+      if (this.openFields().length) this.review().fill();
+      else void this.send();
       return;
     }
     if (this.bcc().length && !this.canBcc()) {
@@ -1720,6 +1784,7 @@ export class ChatComposer implements ClaudeWriter {
   async send(): Promise<void> {
     for (const kind of ['to', 'cc', 'bcc'] as const) this.commit(kind);
     if (!this.canSend()) return;
+    if (this.openFields().length) { this.review().fill(); return; }
     const key = this.key();
     const subject = this.targetSubject();
     const sender = this.from();
@@ -1750,7 +1815,8 @@ export class ChatComposer implements ClaudeWriter {
     if (sender) draft.from = sender.email;
     const aside = this.aside();
     if (!forward) draft.mailLanguage = outgoingLanguage(draft.body, aside ?? this.returnedLanguage());
-    if (aside?.kind === 'translated' && !aside.swapped && (aside.text || aside.restore)) draft.dutch = aside.text || aside.restore!;
+    const reading = this.cleanReading();
+    if (!forward && reading && draft.mailLanguage !== 'nl') draft.dutch = reading;
     this.sentWith.set(draft.clientId, { reply, held: subject, forward });
     this.outbox.enqueue(draft, this.files());
     this.returnedLanguage.set(null);
@@ -1812,7 +1878,7 @@ export class ChatComposer implements ClaudeWriter {
    * Gebruiken (ai-ontwerp 5.6): Claude's text in the field in place of what was there, his own words one press away
    * ("vorige tekst"), the cursor on the first gap Claude left, else at the end; the field glows soft for a moment. A
    * translation keeps a Dutch text, sent along as `dutch` (F4): Claude's Dutch reading of the very text that goes out
-   * when it gave one (In het Frans, Korter on it), else his own Dutch.
+   * when it gave one. The author's original draft is only used for undo.
    */
   useClaude(given: ClaudeGiven): void {
     /* An answer for another conversation, on an empty field: the writer goes there first. */
@@ -1824,11 +1890,11 @@ export class ChatComposer implements ClaudeWriter {
     const earlier = this.aside();
     const claudes = !!earlier && !earlier.swapped;
     const restore = claudes ? earlier.restore : before.trim() ? before : null;
-    const dutch = given.dutch || (claudes && earlier.kind === 'translated' ? earlier.text || earlier.restore || '' : before);
+    const dutch = given.dutch || '';
     this.writerOpen.set(true);
     this.body.set(given.text);
     this.aside.set({
-      kind: given.kind, label: 'Je tekst', text: given.kind === 'translated' ? dutch : '', back: 'vorige tekst', given: given.text,
+      kind: given.kind, label: 'Je tekst', text: dutch, reviewed: dutch ? given.text.trim() : undefined, back: 'vorige tekst', given: given.text,
       restore, language: given.language, gaps: given.gaps,
     });
     clearTimeout(this.givenTimer);

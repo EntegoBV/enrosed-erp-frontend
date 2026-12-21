@@ -8,6 +8,8 @@ import type { InboxPartyType } from '../../../core/api/inbox-api';
 import { Auth } from '../../../core/api/auth';
 import { messageOf } from '../../../core/api/errors';
 import { DuoCanvas } from '../../../core/platform/duo-canvas';
+import { mailFields, pairedDutch, type FilledMail } from '../../../shared/mail/mail-fields';
+import type { MailReading } from '../../../shared/mail/mail-comparison';
 import { guessLanguage } from '../chat-language';
 import { AiApi, type AiDraftRequest, type AiOptions, type AiTask } from '../data/ai-api';
 import { MailLayout } from '../mail-layout';
@@ -38,6 +40,7 @@ export type ClaudeScope = 'topic' | 'relation';
 /** What the writing bar of the open chat gives the panel (ChatComposer is this). */
 export interface ClaudeWriter {
   readonly body: Signal<string>;
+  readonly to: Signal<readonly string[]>;
   readonly targetSubject: Signal<ChatSubject | null>;
   /** There is a mail from them in the subject: Antwoord is offered. */
   readonly canAnswer: Signal<boolean>;
@@ -104,6 +107,9 @@ export interface ClaudeVersion {
   language: string | null;
   truncated: boolean;
   gaps: string[];
+  /** A field replacement is local and reversible, independent of AI version history. */
+  translatedTo?: string;
+  unfilled?: Pick<ClaudeVersion, 'text' | 'dutch' | 'gaps'>;
   /** The text it reworked: the field for Verbeteren, the version on screen for an adjustment ('' for an Antwoord). */
   from: string;
   /** Zelf zeggen's words. */
@@ -160,8 +166,6 @@ interface Kept {
   result: ClaudeResult | null;
   scope: ClaudeScope;
   summaries: Partial<Record<ClaudeScope, ClaudeSummary>>;
-  /** Engels | Nederlands: the Dutch reading is shown. */
-  dutch: boolean;
   /** Jouw tekst | Verbeterd: the text it was made from is shown (R8). */
   before: boolean;
 }
@@ -236,11 +240,8 @@ export function languageWord(code: string | null | undefined): string {
   return LANGUAGES.find((entry) => entry.code === lower)?.name ?? code.toUpperCase();
 }
 
-/** The `[ … ]` Claude writes where it does not know something; only those it wrote itself count (5.6). */
 export function gapsIn(text: string, before: string): string[] {
-  const found = new Set<string>();
-  for (const match of text.matchAll(/\[[^[\]\n]{2,60}\]/g)) if (!before.includes(match[0])) found.add(match[0]);
-  return [...found];
+  return mailFields(text, before);
 }
 
 /**
@@ -328,7 +329,6 @@ export class ClaudeDesk {
   readonly view = computed<ClaudeView>(() => this.state()?.view ?? 'home');
   readonly result = computed(() => this.state()?.result ?? null);
   readonly shown = computed(() => { const result = this.result(); return result ? result.versions[result.shown] ?? null : null; });
-  readonly dutch = computed(() => this.state()?.dutch === true);
   readonly before = computed(() => this.state()?.before === true);
   /** "2 van 3": which version is on screen. */
   readonly place$ = computed(() => { const result = this.result(); return result ? { at: result.shown + 1, of: result.versions.length } : null; });
@@ -364,13 +364,9 @@ export class ClaudeDesk {
 
   /** The language a text goes into: the one chosen, else the mail's, else Dutch. */
   readonly language = computed(() => this.choices().language
-    ?? (this.options()?.mailLanguage ?? this.writer()?.chatLanguage() ?? 'nl').toLowerCase());
-  /** Vertalen's target: never Dutch into Dutch. */
-  readonly translateTo = computed(() => {
-    const chosen = this.language();
-    if (chosen !== 'nl') return chosen;
-    return this.writer()?.chatLanguage() ?? null;
-  });
+    ?? (this.options()?.mailLanguage ?? this.writer()?.chatLanguage() ?? this.options()?.customerLanguage ?? (this.chatThread() === null ? 'en' : 'nl')).toLowerCase());
+  /** Honour an explicit choice, including Dutch. New mail still offers a target when the chat has none. */
+  readonly translateTo = computed(() => this.language());
   /** Vertalen is offered: there is a language to go to and his text is not in it already (French in a French chat). */
   readonly translates = computed(() => {
     const to = this.translateTo();
@@ -384,7 +380,8 @@ export class ClaudeDesk {
     const choices = this.choices();
     const used = [choices.history ? 'mails' : '', choices.erp && this.erpHas() ? 'ERP' : '', choices.notes && this.notesHas() ? 'notities' : ''].filter(Boolean);
     const shown = this.view() === 'result' ? this.shown() : null;
-    const language = shown && shown.root !== 'REPLY' ? '' : languageWord(this.language());
+    const language = shown && shown.root !== 'REPLY' && shown.root !== 'THEIRS' && shown.root !== 'TRANSLATE'
+      ? '' : languageWord(shown && shown.root !== 'REPLY' ? this.translateTo() : this.language());
     return [language, choices.formal ? 'u' : 'je', used.join(', ')].filter(Boolean).join(' · ');
   });
   /** The conversation his writing tasks are asked in: the writer's subject (null for a new mail). */
@@ -420,7 +417,7 @@ export class ClaudeDesk {
     if (writer && writer.targetSubject() && writer.canAnswer()) list.push('REPLY');
     if (writer && text) list.push('IMPROVE');
     if (writer && text && this.theirs()) list.push('THEIRS');
-    else if (writer && text && this.translates()) list.push('TRANSLATE');
+    if (writer && text && this.translates()) list.push('TRANSLATE');
     if (host.threadId() !== null || host.relation()) list.push('SUMMARY');
     if (host.canPlan()) list.push('PLAN');
     return list;
@@ -586,7 +583,11 @@ export class ClaudeDesk {
     if (this.view() === 'summary') { void this.sum(true); return; }
     const shown = this.shown();
     if (!shown) return;
-    if (TWEAKS.has(shown.made)) void this.rework(shown.made as ClaudeTweak, shown, shown.wish, shown.from);
+    if (shown.translatedTo) {
+      const parent = this.result()?.versions.find(row => row.text === shown.from);
+      if (parent) void this.translateVersion(shown.translatedTo, parent);
+      else void this.translateVersion(shown.translatedTo, { ...shown, text: shown.from, language: null });
+    } else if (TWEAKS.has(shown.made)) void this.rework(shown.made as ClaudeTweak, shown, shown.wish, shown.from);
     else void this.write(shown.made as ClaudeWrite, shown.root === 'REPLY' && this.elsewhere() ? null : shown);
   }
 
@@ -612,13 +613,31 @@ export class ClaudeDesk {
       const count = result.versions.length;
       kept.result = { ...result, shown: (result.shown + by + count) % count };
       kept.before = false;
-      kept.dutch = false;
     });
   }
 
-  /** Engels | Nederlands */
-  setDutch(on: boolean): void {
-    this.update((kept) => { kept.dutch = on; });
+  private replace(version: ClaudeVersion, changes: Partial<ClaudeVersion>): void {
+    if (version !== this.shown()) return;
+    this.update(kept => {
+      const result = kept.result;
+      if (!result) return;
+      kept.result = { ...result, versions: result.versions.map(row => row === version ? { ...row, ...changes } : row) };
+    });
+  }
+
+  reading(version: ClaudeVersion, reading: MailReading): void {
+    if (version.text === reading.source && version.language === reading.language) this.replace(version, { dutch: reading.text });
+  }
+
+  fill(version: ClaudeVersion, change: FilledMail): void {
+    if (version.text !== change.original || this.run()) return;
+    const { text, gaps, dutch } = version;
+    this.replace(version, { text: change.text, dutch: pairedDutch(dutch, change),
+      gaps: gaps.filter(gap => change.text.includes(gap)), unfilled: { text, gaps, dutch } });
+  }
+
+  undoFill(version: ClaudeVersion): void {
+    if (version.unfilled) this.replace(version, { ...version.unfilled, unfilled: undefined });
   }
 
   /** Jouw tekst | Verbeterd */
@@ -651,6 +670,27 @@ export class ClaudeDesk {
     });
     this.fault.set(null);
     this.close(false);
+  }
+
+  /** Translate the version being read, including any filled fields, without re-reading the conversation. */
+  async translateVersion(to: string, parent = this.shown()): Promise<void> {
+    if (!parent || this.run() || !this.languages().some(lang => lang.code === to) || parent.language === to) return;
+    const started = this.begin('TRANSLATE', 'Vertaling', 'Vertalen', () => void this.translateVersion(to, parent));
+    if (!started) return;
+    const { generation, host, signal } = started;
+    try {
+      const answer = await this.api.translate(parent.text, to, null, this.grow(generation), signal);
+      if (!this.current(generation, host)) return;
+      if (answer.truncated || (answer.language && answer.language !== to)) throw new Error('incomplete');
+      const own = parent.gaps.reduce((source, gap) => source.split(gap).join(''), parent.text);
+      this.add(this.version$({ text: answer.text, language: to, dutch: null, truncated: false }, own, {
+        name: 'Vertaling', made: 'TRANSLATE', root: parent.root === 'REPLY' ? 'REPLY' : 'TRANSLATE',
+        base: parent.base, from: parent.text, notes: parent.notes, threadId: parent.threadId,
+        newest: parent.newest, wish: '', chat: false, translatedTo: to,
+      }));
+    } catch (failure) {
+      if (this.current(generation, host)) this.failed(failure);
+    } finally { this.end(generation); }
   }
 
   /** A question ended less than 0.6 s ago: a tap on the foot now was meant for Stop, not for what came in its place. */
@@ -693,7 +733,7 @@ export class ClaudeDesk {
   private update(change: (kept: Kept) => void): void {
     const host = this.host();
     if (!host) return;
-    const kept = this.kept.get(host.id) ?? { view: 'home', result: null, scope: 'topic', summaries: {}, dutch: false, before: false };
+    const kept = this.kept.get(host.id) ?? { view: 'home', result: null, scope: 'topic', summaries: {}, before: false };
     change(kept);
     this.kept.set(host.id, { ...kept });
     this.version.update((value) => value + 1);
@@ -764,7 +804,7 @@ export class ClaudeDesk {
     if (action !== 'REPLY' && !field) return;
     const typed = field ? '' : this.notes().trim();
     const notes = typed || (previous && !field ? previous.notes : '');
-    const to = action === 'THEIRS' ? (previous?.language ?? this.translateTo()) : action === 'TRANSLATE' ? this.translateTo() : null;
+    const to = action === 'THEIRS' || action === 'TRANSLATE' ? this.translateTo() : null;
     if ((action === 'THEIRS' || action === 'TRANSLATE') && !to) return;
     const name = action === 'THEIRS' ? inTheirs(to) : MADE[action];
     const started = this.begin(action, name, action === 'THEIRS' ? name : ASKED[action], () => void this.write(action, previous, asked));
@@ -772,7 +812,7 @@ export class ClaudeDesk {
     const { generation, host, signal } = started;
     this.setView('result');
     try {
-      if (threadId !== null) await this.optionsFor(threadId);
+      if (threadId !== null && action !== 'TRANSLATE') await this.optionsFor(threadId);
       if (!this.current(generation, host)) return;
       /* His own words: square brackets he wrote himself never count as Claude's gaps; those Claude left earlier do. */
       let mine = field;
@@ -796,6 +836,7 @@ export class ClaudeDesk {
         made = { text: answer.text, dutch: null, language: guessLanguage(answer.text) ?? guessLanguage(field), truncated: answer.truncated };
       } else {
         const answer = await this.api.translate(field, to!, host.chatKey, this.grow(generation), signal);
+        if (answer.truncated || (answer.language && answer.language !== to)) throw new Error('incomplete');
         made = { text: answer.text, dutch: null, language: to, truncated: answer.truncated };
       }
       if (!this.current(generation, host)) return;
@@ -889,7 +930,6 @@ export class ClaudeDesk {
       const versions = [...before, { ...version, number, at: Date.now() }].slice(-MAX_VERSIONS);
       kept.result = { versions, shown: versions.length - 1 };
       kept.view = 'result';
-      kept.dutch = false;
       kept.before = false;
     });
     this.grown.set(true);

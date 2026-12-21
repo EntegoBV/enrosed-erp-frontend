@@ -338,3 +338,22 @@ app-mail-app[data-hosted] app-chat-composer.mc { --mc-foot: var(--em-sz-composer
 /* The question on Versturen with a gap Claude left (ai-ontwerp 5.10) is one line: its title; no empty body under it. */
 body:has(app-mail-app) app-ui-host .sheet__body:has(> [body] > .confirm-message:empty) { display: none; }
 body:has(app-mail-app) app-ui-host .sheet:has(.confirm-message:empty) .sheet__head h2 { white-space: normal; overflow-wrap: anywhere; text-wrap: balance; }
+app-chat-composer .mc__act.mc__fill { color: #693e00; background: #ffe8b6; padding-inline: 8px; border-radius: 9px; }
+app-chat-composer > app-mail-comparison { display: contents; }
+/* Keep the sparkle clear of Send, including on a folded phone and in the writer sheet. */
+app-mail-app:not(.mail--desk) app-chat-composer .mc__claude {
+  padding-inline-end: calc(var(--mc-in, 36px) + 18px);
+  container: writer-tools / inline-size;
+}
+app-chat-composer .mc__claude app-claude-row {
+  min-width: 0;
+  .cr__pill { flex: 0 1 auto; min-width: 0; }
+  .cr__pill span { overflow: hidden; text-overflow: ellipsis; }
+}
+@container writer-tools (max-width: 298px) {
+  app-chat-composer .mc__claude app-claude-row .cr__pill { padding-inline: 8px; }
+  app-chat-composer .mc__claude app-claude-row .cr__pill app-mail-icon { display: none; }
+}
+@container writer-tools (max-width: 235px) {
+  app-chat-composer .mc__claude app-claude-row .cr__pill { font-size: 12px; padding-inline: 6px; }
+}

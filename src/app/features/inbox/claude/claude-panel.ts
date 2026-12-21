@@ -8,7 +8,8 @@ import { MailIcon, type MailIconName } from '../ui/mail-icon';
 import { MailTicaReview } from '../data/mail-tica-review';
 import { ClaudeBill, ClaudeDossier } from './claude-cards';
 import { ClaudeDesk, inTheirs, languageWord, versionLabel, type ClaudeAction, type ClaudePlace, type ClaudeTweak } from './claude-desk';
-import { changedWords, textParts, wordDiff } from './claude-diff';
+import { MailComparison } from '../../../shared/mail/mail-comparison';
+import { changedWords, wordDiff } from './claude-diff';
 import { guessLanguage } from '../chat-language';
 
 const ROWS: Readonly<Record<ClaudeAction, { label: string; icon: MailIconName | 'lines' }>> = {
@@ -35,7 +36,7 @@ const DRAG_PX = 56;
   selector: 'app-claude-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
-  imports: [MailIcon, NgTemplateOutlet, ClaudeBill, ClaudeDossier, MailTicaReview],
+  imports: [MailIcon, NgTemplateOutlet, MailComparison, ClaudeBill, ClaudeDossier, MailTicaReview],
   styleUrl: './claude-panel.scss',
   host: {
     class: 'cp',
@@ -94,22 +95,14 @@ const DRAG_PX = 56;
       }
     </ng-template>
 
-    <!-- The second head line: Frans | Nederlands, or Jouw tekst | Verbeterd with what changed. -->
     <ng-template #segline>
-      @if (segs(); as kind) {
+      @if (compares()) {
         <div class="cp__segline">
-          @if (kind === 'language') {
-            <span class="cp__seg" role="group" aria-label="Taal">
-              <button type="button" [attr.aria-pressed]="!desk.dutch()" (click)="desk.setDutch(false)">{{ languageWord(shown()!.language) }}</button>
-              <button type="button" [attr.aria-pressed]="desk.dutch()" (click)="desk.setDutch(true)">Nederlands</button>
-            </span>
-          } @else {
-            <span class="cp__seg" role="group" aria-label="Vergelijken">
-              <button type="button" [attr.aria-pressed]="desk.before()" (click)="desk.setBefore(true)">{{ beforeName() }}</button>
-              <button type="button" [attr.aria-pressed]="!desk.before()" (click)="desk.setBefore(false)">{{ shown()!.name }}</button>
-            </span>
-            @if (diff(); as found) { <span class="cp__diff" [class.is-none]="!found.changed">{{ changedWords(found.changed) }}</span> }
-          }
+          <span class="cp__seg" role="group" aria-label="Vergelijken">
+            <button type="button" [attr.aria-pressed]="desk.before()" (click)="desk.setBefore(true)">{{ beforeName() }}</button>
+            <button type="button" [attr.aria-pressed]="!desk.before()" (click)="desk.setBefore(false)">{{ shown()!.name }}</button>
+          </span>
+          @if (diff(); as found) { <span class="cp__diff" [class.is-none]="!found.changed">{{ changedWords(found.changed) }}</span> }
         </div>
       }
     </ng-template>
@@ -126,6 +119,16 @@ const DRAG_PX = 56;
     <div class="cp__body" #body>
       @switch (view()) {
         @case ('home') {
+          @if (desk.writer()) {
+            <label class="cp__target">Schrijven in
+              <select aria-label="Taal van het bericht" (change)="desk.setChoice('language', $any($event.target).value || null)">
+                <option value="" [selected]="!desk.choices().language">Automatisch · {{ languageWord(desk.language()) }}</option>
+                @for (entry of desk.languages(); track entry.code) {
+                  <option [value]="entry.code" [selected]="desk.choices().language === entry.code">{{ entry.name }}</option>
+                }
+              </select>
+            </label>
+          }
           <div class="cp__rows" role="group" aria-label="Wat moet Claude doen?">
             @for (action of desk.actions(); track action) {
               <button type="button" class="cp__row" [attr.data-action]="action" (click)="desk.act(action)">
@@ -165,9 +168,24 @@ const DRAG_PX = 56;
             }
           } @else if (shown(); as version) {
             <ng-container [ngTemplateOutlet]="segline" />
-            <div class="cp__text" tabindex="0" [attr.aria-label]="desk.before() ? beforeName() : 'Tekst van Claude'">@for (part of parts(); track $index) {@if (part.mark === 'gap') {<mark class="cp__gap">{{ part.text }}</mark>} @else if (part.mark === 'new') {<mark class="cp__new">{{ part.text }}</mark>} @else {{{ part.text }}}}</div>
+            @if (desk.before() && compares()) {
+              <div class="cp__text" tabindex="0" [attr.aria-label]="beforeName()">{{ version.from }}</div>
+            } @else {
+              <app-mail-comparison [text]="version.text" [language]="version.language" [languageName]="languageWord(version.language)"
+                [marks]="diff()?.marks || []" [gaps]="version.gaps" [dutch]="version.dutch" [auto]="!version.unfilled"
+                [scope]="{ threadId: version.threadId, to: desk.elsewhere() ? [] : desk.writer()?.to() ?? [] }"
+                [undoable]="!!version.unfilled" (filled)="desk.fill(version, $event)" (read)="desk.reading(version, $event)"
+                (undo)="desk.undoFill(version)" />
+              <label class="cp__target cp__target--result">Vertalen naar
+                <select aria-label="Deze versie vertalen naar" (change)="translate($any($event.target))">
+                  <option value="" selected disabled>Kies taal</option>
+                  @for (entry of desk.languages(); track entry.code) {
+                    @if (entry.code !== version.language) { <option [value]="entry.code">{{ entry.name }}</option> }
+                  }
+                </select>
+              </label>
+            }
             @if (version.truncated) { <p class="cp__note">Alleen het nieuwste deel is meegelezen.</p> }
-            @if (version.gaps.length && !desk.dutch() && !desk.before()) { <p class="cp__note cp__note--gap">Nog in te vullen: {{ version.gaps.join(' ') }}</p> }
             @if (desk.changed()) { <p class="cp__note cp__note--warn">Je tekst is gewijzigd.</p> }
             @if (desk.elsewhere()) { <p class="cp__note cp__note--warn">Dit antwoord hoort bij een ander onderwerp.</p> }
             @else if (desk.newer()) { <p class="cp__note cp__note--warn">Er is nieuwere mail.</p> }
@@ -229,7 +247,7 @@ const DRAG_PX = 56;
               <button type="button" class="mu-btn mu-btn--accent" (click)="back()">Terug</button>
             }
             @if (view() === 'result' && shown() && !desk.blocked()) {
-              <button type="button" class="mu-btn mu-btn--quiet" (click)="desk.use()">Gebruiken</button>
+              <button type="button" class="mu-btn mu-btn--quiet" (click)="desk.use()">{{ useLabel() }}</button>
             }
           }
           @case ('result') {
@@ -250,7 +268,7 @@ const DRAG_PX = 56;
               <button type="button" class="mu-btn" [class.mu-btn--accent]="againFirst()" (click)="desk.again()">Opnieuw</button>
               @if (!desk.blocked()) {
                 <button type="button" class="mu-btn" [class.mu-btn--accent]="!againFirst()" [attr.aria-keyshortcuts]="againFirst() ? null : 'Meta+Enter'"
-                        (click)="desk.use()">Gebruiken</button>
+                        (click)="desk.use()">{{ useLabel() }}</button>
               }
             </div>
           }
@@ -389,17 +407,15 @@ export class ClaudePanel {
     const at = this.desk.place$();
     return this.view() === 'result' && at && at.of > 1 && !this.run() && !this.desk.fault() ? at : null;
   });
-  /** The second head line: the Dutch reading of a text in another language, or what changed in a text in his. */
-  readonly segs = computed<'language' | 'compare' | null>(() => {
-    const version = this.shown();
-    if (!version || this.run() || this.desk.fault()) return null;
-    if (version.dutch) return 'language';
-    return this.compares() ? 'compare' : null;
+  readonly useLabel = computed(() => {
+    const current = this.shown();
+    if (this.desk.before()) return this.beforeName();
+    return current?.language ? 'Gebruik ' + languageWord(current.language) : 'Gebruiken';
   });
   /** R8: a reworked text in the language of the text it was made from. */
-  private readonly compares = computed(() => {
+  readonly compares = computed(() => {
     const version = this.shown();
-    if (!version || !version.from || version.root === 'REPLY' || version.dutch) return false;
+    if (!version || !version.from || version.root === 'REPLY' || version.root === 'TRANSLATE' || version.root === 'THEIRS') return false;
     const was = guessLanguage(version.from);
     const now = version.language ?? guessLanguage(version.text);
     return !was || !now || was === now;
@@ -443,14 +459,12 @@ export class ClaudePanel {
     if (this.view() === 'summary' && this.desk.summary()) return 'summary';
     return null;
   });
-  /** The text, with Claude's own gaps (amber) and, in his language, what it changed (rose); Jouw tekst plain. */
-  readonly parts = computed(() => {
-    const version = this.shown();
-    if (!version) return [];
-    if (this.desk.before() && this.segs() === 'compare') return [{ text: version.from, mark: null }];
-    if (this.desk.dutch() && version.dutch) return [{ text: version.dutch, mark: null }];
-    return textParts(version.text, version.gaps, this.diff()?.marks ?? []);
-  });
+  translate(select: HTMLSelectElement): void {
+    const code = select.value;
+    select.value = '';
+    if (code) void this.desk.translateVersion(code);
+  }
+
   /** Their language, Dutch, and the one chosen when it is another. */
   readonly languageChips = computed(() => {
     const theirs = (this.desk.options()?.mailLanguage ?? this.desk.writer()?.chatLanguage() ?? null)?.toLowerCase() ?? null;
@@ -542,7 +556,10 @@ export class ClaudePanel {
 
   /** An action's word: "In het Frans" is named after their language. */
   label(action: ClaudeAction): string {
-    return action === 'THEIRS' ? inTheirs(this.desk.theirs()) : this.rows[action].label;
+    if (action === 'THEIRS') return 'Verbeteren in het ' + languageWord(this.desk.theirs());
+    if (action === 'TRANSLATE') return 'Alleen vertalen naar ' + languageWord(this.desk.translateTo());
+    if (action === 'IMPROVE') return 'Verbeteren in dezelfde taal';
+    return this.rows[action].label;
   }
 
   /** A press elsewhere on the panel closes Zelf zeggen (its words stay for next time) and the Bewaren menu. */
@@ -559,8 +576,7 @@ export class ClaudePanel {
 
   pick(code: string): void {
     if (!/^[a-z]{2}$/.test(code)) return;
-    const theirs = this.languageChips()[0];
-    this.desk.setChoice('language', code === theirs && code !== 'nl' ? null : code);
+    this.desk.setChoice('language', code);
   }
 
   retry(): void {

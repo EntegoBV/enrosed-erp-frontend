@@ -19,6 +19,8 @@ export interface ComposerAside {
   kind?: 'translated' | 'concept' | 'improved';
   /** The text Claude put in the field. */
   given?: string;
+  /** The exact outgoing text that the Dutch reading in text belongs to. Older drafts may only contain the input. */
+  reviewed?: string;
   /** The language the text was put in (two letters), when known. */
   language?: string | null;
   /** The gaps Claude left (`[laadreferentie]`): Versturen asks while one still stands in the text (ai-ontwerp 5.6). */

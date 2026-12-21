@@ -288,3 +288,20 @@ app-claude-panel :is(.cp__icon, .cp__back, .cp__row, .cp__ask-go, .cp__choice-li
   app-chat-composer.mc.is-writer:not(:has(> app-writer-sheet)):has(.mc-original) .mc__field { margin-left: 0; }
 }
 app-claude-panel .cp__tica { padding: 0; }
+
+app-claude-panel .cp__target {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px;
+  min-width: 0; margin-bottom: 12px; font-size: 13px; font-weight: 600; color: var(--em-c-ink2);
+}
+app-claude-panel .cp__target--result { margin: 14px 0 0; }
+app-claude-panel .cp__target select {
+  min-width: 0; max-width: 100%; color: var(--em-c-accent-deep); background: var(--em-c-capsule-solid);
+  font: inherit; border: 1px solid var(--em-c-hairline); border-radius: 12px; min-height: 38px; padding: 5px 9px; cursor: pointer;
+}
+app-claude-panel .cp__buttons { flex-wrap: wrap; }
+app-claude-panel .cp__row > span { white-space: normal; text-align: left; }
+app-claude-panel.is-touch .cp__target select { min-height: 44px; font-size: 16px; }
+@media (min-width: 1400px) {
+  app-mail-frame[data-drawer-as='beside']:has(app-claude-panel[data-place='beside']) { --mf-drawer-w: clamp(400px, 30vw, 520px); }
+}
+app-mail-app app-claude-panel.cp[data-place='sheet'][data-view='home']:not(.is-tall) { max-height: calc(var(--mf-vvh, 100dvh) * .78); }
