@@ -58,6 +58,9 @@
                   <div class="where">
                     <b>{{ line.dest.title }}</b>
                     <small>@if (line.dest.series) { Hele reeks · }{{ line.state }}</small>
+                    @if (line.dest.role === 'ORDER_APP') {
+                      <small class="app-note">{{ appLive() === false ? 'Zichtbaar na publicatie' : appLive() ? 'Gepubliceerd in appcatalogus' : 'Appcatalogus' }}</small>
+                    }
                   </div>
                   <button type="button" class="use" [class.selected]="line.picked" [attr.aria-pressed]="line.picked"
                       [attr.aria-label]="line.dest.title + ' · ' + (selection()?.title ?? 'foto') + (line.dest.series ? ' voor de hele reeks' : '')"
@@ -92,6 +95,7 @@
           @else if (edits().length) {
             <b>{{ affected() }}</b>
             @if (uploads().length) { <small>Gekozen 4K-foto’s worden toegevoegd aan het artikel.</small> }
+            @if (publishesLater()) { <small>De reeks blijft ongepubliceerd in de bestelapp.</small> }
           } @else { <small>Je kunt je keuze aanpassen tot je opslaat.</small> }
         </div>
         <div class="actions">

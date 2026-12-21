@@ -51,6 +51,7 @@ article.draft { background:var(--press); border-color:color-mix(in srgb,var(--p-
 .mini { width:54px; aspect-ratio:1; border-radius:8px; display:grid; place-items:center; background:var(--checks); flex:none; color:#8c7779; overflow:hidden; }
 .mini img { width:54px; height:54px; }
 .where { min-width:0; flex:1; display:grid; line-height:1.28; gap:2px; font-size:13px; }
+.chooser .app-note { color:var(--p-rose); font-size:11px; }
 .chooser .use { min-height:36px; color:var(--p-rose); font-weight:650; font-size:12px; border-radius:10px; border:1px solid var(--line); display:flex; align-items:center; justify-content:center; min-width:83px; gap:3px; padding:5px 8px; background:var(--surface); }
 .chooser .use:disabled:not(.selected){ opacity:.55; }
 .chooser .use.selected { border-color:transparent; color:var(--p-rose); background:var(--press); }

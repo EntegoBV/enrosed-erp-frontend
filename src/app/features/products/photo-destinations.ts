@@ -58,6 +58,7 @@ export class PhotoDestinations {
   readonly problem = signal('');
   readonly success = signal('');
   readonly group = signal<'studio' | 'erp'>('erp');
+  readonly appLive = signal<boolean | null>(null);
   private revision = 0;
   readonly studioRow = computed(() => this.studio.forProduct({ id: this.productId(), sku: this.sku() }));
   readonly studioItems = computed<Source[]>(() => {
@@ -111,6 +112,7 @@ export class PhotoDestinations {
   });
   readonly uploads = computed(() => this.studioItems().filter(item => this.edits().some(dest => this.pending()[dest.role] === item.key)));
   readonly affected = computed(() => this.edits().map(dest => dest.title).join(', '));
+  readonly publishesLater = computed(() => this.appLive() === false && this.pending().ORDER_APP !== undefined);
 
   constructor() {
     effect(() => {
@@ -181,6 +183,7 @@ export class PhotoDestinations {
     const id = this.productId();
     const rev = ++this.revision;
     this.data.set(null);
+    this.appLive.set(null);
     this.loading.set(true);
     this.pending.set({});
     this.problem.set('');
@@ -197,6 +200,12 @@ export class PhotoDestinations {
         return;
       }
       this.data.set(overview);
+      // Publication is set on the series. Choosing a lead never publishes that series.
+      void this.catalog.productFamily(overview.familyId).then(family => {
+        if (this.revision === rev && this.productId() === id) {
+          this.appLive.set(family.active && family.orderAppStatus === 'PUBLISHED' && product.active && !product.demo);
+        }
+      }).catch(() => { /* Keep the selector usable when the status is unavailable. */ });
       const studio = this.studioItems().find(item => item.studio === (this.preset() ?? 'webfoto'));
       const shown = this.erpItems().find(item => item.key === overview.places?.websiteColour.shownKey);
       const first = studio ?? shown ?? this.erpItems()[0] ?? this.studioItems()[0];
