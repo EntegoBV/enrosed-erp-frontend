@@ -10,6 +10,7 @@ export const roles = [
   { key: 'transparant', label: 'Transparant' },
   { key: 'webfoto', label: 'Webfoto' },
   { key: 'veilingfoto', label: 'Veilingfoto' },
+  { key: 'oude-webfoto', label: 'Oude webfoto' },
 ] as const;
 export type StudioRole = typeof roles[number]['key'];
 export type StudioPhoto = {

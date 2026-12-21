@@ -77,13 +77,20 @@ const words = (value: string): string => value.normalize('NFD').toLowerCase()
                     [loading]="i < 6 ? 'eager' : 'lazy'" decoding="async" />
                   <span><app-icon name="expand" [size]="15" /></span>
                 </button>
+                @if (role() === 'webfoto' && row.roles.includes('oude-webfoto')) {
+                  <button type="button" class="old-web" aria-haspopup="dialog" (click)="open(row, true)"
+                    [attr.aria-label]="'Oude en nieuwe webfoto vergelijken van ' + row.sku">
+                    <img width="42" height="42" [src]="studio.url(row, 'oude-webfoto', 160)" alt="" loading="lazy" />
+                    <span>Oude webfoto <b>Vergelijk ›</b></span>
+                  </button>
+                }
                 <div class="details">
                   <div class="identity">
                     <span class="code">{{ row.sku }}</span>
                     @if (row.testSku && row.testSku !== row.sku) { <small>TEST · {{ row.testSku }}</small> }
                   </div>
                   <h2>{{ row.name }}</h2>
-                  <p class="color">{{ row.color }}</p>
+                  <p class="color">{{ row.color }}@if (!row.testSku && role() === 'oude-webfoto') { · gedeelde reeksfoto }</p>
                   <div class="downloads">
                     <button class="btn btn--sm" type="button" [disabled]="!!saving() || !!batch()" (click)="download(row, role())"
                       [attr.aria-label]="'Download ' + label() + ' van ' + row.sku + (role() === 'transparant' ? ' als PNG' : ' als WebP')">
@@ -105,7 +112,7 @@ const words = (value: string): string => value.normalize('NFD').toLowerCase()
       }
     </div>
 
-    <dialog #viewer aria-label="4K-foto bekijken" (close)="active.set(null)" (click)="backdrop($event)">
+    <dialog #viewer [class.comparing]="comparing()" aria-label="4K-foto bekijken" (close)="active.set(null)" (click)="backdrop($event)">
       @if (active(); as row) {
         <div class="modal">
           <div class="caption">
@@ -114,13 +121,30 @@ const words = (value: string): string => value.normalize('NFD').toLowerCase()
           </div>
           <div class="roles" role="group" aria-label="Foto van deze kleur">
             @for (kind of choices(row); track kind.key) {
-              <button type="button" [attr.aria-pressed]="viewRole() === kind.key" (click)="viewRole.set(kind.key)">{{ kind.label }}</button>
+              <button type="button" [attr.aria-pressed]="!comparing() && viewRole() === kind.key" (click)="showPhoto(kind.key)">{{ kind.label }}</button>
+            }
+            @if (row.roles.includes('oude-webfoto')) {
+              <button type="button" [attr.aria-pressed]="comparing()" (click)="compare()">Oud en nieuw</button>
             }
           </div>
-          <a class="focus-image" [class.check]="viewRole() === 'transparant'" [href]="studio.url(row, viewRole(), 4096)"
-            target="_blank" rel="noopener" aria-label="Open op volledige grootte">
-            <img [src]="studio.url(row, viewRole(), 1440)" [alt]="row.name + ' · ' + row.color" width="1440" height="1440" />
-          </a>
+          @if (comparing()) {
+            <div class="pair">
+              @for (kind of pair; track kind.key) {
+                <figure>
+                  <figcaption>{{ kind.label }}@if (!row.testSku && kind.key === 'oude-webfoto') { · gedeelde reeksfoto }</figcaption>
+                  <a class="focus-image" [href]="studio.url(row, kind.key, 4096)" target="_blank" rel="noopener" [attr.aria-label]="kind.label + ' openen op 4K'">
+                    <img [src]="studio.url(row, kind.key, 1440)" [alt]="row.name + ' · ' + kind.label" width="1440" height="1440" />
+                  </a>
+                </figure>
+              }
+            </div>
+          } @else {
+            <a class="focus-image" [class.check]="viewRole() === 'transparant'" [href]="studio.url(row, viewRole(), 4096)"
+              target="_blank" rel="noopener" aria-label="Open op volledige grootte">
+              <img [src]="studio.url(row, viewRole(), 1440)" [alt]="row.name + ' · ' + row.color" width="1440" height="1440" />
+            </a>
+            @if (!row.testSku && viewRole() === 'oude-webfoto') { <p class="feedback">De oude website toont voor deze kleur de gedeelde foto van de reeks.</p> }
+          }
           <div class="modal-actions">
             <a [href]="studio.webLink(row, viewRole())" target="_blank" rel="noopener">Op TEST ↗</a>
             @if (viewRole() === 'transparant') {
@@ -129,7 +153,7 @@ const words = (value: string): string => value.normalize('NFD').toLowerCase()
               </button>
             }
             <button class="btn btn--primary btn--sm" type="button" [disabled]="!!saving() || !!batch()" (click)="download(row, viewRole())">
-              <app-icon name="download" [size]="15" />{{ saving() ? 'Bezig…' : viewRole() === 'transparant' ? 'PNG 4K' : 'WebP 4K' }}
+              <app-icon name="download" [size]="15" />{{ saving() ? 'Bezig…' : comparing() ? 'Nieuwe webfoto 4K' : viewRole() === 'transparant' ? 'PNG 4K' : 'WebP 4K' }}
             </button>
           </div>
           @if (error()) { <p class="failure" role="alert">{{ error() }}</p> }
@@ -158,6 +182,8 @@ export class StudioPhotoLibrary {
     .map(kind => ({ ...kind, count: this.matching().filter(row => row.roles.includes(kind.key)).length })));
   readonly filtered = computed(() => this.matching().filter(row => row.roles.includes(this.role())));
   readonly active = signal<StudioPhoto | null>(null);
+  readonly comparing = signal(false);
+  readonly pair = [{ key: 'oude-webfoto', label: 'Oude webfoto' }, { key: 'webfoto', label: 'Nieuwe webfoto' }] as const;
   readonly viewRole = signal<StudioRole>('transparant');
   readonly viewer = viewChild.required<ElementRef<HTMLDialogElement>>('viewer');
   readonly batch = signal<{ done: number; total: number } | null>(null);
@@ -202,9 +228,20 @@ export class StudioPhotoLibrary {
     this.category.set('');
   }
 
-  open(row: StudioPhoto): void {
+  showPhoto(key: StudioRole): void {
+    this.comparing.set(false);
+    this.viewRole.set(key);
+  }
+
+  compare(): void {
+    this.comparing.set(true);
+    this.viewRole.set('webfoto');
+  }
+
+  open(row: StudioPhoto, compare = false): void {
     this.error.set('');
-    this.viewRole.set(this.role());
+    if (compare) this.compare();
+    else this.showPhoto(this.role());
     this.active.set(row);
     this.viewer().nativeElement.showModal();
   }
