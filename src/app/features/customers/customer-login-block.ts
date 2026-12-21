@@ -1,3 +1,4 @@
+import { CustomerLoginCopy } from './customer-login-copy';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -19,7 +20,7 @@ import { LoginAction, linkToast, loginActions, loginBadge, loginHints, loginRowT
 @Component({
   selector: 'app-customer-login-block',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, RouterLink, Skeleton],
+  imports: [CustomerLoginCopy, FormsModule, RouterLink, Skeleton],
   template: `
     <div class="cl-head">
       <b>Websitelogin</b>
@@ -61,22 +62,29 @@ import { LoginAction, linkToast, loginActions, loginBadge, loginHints, loginRowT
             </div>
           }
           <div class="cl-actions">
+            @if (login.status !== 'DISABLED') {
+              <app-customer-login-copy [customerId]="customerId()" [accountId]="login.id" [email]="login.email"
+                [disabled]="busy()" (working)="busy.set($event)" (changed)="adopt($event.customerId, $event)" />
+            }
             @for (action of actions(login); track action.key) {
               <button class="btn btn--sm" type="button" [class.btn--danger]="action.danger"
                       [disabled]="busy()" (click)="run(action, login)">{{ action.label }}</button>
             }
           </div>
+          @if (login.status !== 'DISABLED') { <span class="hint">Kopiëren maakt een eenmalige link voor één uur. Er vertrekt geen mail.</span> }
           @for (hint of hints(login); track hint) { <span class="hint">{{ hint }}</span> }
         </div>
       } @empty {
         <p class="cl-none">Deze klant heeft geen login.</p>
         <div class="field cl-grant">
           <label for="c-login-email">E-mailadres</label>
-          <input class="input" id="c-login-email" type="email" autocomplete="off" [ngModel]="email()"
+          <input class="input" id="c-login-email" type="email" autocomplete="off" [disabled]="busy()" [ngModel]="email()"
                  (ngModelChange)="typed.set($event ?? '')" />
           @if (!grantEmail()) { <span class="hint">Vul eerst een e-mailadres in.</span> }
         </div>
         <div class="cl-actions">
+          <app-customer-login-copy [customerId]="customerId()" [email]="grantEmail()" [disabled]="busy()"
+             (working)="busy.set($event)" (changed)="adopt($event.customerId, $event)" />
           <button class="btn btn--sm btn--primary" type="button" [disabled]="busy() || !grantEmail()"
                   (click)="grant()">Login geven en link sturen</button>
         </div>
@@ -247,7 +255,7 @@ export class CustomerLoginBlock {
   }
 
   /** Puts the server's answer in the list, unless the sheet moved on to another customer. */
-  private adopt(customerId: number, account: CustomerLogin): void {
+  adopt(customerId: number, account: CustomerLogin): void {
     if (customerId !== this.customerId()) return;
     this.typed.set(null);
     this.logins.update((list) => list.some((login) => login.id === account.id)

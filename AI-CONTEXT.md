@@ -8658,3 +8658,11 @@ identity guards. Overzicht, Cijfers, Gegevens and Bronnen work on narrow screens
 The annual graph uses original EUR account values only. Changing a metric or year never starts research.
 The Bij ENROSED panel reuses CustomerInsightStore. Its ERP figures and order details are never inputs to
 the external company check. Only staff can see public reports and internal figures.
+
+## Website login clipboard action (2026-12-21)
+
+Staff can copy from the customer form, grant a new login and copy, or approve and copy from Login-aanvragen.
+The action always asks for confirmation. It has a dedicated endpoint and never falls back to the mail action.
+ClipboardItem receives the data promise during the gesture to support WebKit. When the browser blocks it,
+offer direct selection of the same short-lived link just within that sheet. Do not retain response bodies
+or include URLs in logs, notifications, analytics, local storage, the customer object or navigation.

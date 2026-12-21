@@ -165,6 +165,9 @@ export interface LoginActivityReport {
   visitsCut: boolean;
 }
 
+/** Exists only for the copy gesture. Never put this in the account store. */
+export interface LoginCopy { account: CustomerLogin; url: string; expiresAt: string; }
+
 /** What happened to the mail with the one-time link. */
 export interface LoginInvitation {
   sent: boolean;
@@ -246,6 +249,21 @@ export class LoginRequestApi {
   grantLogin(customerId: number, email: string | null): Promise<{ account: CustomerLogin; invitation: LoginInvitation }> {
     return firstValueFrom(this.http.post<{ account: CustomerLogin; invitation: LoginInvitation }>(
       api('/api/customer-logins'), { customerId, email }));
+  }
+
+  async approveCopy(id: number, body: ApproveLoginRequest): Promise<LoginCopy> {
+    const result = await firstValueFrom(this.http.post<{request: LoginRequest; copy: LoginCopy}>(
+      api('/api/login-requests/' + id + '/approve-copy'), body, { timeout: 30000, transferCache: false }));
+    if (result.request?.id !== id || result.request.status !== 'APPROVED'
+      || result.request.customerId !== result.copy?.account?.customerId || result.request.accountId !== result.copy?.account?.id) {
+      throw new Error();
+    }
+    return result.copy;
+  }
+
+  copyLink(customerId: number, accountId: number | null, email: string): Promise<LoginCopy> {
+    return firstValueFrom(this.http.post<LoginCopy>(api('/api/customer-logins/copy-link'),
+      { customerId, accountId, email }, { timeout: 20000, transferCache: false }));
   }
 
   sendLink(accountId: number): Promise<{ account: CustomerLogin; invitation: LoginInvitation }> {
