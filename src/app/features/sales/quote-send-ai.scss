@@ -1,0 +1,189 @@
+:host { display: contents }
+:host ::ng-deep app-sheet .sheet:has(.qa) {
+  width: min(1190px, 100%); max-width: 1190px; height: min(91dvh, 880px); max-height: calc(100dvh - var(--safe-t) - 18px); overflow: hidden;
+  .sheet__body { display: flex; padding: 0; min-height: 0; overflow: hidden }
+  .sheet__foot { background: var(--surface); padding: 12px 21px; flex-wrap: nowrap }
+  .sheet__head { padding: 8px 18px; background: var(--surface) }
+  .sheet__head h2 { font-size: 18px; font-weight: 690; letter-spacing: -.025em }
+  .sheet__close { background: var(--surface-2); color: var(--ink-2); border-radius: 50% }
+}
+.qa, .qa__foot {
+  display: flex; width: 100%; color: var(--ink); min-width: 0;
+  --accent: var(--rose, #771938); --tint: color-mix(in srgb, var(--accent) 5%, var(--surface));
+  --outline: color-mix(in srgb, var(--accent) 25%, var(--line));
+  --bg: color-mix(in srgb, var(--surface-2) 60%, var(--surface));
+  font-size: 14px; line-height: 1.45;
+}
+.qa { flex-direction: column; min-height: 0 }
+.qa :is(p, h3, h4) { margin: 0 }
+.qa button { font-family: inherit; cursor: pointer; touch-action: manipulation }
+.qa button:disabled, .qa__buttons button:disabled { opacity: .48; cursor: default }
+.qa button:focus-visible, .qa__buttons button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.qa svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; flex-shrink: 0 }
+.qa h3 { font-size: 16px; font-weight: 680; letter-spacing: -.02em }
+.qa h4 { font-size: 12px; font-weight: 650; color: var(--muted); line-height: 1.4 }
+.qa__muted, .qa__small, .qa__address span, .qa__plan p { color: var(--muted); font-size: 13px }
+.qa__between, .qa__actions, .qa__tools, .qa__buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; min-width: 0 }
+.qa__between { justify-content: space-between }
+.qa__link, .qa__entry a { font: inherit; padding: 3px 1px; min-height: 32px; display: inline-flex; gap: 5px; align-items: center;
+  font-size: 13px; font-weight: 610; color: var(--accent); background: transparent; border: 0; text-decoration: none }
+.qa__envelope { display: flex; gap: 14px; align-items: center; min-width: 0; flex: none; padding: 13px 22px;
+  border-bottom: 1px solid var(--line); background: var(--surface) }
+.qa__avatar { display: grid; place-items: center; flex: none; border-radius: 50%; width: 42px; height: 42px; background: var(--tint);
+  border: 1px solid var(--outline); color: var(--accent); font-weight: 650; font-size: 15px }
+.qa__person, .qa__document, .qa__address, .qa__choice { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere }
+.qa__person { flex: 1 }
+.qa__mobile-id { display: none }
+.qa__person strong { font-size: 16px; font-weight: 660; letter-spacing: -.02em }
+.qa__person span, .qa__document small, .qa__prompt small, .qa__choice small { font-size: 12.5px; color: var(--muted); font-weight: 450 }
+.qa__document { padding-right: 22px; margin-right: 6px; border-right: 1px solid var(--line); text-align: right }
+.qa__document b { font-size: 14px; font-weight: 650 }
+.qa__lang { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; font-weight: 540 }
+.qa .select, .qa .input, .qa .textarea { background-color: var(--surface); min-width: 0; font-size: 14px; line-height: 1.4; font-weight: 450; color: var(--ink); border-radius: 11px }
+.qa .select { padding-right: 28px; min-height: 42px; width: 100% }
+.qa__lang .select { width: auto; font-size: 14px; font-weight: 620; max-width: 208px }
+.qa__grid { display: grid; grid-template-columns: minmax(340px, .87fr) minmax(0, 1.28fr); flex: 1 1 0; min-height: 0; overflow: hidden }
+.qa__left, .qa__right { display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 14px; padding: 19px 22px 24px;
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; scroll-padding-block: 14px; position: relative; align-items: stretch }
+.qa__left > *, .qa__right > * { flex: none; min-width: 0 }
+.qa__left { background: var(--bg); border-right: 1px solid var(--line) }
+.qa__right { padding-inline: 25px; padding-top: 15px }
+.qa__switch, .qa__tabs { display: flex; align-items: center; gap: 3px; padding: 3px; min-width: 0; border-radius: 12px;
+  background: color-mix(in srgb, var(--ink) 6%, var(--surface)) }
+.qa__switch button, .qa__tabs button { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 7px 8px; min-height: 36px; border-radius: 10px; background: transparent; color: var(--ink-2);
+  font-weight: 610; font-size: 13px; line-height: 1.3; border: 0 }
+.qa__switch [aria-pressed=true] { color: var(--accent); background: var(--surface); box-shadow: 0 1px 5px #1a081115 }
+.qa__tabs { border-radius: 0; background: transparent; border-bottom: 1px solid var(--line); padding: 0; margin-top: -7px; gap: 12px }
+.qa__tabs button { flex: 1 1 auto; padding: 5px 0 8px; color: var(--muted); border-radius: 0; border-bottom: 2px solid transparent }
+.qa__tabs button[aria-pressed=true] { border-color: var(--accent); color: var(--accent) }
+.qa__tabs b { display: inline-block; font-size: 11px; font-weight: 650; color: inherit; border-radius: 7px; padding: 1px 6px;
+  background: color-mix(in srgb, currentColor 8%, transparent) }
+.qa__small { margin-block: -10px -7px; font-size: 12.5px }
+.qa__mobile-tabs { display: none }
+.qa__settings { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 11px }
+.qa__settings label, .qa__prompt, .qa__sourcegroup { display: grid; font-size: 13px; color: var(--ink-2); gap: 5px; font-weight: 610; min-width: 0 }
+.qa__prompt small { margin-left: 4px }
+.qa .qa__source { line-height: 1.6; min-height: 210px; font-size: 15px }
+.qa__group, .qa__account { display: grid; gap: 7px }
+.qa__account { border-top: 1px solid var(--line); padding-top: 15px; margin-top: auto }
+.qa__fact, .qa__entry { background: var(--surface); border-radius: 12px; border: 1px solid var(--line);
+  padding: 10px 12px; min-width: 0; transition: background .15s, border-color .15s }
+.qa__fact { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; min-height: 44px }
+.qa .is-on { background: var(--tint); border-color: var(--outline) }
+.qa__fact input { margin: 1px 0 0; accent-color: var(--accent); width: 18px; height: 18px; flex: none; cursor: pointer }
+.qa__fact span { min-width: 0; flex: 1; display: grid; gap: 3px; overflow-wrap: anywhere }
+.qa__fact b { font-size: 13.5px; font-weight: 620; color: var(--ink); line-height: 1.4 }
+.qa__fact small, .qa__fact em, .qa__question small { font-size: 12.5px; color: var(--muted); line-height: 1.4; font-style: normal; font-weight: 450 }
+.qa__fact em { color: var(--accent); font-size: 12px }
+.qa__entry .qa__fact { border: 0; padding: 0; background: none }
+.qa__entry p { font-size: 13px; color: var(--ink-2); margin: 5px 0 0; line-height: 1.5; overflow-wrap: anywhere }
+.qa .clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden }
+.qa__none { padding: 20px; font-size: 14px; color: var(--muted); text-align: center }
+.qa__advisor, .qa__plan { display: grid; gap: 11px; min-width: 0; align-content: start; overflow-wrap: anywhere }
+.qa__advisor { padding: 15px 17px; background: var(--tint); border-radius: 17px; border: 1px solid color-mix(in srgb, var(--accent) 12%, var(--line)) }
+.qa__advisor h3 { color: var(--accent); display: inline-flex; gap: 7px; align-items: center; font-size: 15.5px }
+.qa__advisor p, .qa__plan p { line-height: 1.52; font-size: 13.5px; color: var(--ink-2) }
+.qa__advisor .qa__ask { min-height: 35px; height: auto; font-size: 13px; color: var(--accent); background: var(--surface); border-color: var(--outline) }
+.qa__advisor .qa__suggestion { background: var(--surface) }
+.qa__advisor .qa__question { display: grid; gap: 4px; background: var(--surface); padding: 13px 15px 8px; border-radius: 12px }
+.qa__question strong { font-weight: 620 }
+.qa__plan { margin-top: 4px }
+.qa__plan p { color: var(--muted) }
+.qa__chosen { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-width: 0;
+  background: var(--bg); color: var(--ink); padding: 9px 13px; text-align: left; font-size: 14px; line-height: 1.4;
+  border: 1px solid var(--line); border-radius: 12px; overflow-wrap: anywhere }
+.qa__chosen b { color: var(--muted); font-size: 20px; line-height: 1; font-weight: 400 }
+.qa__tools button, .qa__history { font-size: 13px; line-height: 1.25; border: 1px solid var(--line); color: var(--ink-2);
+  padding: 6px 12px; min-height: 35px; border-radius: 18px; background: var(--surface); font-weight: 530; max-width: 100% }
+.qa__history { max-width: 135px }
+.qa__edit { display: flex; gap: 8px; align-items: stretch }
+.qa__edit input { flex: 1; min-height: 41px }
+.qa__edit .btn { font-size: 13px }
+.qa__notice, .qa__banner { color: var(--ink-2); background: var(--gold-soft); border-radius: 12px; padding: 10px 13px; font-size: 13.5px; line-height: 1.5 }
+.qa .qa__banner { border-radius: 0; flex: none; padding: 9px 21px }
+.qa .is-error { color: var(--danger); background: color-mix(in srgb, var(--danger) 7%, var(--surface)) }
+.qa__loading, .qa__waiting { display: flex; align-items: center; gap: 10px; font-size: 14px; line-height: 1.5; color: var(--accent); font-weight: 550 }
+.qa__waiting { flex: 1; align-self: center; justify-content: center; padding: 20px }
+.qa__pulse { width: 16px; height: 16px; flex-shrink: 0; border-radius: 50%; border: 2px solid var(--outline); border-top-color: var(--accent) }
+@media (prefers-reduced-motion: no-preference) { .qa__pulse { animation: qa-spin .75s linear infinite } }
+@keyframes qa-spin { to { transform: rotate(360deg) } }
+.qa__address span { font-size: 13px }
+.qa__frame { width: 100%; max-width: 100%; border: 1px solid var(--line); border-radius: 14px; background: #f5f0ec; pointer-events: none; flex: none }
+.qa__foot { align-items: center; gap: 14px }
+.qa__foot .btn { min-height: 41px; font-size: 14px; line-height: 1.3; white-space: normal; height: auto; text-align: center }
+.qa__choice { color: var(--muted); font-size: 12.5px; flex: 1; line-height: 1.3 }
+.qa__choice b { font-weight: 550 }
+.qa__buttons { justify-content: flex-end; gap: 8px }
+.qa__foot .qa__write { min-width: 136px }
+.qa__foot .qa__advice-mobile, .qa__foot .qa__preview-mobile { display: none }
+@media (hover: hover) {
+  .qa__link:hover, .qa__entry a:hover { text-decoration: underline }
+  .qa__tools button:hover, .qa__fact:hover, .qa__chosen:hover { border-color: var(--accent); background: var(--tint) }
+}
+@media (max-width: 875px), (max-width: 1023.98px) and (hover: none) {
+  :host ::ng-deep app-sheet .sheet:has(.qa) {
+    max-height: calc(var(--kb-vv-h, 100dvh) - var(--safe-t) - 6px); height: calc(var(--kb-vv-h, 100dvh) - var(--safe-t) - 6px);
+    padding-bottom: 0; max-width: 740px;
+    .sheet__head { min-height: 42px; padding: 1px 14px 5px }
+    .sheet__head h2 { font-size: 16px }
+    .sheet__foot { padding: 9px 14px max(12px, var(--safe-b)) }
+    .sheet__close { min-height: 38px; min-width: 38px; font-size: 21px }
+  }
+  .qa__envelope { padding: 10px 14px; gap: 10px; align-items: center }
+  .qa__envelope .qa__avatar, .qa__document, .qa__lang > span, .qa__desk-tabs { display: none }
+  .qa__person > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  .qa__person strong { font-size: 15px }
+  .qa__mobile-id { display: inline; font-size: 11px; color: var(--muted); font-weight: 500 }
+  .qa .qa__lang select { max-width: 143px; font-size: 16px; min-height: 44px; padding-left: 9px; font-weight: 550 }
+  .qa__mobile-tabs { display: flex; margin: 0 14px 8px }
+  .qa__switch button, .qa__tabs button { font-size: 13px; min-height: 41px; padding: 5px 4px }
+  .qa__tabs { gap: 4px }
+  .qa__grid { display: flex; flex-direction: column; border-top: 1px solid var(--line) }
+  .qa__left, .qa__right { flex: 1; padding: 14px 14px 24px; gap: 12px; border: none; scrollbar-gutter: auto }
+  .qa[data-panel=compose] .qa__right, .qa:not([data-panel=compose]) .qa__left { display: none }
+  .qa__link, .qa__entry a { min-height: 40px }
+  .qa__advisor { padding: 12px; gap: 9px }
+  .qa .select, .qa .input, .qa .textarea { font-size: 16px; min-height: 44px }
+  .qa__settings { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 7px }
+  .qa__settings .select { padding-left: 8px; padding-right: 23px; font-size: 14px }
+  .qa__foot { flex-wrap: wrap; gap: 8px }
+  .qa__foot .qa__cancel { display: none }
+  .qa__choice { width: 100%; flex: auto; text-align: center; font-size: 12px }
+  .qa__choice small { display: none }
+  .qa__buttons { display: flex; flex: auto; width: 100%; gap: 7px; flex-wrap: nowrap }
+  .qa__buttons .btn { flex: 1; min-height: 45px; font-size: 13px; min-width: 0; padding: 9px 8px }
+  .qa__buttons .qa__advice-mobile, .qa__buttons .qa__preview-mobile { display: inline-flex }
+  .qa__foot.has-text[data-panel=message] .qa__buttons .btn:not(.qa__send, .qa__preview-mobile, .qa__next-field),
+  .qa__buttons:has(.qa__next-field) .qa__preview-mobile,
+  .qa__foot[data-panel=compose] .qa__buttons .qa__send,
+  .qa__foot:not([data-panel=compose]) .qa__buttons .qa__advice-mobile { display: none }
+  .qa__tools button, .qa__advisor .qa__ask, .qa__chosen { min-height: 43px }
+  .qa__tools { gap: 6px }
+  .qa__tools button { padding: 7px 10px }
+  .qa__sourcegroup .qa__source { min-height: 144px }
+  .qa__edit .btn { font-size: 12.5px; padding-inline: 10px }
+  .qa__entry p { font-size: 14px }
+  .qa__banner { max-height: 105px; overflow: auto }
+}
+@media (max-width: 364px), (max-height: 550px) {
+  .qa__settings { grid-template-columns: minmax(0, 1fr) }
+  .qa__foot .qa__write { min-width: 0 }
+}
+@media (max-height: 480px) {
+  .qa__envelope { padding-block: 4px }
+  .qa__envelope, .qa__mobile-tabs { flex-shrink: 0 }
+  .qa__person strong { display: none }
+  .qa__grid { overflow-y: auto }
+  .qa__left, .qa__right { min-height: 170px }
+}
+
+.qa__control { display: flex; align-items: center; gap: 7px; flex-wrap: wrap }
+.qa__control > button { justify-content: center; min-width: 35px }
+.qa__actions:empty { display: none }
+.qa__buttons .qa__next-field { display: none }
+@media (max-width: 875px), (max-width: 1023.98px) and (hover: none) {
+  .qa__buttons .qa__next-field { display: inline-flex; color: var(--accent) }
+  .qa__settings, .qa__document, .qa__between, .qa__lang { min-width: 0 }
+  .qa__foot .qa__choice { display: grid }
+}

@@ -1,0 +1,325 @@
+<app-sheet title="Versturen met AI" [wide]="true" (closed)="closed.emit()">
+  <div body class="qa" [attr.data-panel]="panel()" [class.qa--compact]="variant() === 'ios'">
+    @if (loadError(); as error) {
+      <div class="qa__waiting" role="alert">{{ error }}<button type="button" class="btn" (click)="reload()">Opnieuw laden</button></div>
+    } @else if (view(); as v) {
+      <header class="qa__envelope">
+        <span class="qa__avatar" aria-hidden="true">{{ initials() }}</span>
+        <div class="qa__person">
+          <strong>{{ customer() }}<small class="qa__mobile-id">{{ v.number ? ' · ' + v.number : '' }}</small></strong>
+          <span>{{ v.to || 'Geen e-mailadres' }}</span>
+        </div>
+        <div class="qa__document">
+          <b>{{ v.number || 'Offerte' }}</b>
+          @if (context(); as c) {
+            <small>{{ c.lines }} {{ c.lines === 1 ? 'regel' : 'regels' }}{{ c.validUntil ? ' · geldig tot ' + date(c.validUntil) : '' }}</small>
+          }
+        </div>
+        <label class="qa__lang">
+          <span>Mailtaal</span>
+          <select class="select" [disabled]="locked()" aria-label="Taal van de mail" (change)="changeLanguage($any($event.target).value)">
+            @for (option of v.languages; track option.code) {
+              <option [value]="option.code" [selected]="option.code === language()">{{ option.label }}{{ option.code === v.language ? ' · klant' : '' }}</option>
+            }
+          </select>
+        </label>
+      </header>
+      @if (!approvedAddress()) {
+        <p class="qa__banner is-error" role="alert">Het dossier of de ontvanger is veranderd. Open de offerte opnieuw.</p>
+      } @else if (v.blockers.length) {
+        <p class="qa__banner is-error" role="alert">{{ v.blockers[0] }}</p>
+      } @else if (!v.available) {
+        <p class="qa__banner" role="status">AI is nu niet beschikbaar. Je kunt zelf schrijven.</p>
+      } @else if (writeError(); as error) {
+        <p class="qa__banner is-error" role="alert">{{ error }} <button type="button" class="qa__link" [disabled]="locked()" (click)="reload()">Bronnen vernieuwen</button></p>
+      }
+      <nav class="qa__mobile-tabs qa__switch" aria-label="Offertemail">
+        <button type="button" [attr.aria-pressed]="panel() === 'compose'" (click)="navigate('compose')">Opstellen</button>
+        <button type="button" [attr.aria-pressed]="panel() === 'message'" (click)="navigate('message')">Bericht{{ fields().length ? ' (' + fields().length + ')' : '' }}</button>
+        <button type="button" [attr.aria-pressed]="showPreview()" [disabled]="!canPreview()" (click)="navigate('preview')">Voorbeeld</button>
+      </nav>
+      <div class="qa__grid">
+        <aside class="qa__left" aria-label="Opstellen">
+          <div class="qa__switch qa__mode" role="group" aria-label="Bericht opstellen">
+            <button type="button" [attr.aria-pressed]="!own()" [disabled]="locked()" (click)="setMode(false)">Offertegegevens</button>
+            <button type="button" [attr.aria-pressed]="own()" [disabled]="locked()" (click)="setMode(true)">Zelf schrijven</button>
+          </div>
+          @if (own()) {
+            <label class="qa__sourcegroup">
+              <strong>Jouw tekst in het Nederlands</strong>
+              <textarea class="textarea qa__source" lang="nl" rows="8" maxlength="4000" [readOnly]="locked()"
+                placeholder="Welke boodschap wil je meegeven bij de offerte?" [value]="source()"
+                (click)="sourceTap($any($event.target))" (input)="editSource($any($event.target).value)"></textarea>
+            </label>
+            @if (sourceFields().length) {
+              <div class="qa__tools">
+                @for (gap of sourceFields(); track gap) { <button type="button" [disabled]="locked()" (click)="sourcePicker.open(gap)">{{ gap }} invullen</button> }
+              </div>
+            }
+            <app-mail-field-picker #sourcePicker [text]="source()" [gaps]="sourceFields()" [scope]="scope()" [limit]="4000" (filled)="editSource($event.text)" />
+            <p class="qa__muted">De aanhef en afsluiting staan al in de offertemail. Bij ‘Alleen vertalen’ wordt je schrijfwens overgeslagen.</p>
+          } @else {
+            @if (context()) {
+              <div class="qa__settings">
+                <label>Doel
+                  <select class="select" [disabled]="locked()" (change)="goal.set($any($event.target).value); selectionChanged()">
+                    @for (choice of goals; track choice.id) {
+                      <option [value]="choice.id" [selected]="goal() === choice.id">{{ choice.name }}</option>
+                    }
+                  </select>
+                </label>
+                <label>Stijl
+                  <select class="select" [disabled]="locked()" (change)="tone.set($any($event.target).value); selectionChanged()">
+                    @for (choice of tones; track choice.id) {
+                      <option [value]="choice.id" [selected]="tone() === choice.id">{{ choice.name }}</option>
+                    }
+                  </select>
+                </label>
+              </div>
+            }
+          }
+          <label class="qa__prompt"><span>Schrijfwens <small>optioneel</small></span>
+            <input class="input qa__wish" type="text" maxlength="300" aria-label="Wens voor Claude" [disabled]="locked()"
+              placeholder="Bijv. houd het kort en persoonlijk" [value]="wish()" (input)="wish.set($any($event.target).value)" (keydown.enter)="write()" />
+          </label>
+          @if (!own()) {
+            <div class="qa__between">
+              <h3>Bronnen</h3>
+              <button type="button" class="qa__link" [disabled]="locked()" (click)="reload()">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6v5h-5M4 18v-5h5M19.5 10a8 8 0 0 0-14-3M4.5 14a8 8 0 0 0 14 3"/></svg>
+                {{ refreshing() ? 'Vernieuwen…' : 'Vernieuwen' }}
+              </button>
+            </div>
+            @if (contextError()) { <p class="qa__muted" role="status">{{ contextError() }}</p> }
+            @if (context()) {
+              <div class="qa__tabs" role="group" aria-label="Bronnen kiezen">
+                <button type="button" [attr.aria-pressed]="tab() === 'quote'" (click)="tab.set('quote')">Offerte <b>{{ selections().length }}</b></button>
+                <button type="button" [attr.aria-pressed]="tab() === 'erp'" (click)="tab.set('erp')">ERP <b>{{ earlier().length }}</b></button>
+                <button type="button" [attr.aria-pressed]="tab() === 'mail'" (click)="tab.set('mail')">Eerdere mails <b>{{ mails().length }}</b></button>
+              </div>
+            }
+            @if (tab() === 'quote') {
+              <div class="qa__between qa__small">
+                <span>{{ selections().length }} punten geselecteerd</span>
+                <button type="button" class="qa__link" [disabled]="locked()" (click)="clearTab()">Standaardkeuze</button>
+              </div>
+              @for (group of groups(); track group.name) {
+                <section class="qa__group">
+                  <h4>{{ group.name }}</h4>
+                  @for (fact of group.facts; track fact.key; let i = $index) {
+                    @if (i < group.folded || opened().has(group.name)) {
+                      <label class="qa__fact" [class.is-on]="ticked().has(fact.key)">
+                        <input type="checkbox" [disabled]="locked()" [checked]="ticked().has(fact.key)" (change)="toggle(fact.key)" />
+                        <span><b>{{ fact.label }}</b>@if (fact.detail) { <small>{{ fact.detail }}</small> }</span>
+                      </label>
+                    }
+                  }
+                  @if (group.facts.length > group.folded && !opened().has(group.name)) {
+                    <button class="qa__link" type="button" (click)="open(group.name)">{{ moreLabel(group) }}</button>
+                  }
+                </section>
+              } @empty { <p class="qa__muted">Geen bijzondere punten bij deze offerte.</p> }
+            } @else {
+              <div class="qa__between qa__small">
+                <span>{{ tab() === 'mail' ? mailCount() : erpCount() }} van {{ sources().length }} geselecteerd</span>
+                @if (tab() === 'mail' && !mailCount() && mails().length) {
+                  <button type="button" class="qa__link" [disabled]="locked()" (click)="selectRecent()">Recente mails kiezen</button>
+                } @else if (sources().length) {
+                  <button type="button" class="qa__link" [disabled]="locked()" (click)="clearTab()">Keuze wissen</button>
+                }
+              </div>
+              <p class="qa__muted">{{ tab() === 'mail' ? 'Selecteer de fragmenten die de AI mag lezen. Bijlagen en interne notities blijven buiten de selectie.' : 'Eerdere offertes en facturen van deze klant. Bedragen worden niet overgenomen.' }}</p>
+              @for (row of sources(); track row.key) {
+                <div class="qa__entry" [class.is-on]="selected().has(row.key)">
+                  <label class="qa__fact">
+                    <input type="checkbox" [checked]="selected().has(row.key)" [disabled]="locked()" (change)="toggleSource(row.key)" />
+                    <span><small>{{ row.kind === 'ERP' ? 'ERP' : row.kind === 'IN' ? 'Van klant' : 'Van ons' }} · {{ date(row.day) }}{{ row.recommended ? ' · Relevant' : '' }}</small>
+                      <b>{{ row.title }}</b></span>
+                  </label>
+                  <p [class.clamp]="!expanded().has(row.key)">{{ row.text }}</p>
+                  @if (row.kind !== 'ERP') {
+                    <div class="qa__between">
+                      <button class="qa__link" type="button" (click)="expand(row)" [attr.aria-expanded]="expanded().has(row.key)">{{ expanded().has(row.key) ? 'Inklappen' : 'Fragment lezen' }}</button>
+                      @if (row.threadId) { <a [href]="'/mail/' + row.threadId" target="_blank" rel="noopener noreferrer">Open mail ↗</a> }
+                    </div>
+                  }
+                </div>
+              } @empty {
+                <p class="qa__none">{{ tab() === 'erp' ? 'Geen eerdere verkoopdocumenten in het afgelopen jaar.' : context()?.mailAvailable ? 'Geen gekoppelde gesprekken gevonden in de afgelopen 180 dagen.' : 'Mails ophalen is niet gelukt. Vernieuw de bronnen.' }}</p>
+              }
+            }
+          }
+          @if (login(); as fact) {
+            <section class="qa__account">
+              <h4>Extra actie bij verzending</h4>
+              <label class="qa__fact" [class.is-on]="grantLogin()">
+                <input type="checkbox" [disabled]="locked()" [checked]="grantLogin()" (change)="toggle(fact.key)" />
+                <span><b>{{ fact.label }}</b><small>De klant ontvangt ook een aparte loginmail.</small></span>
+              </label>
+            </section>
+          }
+        </aside>
+
+        <main class="qa__right" #result aria-label="Klantbericht">
+          <div class="qa__desk-tabs qa__between">
+            <h3>{{ showPreview() ? 'Mailvoorbeeld' : 'Bericht voor de klant' }}</h3>
+            <button type="button" class="qa__link" [disabled]="!canPreview() && !showPreview()" (click)="navigate(showPreview() ? 'message' : 'preview')">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+              {{ showPreview() ? 'Terug naar bericht' : 'Voorbeeld van de mail' }}
+            </button>
+          </div>
+          @if (language() !== v.language) { <p class="qa__muted">De mail en handtekening volgen je taalkeuze. De offerte-pdf blijft in de taal van de klant.</p> }
+          @if (showPreview()) {
+            @if (preview(); as p) {
+              <div class="qa__address"><b>{{ p.subject }}</b><span>Aan {{ p.to }}</span>@if (p.cc) { <span>Cc {{ p.cc }}</span> }</div>
+              <iframe #frame class="qa__frame" title="Voorbeeld van de mail" sandbox="allow-same-origin" [srcdoc]="previewHtml()"
+                [style.height.px]="frameHeight()" (load)="fitFrame(frame)"></iframe>
+            } @else if (previewError(); as error) {
+              <p class="qa__banner is-error" role="alert">{{ error }} <button type="button" class="qa__link" (click)="navigate('preview')">Opnieuw</button></p>
+            } @else { <p class="qa__muted" role="status">Voorbeeld maken…</p> }
+          } @else {
+            @if (writing()) {
+              <div class="qa__loading" role="status"><span class="qa__pulse"></span>Bericht in het {{ languageName() }} maken…</div>
+            }
+            @if (!own() && context()) {
+              <section class="qa__advisor">
+                <div class="qa__between">
+                  <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3c1.4 6.7 2.4 8 9 9-6.6 1-7.6 2.3-9 9-1.4-6.7-2.4-8-9-9 6.6-1 7.6-2.3 9-9zM20 1v6m-3-3h6"/></svg> AI-advies</h3>
+                  @if (currentAdvice()) {
+                    <button type="button" class="qa__link" [attr.aria-expanded]="adviceOpen()" (click)="adviceOpen.set(!adviceOpen())">{{ adviceOpen() ? 'Inklappen' : 'Advies tonen' }}</button>
+                  } @else if (!adviceBusy()) {
+                    <button type="button" class="btn qa__ask" [disabled]="!canUseAi()" (click)="advise()">Advies vragen</button>
+                  }
+                </div>
+                @if (adviceBusy()) {
+                  <p role="status" class="qa__loading"><span class="qa__pulse"></span>Offerte en gekozen bronnen vergelijken…</p>
+                } @else if (adviceError()) {
+                  <p role="alert">{{ adviceError() }}</p>
+                } @else if (currentAdvice(); as plan) {
+                  @if (adviceOpen()) {
+                    <p class="qa__brief">{{ plan.summary }}</p>
+                    @for (pick of recommendations(); track pick.fact.key) {
+                      <label class="qa__fact qa__suggestion" [class.is-on]="ticked().has(pick.fact.key)">
+                        <input type="checkbox" [disabled]="locked()" [checked]="ticked().has(pick.fact.key)" (change)="toggle(pick.fact.key)" />
+                        <span><b>{{ pick.fact.label }}</b><small>{{ pick.why }}</small>
+                          @if (pick.source) { <em>{{ pick.source.kind === 'ERP' ? 'ERP' : 'Mail' }} · {{ date(pick.source.day) }} · {{ pick.source.title }}</em> }
+                        </span>
+                      </label>
+                    }
+                    @if (plan.check) { <div class="qa__notice"><b>Nog controleren</b> {{ plan.check }}</div> }
+                    <div class="qa__between">
+                      <button type="button" [disabled]="locked()" class="qa__link" (click)="advise()">Nieuw advies</button>
+                      <button type="button" class="btn qa__ask" [disabled]="locked()" (click)="acceptAdvice()">Alle adviezen toevoegen</button>
+                    </div>
+                  }
+                } @else if (!editing()) {
+                  <p>Laat AI alle offertepunten en je gekozen bronnen vergelijken. Je ziet welke vragen nog openstaan en wat je kunt vermelden.</p>
+                  @if (lastQuestion(); as question) {
+                    <div class="qa__question">
+                      <div class="qa__between"><small>Laatste klantmail · {{ date(question.day) }}</small></div>
+                      <strong>{{ question.title }}</strong>
+                      <p class="clamp">{{ question.text }}</p>
+                      <button type="button" class="qa__link" [disabled]="locked()" (click)="toggleSource(question.key)">{{ selected().has(question.key) ? '✓ Meegenomen · weglaten' : '+ Deze mail meenemen' }}</button>
+                    </div>
+                  }
+                }
+              </section>
+            }
+            @if (editing()) {
+              @if (outdated(); as warning) {
+                <div class="qa__notice" role="status">{{ warning }}
+                  @if (outputLanguage() !== language() && !changedSource() && !staleFacts()) {
+                    <button type="button" class="qa__link" [disabled]="!canUseAi()" (click)="translateDraft()">Huidige tekst vertalen</button>
+                  }
+                </div>
+              }
+              <app-mail-comparison mode="editor" [text]="text()" [language]="outputLanguage()" [languageName]="languageName()"
+                [limit]="4000" [locked]="locked() || !!outdated()" [placeholder]="'Typ je bericht voor de klant…'"
+                [auto]="autoReview()" [dutch]="dutch()" [scope]="scope()" [gaps]="fields()" (filled)="fill($event)"
+                (changed)="edit($event)" (read)="reading($event)">
+              <div controls class="qa__control">
+                <div class="qa__actions">
+                  @if (versions().previous) {
+                    <button class="qa__link" type="button" [disabled]="locked() || changedSource()" (click)="undo()">Vorige tekst</button>
+                    @if (versions().list.length > 2) {
+                      <select class="qa__history" aria-label="Eerdere versie" [disabled]="locked() || changedSource()" (change)="restoreVersion($any($event.target).value); $any($event.target).value = '0'">
+                        <option value="0">Versies ({{ versions().list.length }})</option>
+                        @for (entry of versions().list.slice(1); track entry; let i = $index) {
+                          <option [value]="i + 1">{{ entry.origin?.language?.toUpperCase() }} · {{ entry.text().slice(0, 38) }}</option>
+                        }
+                      </select>
+                    }
+                  }
+                </div>
+                @if (text()) { <button type="button" class="qa__link" [disabled]="locked() || !!fields().length || !!outdated()" [attr.aria-label]="copied() ? 'Gekopieerd' : 'Tekst kopiëren'" title="Tekst kopiëren" (click)="copy()">
+                    @if (copied()) { Gekopieerd } @else { <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M5 16H4a2 2 0 0 1-2-2V5a3 3 0 0 1 3-3h9a2 2 0 0 1 2 2v1"/></svg> }
+                  </button> }
+              </div>
+              </app-mail-comparison>
+              @if (fields().length) { <p class="qa__muted" role="status">Vul de gemarkeerde velden in om te versturen.</p> }
+              @if (!outdated() && text().trim()) {
+                <div class="qa__tools" role="group" aria-label="Klantbericht aanpassen">
+                  @for (action of actions; track action.style) {
+                    <button type="button" [disabled]="!canUseAi()" (click)="refine(action.style)">{{ action.label }}</button>
+                  }
+                </div>
+                <div class="qa__edit">
+                  <input class="input" type="text" maxlength="300" aria-label="Aanpassing aan het klantbericht" placeholder="Wat moet anders?"
+                    [disabled]="locked()" [value]="editWish()" (input)="editWish.set($any($event.target).value)" (keydown.enter)="editWish().trim() && refine('IMPROVE', editWish().trim())" />
+                  <button type="button" class="btn" [disabled]="!canUseAi() || !editWish().trim()" (click)="refine('IMPROVE', editWish().trim())">Wens toepassen</button>
+                </div>
+              }
+            } @else if (!writing() && !adviceBusy()) {
+              <section class="qa__plan">
+                <h3>{{ own() ? 'Van Nederlands naar ' + languageName() : 'Dit gaat mee in je voorstel' }}</h3>
+                @if (own()) {
+                  <p>Schrijf je boodschap in het Nederlands. Kies daarna of je alleen wilt vertalen of ook de formulering wilt verbeteren.</p>
+                } @else {
+                  @for (fact of selections(); track fact.key) {
+                    <button type="button" [disabled]="locked()" class="qa__chosen" (click)="toggle(fact.key)" [attr.aria-label]="fact.label + ' weglaten'"><span>{{ fact.label }}</span><b aria-hidden="true">×</b></button>
+                  } @empty { <p>Kies een offertepunt of begin met je eigen tekst.</p> }
+                  @for (item of chosen(); track item.key) {
+                    <button type="button" class="qa__chosen" [disabled]="locked()" (click)="toggleSource(item.key)" [attr.aria-label]="item.title + ' weglaten'"><span>{{ item.kind === 'ERP' ? 'ERP' : 'Mail' }} · {{ item.title }}</span><b aria-hidden="true">×</b></button>
+                  }
+                }
+                <p>Het bericht komt na de inleiding. De offerte-pdf, ondertekenlink en handtekening staan al in de mail.</p>
+                @if (!own()) { <button class="qa__link" type="button" (click)="mode.set('edit'); navigate('message')">Rechtstreeks in de klanttaal typen</button> }
+              </section>
+            }
+          }
+        </main>
+      </div>
+    } @else {
+      <div class="qa__waiting" role="status"><span class="qa__pulse"></span>Offerte ophalen…</div>
+    }
+  </div>
+  <div foot class="qa__foot" [attr.data-panel]="panel()" [class.has-text]="text() && !outdated()" [class.compact]="variant() === 'ios'">
+    <button class="btn qa__cancel" type="button" [disabled]="busy()" (click)="closed.emit()">Annuleren</button>
+    <div class="qa__choice"><b>{{ grantLogin() ? 'Inclusief aparte loginmail' : choiceWords() }}</b>
+      @if (grantLogin()) { <small>{{ choiceWords() }}</small> }
+    </div>
+    <div class="qa__buttons">
+      @if (fields().length && panel() === 'message') {
+        <button type="button" class="btn qa__next-field" [disabled]="locked() || !!outdated()" (click)="fillFirst()">{{ fields().length === 1 ? 'Laatste veld invullen' : 'Volgend veld invullen' }}</button>
+      }
+      @if (own() && !showPreview()) {
+        <button class="btn" type="button" [disabled]="!canWrite()" (click)="write(true)">{{ language() === 'nl' ? 'Overnemen' : 'Alleen vertalen' }}</button>
+      } @else if (context() && !own() && !showPreview()) {
+        <button type="button" class="btn qa__advice-mobile" [disabled]="!canUseAi()" (click)="advise()">{{ adviceBusy() ? 'Lezen…' : 'AI-advies' }}</button>
+      }
+      @if (!showPreview()) {
+        <button class="btn qa__write" type="button" [class.btn--primary]="!canSend()" [disabled]="!canWrite()" (click)="write()">
+          {{ writing() ? 'Schrijven…' : own() ? language() === 'nl' ? 'Verbeteren' : 'Vertalen en verbeteren' : text() ? 'Opnieuw schrijven' : 'Schrijven' }}
+        </button>
+      }
+      @if (text() && !outdated()) {
+        @if (panel() === 'message') { <button type="button" class="btn qa__preview-mobile" [disabled]="!canPreview()" (click)="navigate('preview')">Voorbeeld</button> }
+        <button class="btn btn--primary qa__send" type="button" [disabled]="!canSend()" (click)="confirm()">
+          {{ busy() ? 'Bezig…' : grantLogin() ? 'Versturen + login' : 'Versturen' }}{{ !busy() ? ' · ' + outputLanguage().toUpperCase() : '' }}
+        </button>
+      } @else if (showPreview()) {
+        <button type="button" class="btn" (click)="navigate('compose')">Bericht maken</button>
+      }
+    </div>
+  </div>
+</app-sheet>

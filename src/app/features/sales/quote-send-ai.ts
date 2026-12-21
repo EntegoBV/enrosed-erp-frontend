@@ -1,11 +1,14 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
-  QuoteSendAiApi, type QuoteAiFact, type QuoteAiFacts, type QuoteAiSend, type QuoteMailPreview, type QuoteStyle, type QuoteText,
+  QuoteSendAiApi, type QuoteBackground, type QuoteAdvice, type QuoteChoices, type QuoteSource, type QuoteAiFact, type QuoteAiFacts, type QuoteAiSend, type QuoteMailPreview, type QuoteStyle, type QuoteText,
 } from '../../core/api/quote-send-ai-api';
 import { messageOf } from '../../core/api/errors';
 import { Sheet } from '../../shared/ui';
+import { MailComparison, type MailReading } from '../../shared/mail/mail-comparison';
+import { MailFieldPicker } from '../../shared/mail/mail-field-picker';
+import { fieldAt, mailFields, pairedDutch, type FilledMail } from '../../shared/mail/mail-fields';
 import { QuoteDraft, type DraftOrigin } from './quote-ai-draft';
 
 /** The facts of one group as the sheet lists them; a long group shows its first rows until opened. */
@@ -15,7 +18,7 @@ interface FactGroup { name: string; facts: QuoteAiFact[]; folded: number }
 const FOLD_AFTER = 3;
 
 function emptyVersions() {
-  return { current: new QuoteDraft(), previous: null as QuoteDraft | null };
+  return { current: new QuoteDraft(), previous: null as QuoteDraft | null, list: [] as QuoteDraft[] };
 }
 
 /**
@@ -25,222 +28,18 @@ function emptyVersions() {
 @Component({
   selector: 'app-quote-send-ai',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet],
-  template: `
-    <app-sheet title="Versturen met AI" [wide]="variant() === 'desk'"
-               (closed)="closed.emit()">
-      <div body class="qa" [class.qa--desk]="variant() === 'desk'">
-        @if (loadError(); as error) {
-          <p class="qa__error" role="alert">{{ error }}</p>
-        } @else if (!view()) {
-          <p class="qa__muted">Feiten ophalen…</p>
-        } @else {
-          @if (view(); as v) {
-            <div class="qa__left">
-              @if (v.blockers.length) {
-                <p class="qa__error" role="alert">{{ v.blockers[0] }}</p>
-              }
-              <p class="qa__to">Naar <b>{{ v.to ?? '—' }}</b></p>
-              <div class="qa__mode" role="group" aria-label="Bericht opstellen">
-                <button type="button" [attr.aria-pressed]="!own()" [disabled]="locked()" (click)="setMode(false)">Offertegegevens</button>
-                <button type="button" [attr.aria-pressed]="own()" [disabled]="locked()" (click)="setMode(true)">Zelf schrijven</button>
-              </div>
-              @if (own()) {
-                <label class="qa__textfield">
-                  <span class="qa__texthead">Jouw tekst in het Nederlands</span>
-                  <textarea class="textarea qa__source" lang="nl" rows="7" maxlength="4000" [readOnly]="locked()"
-                            placeholder="Schrijf hier wat je de klant wilt vertellen…" [value]="source()"
-                            (input)="editSource($any($event.target).value)"></textarea>
-                </label>
-                <p class="qa__muted">De aanhef en afsluiting staan al in de offertemail.</p>
-              } @else if (!v.facts.length) {
-                <p class="qa__muted">Geen bijzondere feiten bij deze offerte.</p>
-              }
-              @for (group of groups(); track group.name) {
-                <div class="qa__group">
-                  <p class="qa__caption">{{ group.name }}</p>
-                  @for (fact of group.facts; track fact.key; let i = $index) {
-                    @if (i < group.folded || opened().has(group.name)) {
-                      <label class="qa__fact" [class.qa__fact--on]="ticked().has(fact.key)" [attr.title]="fact.claude">
-                        <input type="checkbox" [disabled]="locked()" [checked]="ticked().has(fact.key)" (change)="toggle(fact.key)" />
-                        <span class="qa__box" aria-hidden="true"></span>
-                        <span class="qa__copy">
-                          <b>{{ fact.label }}</b>
-                          @if (fact.detail) { <small>{{ fact.detail }}</small> }
-                        </span>
-                        @if (fact.action === 'GRANT_LOGIN') { <span class="qa__tag">+ mail</span> }
-                      </label>
-                    }
-                  }
-                  @if (group.facts.length > group.folded && !opened().has(group.name)) {
-                    <button class="qa__more" type="button" (click)="open(group.name)">{{ moreLabel(group) }}</button>
-                  }
-                </div>
-              }
-            </div>
-
-            <div class="qa__right">
-              <div class="qa__ask" [class.qa__ask--own]="own()">
-                <label class="qa__lang">
-                  <span class="qa__sr">Taal</span>
-                  <select class="select" [disabled]="locked()" [value]="language()" (change)="changeLanguage($any($event.target).value)" aria-label="Taal van de mail">
-                    @for (option of v.languages; track option.code) {
-                      <option [value]="option.code" [selected]="option.code === language()">{{ option.label }}{{ option.code === v.language ? ' · klant' : '' }}</option>
-                    }
-                  </select>
-                </label>
-                <input class="input qa__wish" type="text" maxlength="300" placeholder="Wens, bv. iets persoonlijker"
-                       aria-label="Wens voor Claude" [disabled]="locked()" [value]="wish()" (input)="wish.set($any($event.target).value)"
-                       (keydown.enter)="write()" />
-                @if (own()) {
-                  <div class="qa__buttons">
-                    <button class="btn" type="button" [disabled]="!canWrite()" (click)="write(true)">{{ language() === 'nl' ? 'Overnemen' : 'Alleen vertalen' }}</button>
-                    <button class="btn btn--primary" type="button" [disabled]="!canWrite()" (click)="write()">{{ language() === 'nl' ? 'Verbeteren' : 'Vertalen en verbeteren' }}</button>
-                  </div>
-                } @else {
-                  <button class="btn qa__write" type="button" [class.btn--primary]="!text()" [disabled]="!canWrite()"
-                          (click)="write()">{{ text() ? 'Opnieuw' : 'Schrijven' }}</button>
-                }
-              </div>
-              @if (language() !== v.language) {
-                <p class="qa__muted">De hele mail, inclusief de handtekening, volgt je taalkeuze. De offerte-pdf blijft in de taal van de klant.</p>
-              }
-              @if (!v.available) { <p class="qa__muted">AI staat uit op deze server.</p> }
-              @if (writing()) { <p class="qa__muted" role="status">Claude schrijft…</p> }
-              @if (writeError(); as error) { <p class="qa__error" role="alert">{{ error }}</p> }
-              <div class="qa__textfield">
-                <div class="qa__texthead">
-                  <span>Extra bericht</span>
-                  @if (staleFacts()) { <em class="qa__stale">feiten gewijzigd</em> }
-                  @if (versions().previous) { <button class="linklike" type="button" [disabled]="locked() || changedSource()" (click)="undo()">Vorige tekst</button> }
-                </div>
-                <textarea class="textarea qa__text" rows="7" maxlength="4000" aria-label="Extra bericht aan de klant"
-                          [lang]="draft().origin?.language ?? language()" [readOnly]="locked() || (own() && !draft().origin)"
-                          [placeholder]="own() ? 'Hier verschijnt het bericht voor de klant.' : 'Vink de feiten aan en tik Schrijven, of typ zelf.'"
-                          [value]="text()" (input)="edit($any($event.target).value)"></textarea>
-                @if (outdated(); as warning) {
-                  <p class="qa__muted" role="status">{{ warning }}</p>
-                } @else if (text().trim()) {
-                  <div class="qa__buttons qa__tools" role="group" aria-label="Klantbericht aanpassen">
-                    @for (action of actions; track action.style) {
-                      <button type="button" [disabled]="!canUseAi()" (click)="refine(action.style)">{{ action.label }}</button>
-                    }
-                    @if (wish().trim()) {
-                      <button type="button" [disabled]="!canUseAi()" (click)="refine('IMPROVE', wish().trim())">Wens toepassen</button>
-                    }
-                  </div>
-                }
-              </div>
-              @if (draft().dutch(); as dutch) {
-                <section class="qa__reading" lang="nl" aria-label="Nederlandse vertaling" aria-live="polite">
-                  <div class="qa__texthead">Nederlands <small>Alleen ter controle</small></div>
-                  @if (dutch.state === 'ready') {
-                    <p>{{ dutch.text }}</p>
-                  } @else if (dutch.state === 'loading') {
-                    <p class="qa__muted">Vertaling maken…</p>
-                  } @else {
-                    <div class="qa__buttons">
-                      <span class="qa__muted">{{ dutch.state === 'error' ? 'Vertalen is niet gelukt.' : 'Bericht aangepast.' }}</span>
-                      <button class="linklike" type="button" [disabled]="locked()" (click)="refreshDutch()">{{ dutch.state === 'error' ? 'Opnieuw vertalen' : 'Vertaling bijwerken' }}</button>
-                    </div>
-                  }
-                </section>
-              }
-              <button class="qa__fold" type="button" [disabled]="!!outdated()" [attr.aria-expanded]="showPreview() && !outdated()" (click)="togglePreview()">
-                <span>Voorbeeld van de mail</span><i aria-hidden="true">{{ showPreview() && !outdated() ? '▴' : '▾' }}</i>
-              </button>
-              @if (showPreview() && !outdated()) {
-                @if (preview(); as p) {
-                  <p class="qa__subject">{{ p.subject }}</p>
-                  <iframe #frame class="qa__frame" title="Voorbeeld van de mail" sandbox="allow-same-origin" [srcdoc]="previewHtml()"
-                          [style.height.px]="frameHeight()" (load)="fitFrame(frame)"></iframe>
-                } @else if (previewError(); as error) {
-                  <p class="qa__error">{{ error }}</p>
-                } @else {
-                  <p class="qa__muted">Voorbeeld maken…</p>
-                }
-              }
-            </div>
-          }
-        }
-      </div>
-      <div foot style="display:contents">
-        <button class="btn" type="button" (click)="closed.emit()">Annuleren</button>
-        <span class="spacer"></span>
-        <button class="btn btn--primary" type="button" [disabled]="!canSend()" (click)="confirm()">
-          {{ busy() ? 'Bezig…' : grantLogin() ? 'Versturen + login' : 'Versturen' }}
-        </button>
-      </div>
-    </app-sheet>
-  `,
-  styles: `
-    :host { display: contents }
-    .qa { display: grid; gap: 14px; min-width: 0 }
-    .qa--desk { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 22px; align-items: start }
-    .qa__left, .qa__right { display: grid; gap: 10px; min-width: 0; align-content: start }
-    .qa--desk .qa__right { position: sticky; top: 0 }
-    .qa__to { margin: 0; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere }
-    .qa__to b { color: var(--ink); font-weight: 650 }
-    .qa__muted { margin: 0; font-size: 13px; color: var(--muted) }
-    .qa__error { margin: 0; font-size: 13px; font-weight: 650; line-height: 1.45; color: var(--danger) }
-    .qa__group { display: grid; gap: 6px; min-width: 0 }
-    .qa__caption { margin: 2px 0 0; font-size: 11px; font-weight: 750; letter-spacing: .06em; text-transform: uppercase; color: var(--muted) }
-    .qa__fact { position: relative; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 10px;
-      border: 1px solid var(--line); border-radius: 12px; background: var(--surface); cursor: pointer;
-      transition: border-color .15s, background .15s }
-    .qa__fact input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none }
-    .qa__fact--on { border-color: color-mix(in srgb, var(--gold) 55%, var(--line)); background: var(--gold-soft) }
-    .qa__fact:focus-within { outline: 2px solid color-mix(in srgb, var(--gold) 60%, transparent); outline-offset: 1px }
-    .qa__box { flex: none; width: 18px; height: 18px; border: 1.5px solid var(--line-strong); border-radius: 6px; background: var(--surface) }
-    .qa__fact--on .qa__box { border-color: var(--gold); background: var(--gold)
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/14px no-repeat }
-    .qa__copy { display: grid; gap: 1px; flex: 1; min-width: 0 }
-    .qa__copy b { font-size: 13px; font-weight: 650; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-    .qa__copy small { font-size: 11.5px; line-height: 1.3; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
-    .qa__tag { flex: none; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 11px; font-weight: 650 }
-    .qa__fact--on .qa__tag { background: var(--gold); color: #fff }
-    .qa__more { justify-self: start; padding: 2px 4px; border: 0; background: none; color: var(--rose); font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer }
-    .qa__mode { display: flex; padding: 3px; border-radius: 12px; background: var(--surface-2) }
-    .qa__mode button, .qa__tools button { padding: 7px 9px; border: 0; background: none; font-size: 13px; font-weight: 600; cursor: pointer; color: var(--ink-2) }
-    .qa__mode button { flex: 1; border-radius: 9px }
-    .qa__mode [aria-pressed=true] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px #0002 }
-    .qa__ask { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-top: 4px }
-    .qa__ask--own { grid-template-columns: auto minmax(0, 1fr) }
-    .qa__buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 6px }
-    .qa__ask .qa__buttons { grid-column: 1 / -1 }
-    .qa__ask .qa__buttons .btn { flex: auto; font-size: 13px }
-    .qa__tools button { border: 1px solid var(--line); border-radius: 999px; padding: 5px 10px; font-size: 12.5px }
-    .qa__tools button:hover { background: var(--surface-2) }
-    .qa__mode button:disabled, .qa__tools button:disabled { opacity: .6; cursor: default }
-    .qa__lang .select { width: auto; min-width: 128px }
-    .qa__sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0) }
-    .qa__wish { min-width: 0 }
-    .qa__write { white-space: nowrap }
-    .qa__textfield { display: grid; gap: 6px; min-width: 0 }
-    .qa__texthead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 650; color: var(--ink-2) }
-    .qa__texthead .linklike { margin-left: auto; font-size: 12.5px }
-    .qa__stale { padding: 1px 8px; border-radius: 999px; background: var(--gold-soft); color: var(--gold); font-size: 11.5px; font-style: normal; font-weight: 650 }
-    .qa__text, .qa__source { min-height: 160px; font-size: 14px; line-height: 1.5 }
-    .qa__reading { display: grid; min-width: 0; gap: 6px; border: 1px solid var(--line); border-radius: 12px; padding: 11px 13px; background: var(--surface-2) }
-    .qa__reading small { color: var(--muted); font-weight: 500; font-size: 12px }
-    .qa__reading p { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5 }
-    .qa__fold { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 9px 12px; border: 1px solid var(--line);
-      border-radius: 12px; background: var(--surface-2); color: var(--ink); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer }
-    .qa__fold i { font-style: normal; color: var(--muted) }
-    .qa__fold:disabled { opacity: .6; cursor: default }
-    .qa__subject { margin: 0; font-size: 13px; font-weight: 650; overflow-wrap: anywhere }
-    .qa__frame { display: block; width: 100%; height: 460px; border: 1px solid var(--line); border-radius: 12px; background: #f4efeb; pointer-events: none }
-    @media (max-width: 799.98px), (hover: none) and (max-width: 1023.98px) {
-      .qa__ask, .qa__ask--own { grid-template-columns: minmax(0, 1fr) auto }
-      .qa__lang { grid-column: 1 / -1 }
-      .qa__lang .select { width: 100% }
-      .qa__ask--own .qa__wish { grid-column: 1 / -1 }
-      .qa__tools button { min-height: 36px }
-      .qa__fact { padding: 11px 12px }
-    }
-  `,
+  imports: [Sheet, MailComparison, MailFieldPicker],
+  templateUrl: './quote-send-ai.html',
+  styleUrl: './quote-send-ai.scss',
 })
 export class QuoteSendAi {
+  private readonly injector = inject(Injector);
+  private readonly result = viewChild<ElementRef<HTMLElement>>('result');
+  private readonly comparison = viewChild(MailComparison);
+
+  fillFirst(): void { this.comparison()?.fill(); }
+
+  private readonly sourcePicker = viewChild<MailFieldPicker>('sourcePicker');
   private readonly api = inject(QuoteSendAiApi);
   private readonly sanitizer = inject(DomSanitizer);
 
@@ -264,12 +63,81 @@ export class QuoteSendAi {
   readonly versions = computed(() => this.own() ? this.fromSource() : this.fromFacts());
   readonly draft = computed(() => this.versions().current);
   readonly text = computed(() => this.draft().text());
+  readonly panel = signal<'compose' | 'message' | 'preview'>('compose');
+  readonly tab = signal<'quote' | 'erp' | 'mail'>('quote');
+  readonly mode = signal<'start' | 'edit'>('start');
+  readonly context = signal<QuoteBackground | null>(null);
+  readonly contextError = signal('');
+  readonly refreshing = signal(false);
+  readonly selected = signal<ReadonlySet<string>>(new Set());
+  readonly expanded = signal<ReadonlySet<string>>(new Set());
+  readonly goal = signal<QuoteChoices['goal']>('OFFER');
+  readonly tone = signal<QuoteChoices['tone']>('BUSINESS');
+  readonly advice = signal<{ data: QuoteAdvice; stamp: string } | null>(null);
+  readonly adviceBusy = signal(false);
+  readonly adviceError = signal('');
+  readonly adviceOpen = signal(true);
+  readonly editWish = signal('');
+  readonly copied = signal(false);
+  readonly customer = computed(() => this.context()?.customer || this.view()?.to?.split('@')[0] || 'Klant');
+  readonly initials = computed(() => this.customer().split(/\s+/).slice(0, 2).map(part => part.charAt(0)).join('').toUpperCase());
+  readonly mails = computed(() => this.context()?.sources.filter(row => row.kind !== 'ERP') ?? []);
+  readonly earlier = computed(() => this.context()?.sources.filter(row => row.kind === 'ERP') ?? []);
+  readonly sources = computed(() => this.tab() === 'mail' ? this.mails() : this.earlier());
+  readonly chosen = computed(() => this.context()?.sources.filter(row => this.selected().has(row.key)) ?? []);
+  readonly mailCount = computed(() => this.chosen().filter(row => row.kind !== 'ERP').length);
+  readonly erpCount = computed(() => this.chosen().length - this.mailCount());
+  readonly lastQuestion = computed(() => this.mails().find(row => row.kind === 'IN'));
+  readonly selections = computed(() => this.view()?.facts.filter(row => !row.action && this.ticked().has(row.key)) ?? []);
+  readonly login = computed(() => this.view()?.facts.find(row => row.action === 'GRANT_LOGIN'));
+  readonly reference = computed<QuoteChoices | undefined>(() => {
+    const current = this.context();
+    return current ? { stamp: current.stamp, goal: this.goal(), tone: this.tone(), sources: this.chosen().map(row => row.key) } : undefined;
+  });
+  readonly contextKey = computed(() => JSON.stringify(this.reference() ?? {}));
+  readonly currentAdvice = computed(() => this.advice()?.stamp === this.contextKey() ? this.advice()?.data ?? null : null);
+  readonly recommendations = computed(() => (this.currentAdvice()?.picks ?? []).flatMap(pick => {
+    const fact = this.view()?.facts.find(entry => entry.key === pick.factKey && !entry.action);
+    const source = this.chosen().find(entry => entry.key === pick.sourceKey);
+    return fact ? [{ fact, why: pick.why, source }] : [];
+  }));
+  readonly goals = [
+    { id: 'OFFER', name: 'Offerte toelichten' }, { id: 'REPLY', name: 'Vraag beantwoorden' },
+    { id: 'FOLLOW_UP', name: 'Klant opvolgen' }, { id: 'DELIVERY', name: 'Levering bespreken' },
+  ] as const;
+  readonly tones = [
+    { id: 'BUSINESS', name: 'Zakelijk' }, { id: 'WARM', name: 'Persoonlijk' }, { id: 'SHORT', name: 'Kort en direct' },
+  ] as const;
+  readonly editing = computed(() => !!this.draft().origin || !!this.text() || this.mode() === 'edit');
+  readonly canPreview = computed(() => !!this.view() && !this.outdated() && !this.fields().length && !this.locked());
+  readonly choiceWords = computed(() => {
+    if (this.own()) return 'Alleen je eigen tekst en schrijfwens';
+    const count = this.selections().length;
+    return [count + (count === 1 ? ' offertepunt' : ' offertepunten'),
+      this.erpCount() ? this.erpCount() + (this.erpCount() === 1 ? ' document' : ' documenten') : '',
+      this.mailCount() ? this.mailCount() + (this.mailCount() === 1 ? ' mail' : ' mails') : 'geen eerdere mail'].filter(Boolean).join(' · ');
+  });
+  readonly approvedAddress = signal(true);
+  readonly factsChanged = signal(false);
+  readonly outputLanguage = computed(() => this.draft().origin?.language ?? this.language());
+  readonly languageName = computed(() => this.view()?.languages.find(row => row.code === this.outputLanguage())?.label ?? this.outputLanguage().toUpperCase());
+  readonly fields = computed(() => {
+    const origin = this.draft().origin;
+    return mailFields(this.text(), origin?.source ?? (origin?.facts !== undefined ? '' : this.text()));
+  });
+  readonly sourceFields = computed(() => mailFields(this.source(), this.source()));
+  readonly scope = computed(() => ({ quoteId: this.orderId(), to: this.view()?.to ? [this.view()!.to!] : [] }));
+  readonly dutch = computed(() => {
+    const value = this.draft().dutch();
+    return value?.state === 'ready' ? value.text : null;
+  });
+  readonly autoReview = computed(() => !!this.draft().origin && !this.draft().fromFields && this.draft().initial === this.text() && !this.outdated());
   readonly actions = [
     { style: 'IMPROVE', label: 'Verbeteren' }, { style: 'SHORTER', label: 'Korter' },
     { style: 'FRIENDLY', label: 'Vriendelijker' }, { style: 'FORMAL', label: 'Zakelijker' },
   ] as const;
   readonly writing = signal(false);
-  readonly locked = computed(() => this.writing() || this.busy());
+  readonly locked = computed(() => this.writing() || this.busy() || this.adviceBusy() || this.refreshing());
   readonly writeError = signal<string | null>(null);
   private readonly destroyRef = inject(DestroyRef);
   readonly showPreview = signal(false);
@@ -285,7 +153,7 @@ export class QuoteSendAi {
     if (!view) return [];
     const byName = new Map<string, QuoteAiFact[]>();
     for (const fact of view.facts) {
-      if (this.own() && fact.action !== 'GRANT_LOGIN') continue;
+      if (fact.action || this.own()) continue;
       byName.set(fact.group, [...(byName.get(fact.group) ?? []), fact]);
     }
     return [...byName.entries()].map(([name, facts]) => ({ name, facts, folded: facts.length > FOLD_AFTER + 1 ? FOLD_AFTER : facts.length }));
@@ -294,7 +162,8 @@ export class QuoteSendAi {
   readonly keys = computed(() => this.view()?.facts.filter(fact => this.ticked().has(fact.key)).map(fact => fact.key) ?? []);
   readonly staleFacts = computed(() => {
     const facts = this.draft().origin?.facts;
-    return facts != null && !!this.text().trim() && facts !== this.keys().join(',');
+    return facts != null && !!this.text().trim() && (this.factsChanged() || facts !== this.keys().join(',')
+      || this.draft().origin?.settings !== this.contextKey());
   });
   readonly changedSource = computed(() => {
     const source = this.draft().origin?.source;
@@ -303,18 +172,19 @@ export class QuoteSendAi {
   readonly outdated = computed(() => {
     const origin = this.draft().origin;
     if (!origin || !this.text().trim()) return null;
+    if (this.staleFacts()) return 'Je selectie is gewijzigd. Maak het bericht opnieuw of herstel je keuze.';
     if (origin.language !== this.language()) return 'De taal is gewijzigd. Maak het bericht opnieuw of kies de vorige taal.';
     if (this.changedSource()) return 'Je Nederlandse tekst is gewijzigd. Maak het klantbericht opnieuw.';
     return null;
   });
   readonly canUseAi = computed(() => {
     const view = this.view();
-    return !!view?.available && !view.blockers.length && !this.locked();
+    return !!view?.available && !view.blockers.length && this.approvedAddress() && !this.locked();
   });
-  readonly canWrite = computed(() => this.canUseAi() && (this.own() ? !!this.source().trim() : !!this.keys().length));
+  readonly canWrite = computed(() => this.canUseAi() && (this.own() ? !!this.source().trim() : this.keys().length > 0 && this.keys().length <= 40));
   readonly canSend = computed(() => {
     const view = this.view();
-    return !!view && !view.blockers.length && !!this.text().trim() && !this.locked() && !this.outdated();
+    return !!view && this.approvedAddress() && !view.blockers.length && !!this.text().trim() && !this.locked() && !this.outdated() && !this.fields().length;
   });
   readonly previewHtml = computed<SafeHtml>(() =>
     /* The server's own rendering of the quote mail (Qute, escaped), shown in a sandboxed frame without scripts. */
@@ -336,19 +206,161 @@ export class QuoteSendAi {
     this.fromFacts.set(emptyVersions());
     this.source.set('');
     this.opened.set(new Set());
+    this.panel.set('compose');
+    this.tab.set('quote');
+    this.selected.set(new Set());
+    this.expanded.set(new Set());
+    this.approvedAddress.set(true);
+    this.context.set(null);
+    this.advice.set(null);
+    this.adviceError.set('');
+    this.contextError.set('');
+    this.adviceBusy.set(false);
+    this.refreshing.set(false);
+    this.factsChanged.set(false);
+    this.goal.set('OFFER');
+    this.tone.set('BUSINESS');
     this.setMode(false);
     try {
-      const view = await this.api.facts(id);
+      const [view, context] = await Promise.all([this.api.facts(id), this.api.context(id).catch(() => null)]);
       if (this.destroyRef.destroyed || this.orderId() !== id) return;
+      if (view.orderId !== id) { this.loadError.set('Het dossier is gewijzigd. Open de offerte opnieuw.'); return; }
       this.view.set(view);
       this.language.set(view.language || 'nl');
-      this.ticked.set(new Set(view.facts.filter((fact) => fact.on).map((fact) => fact.key)));
+      this.ticked.set(new Set(view.facts.filter((fact) => fact.on && fact.action == null).map((fact) => fact.key)));
+      if (this.view() === view && !this.destroyRef.destroyed) this.keepContext(context, view);
     } catch (failure: unknown) {
       if (this.destroyRef.destroyed || this.orderId() !== id) return;
       this.loadError.set(failure instanceof HttpErrorResponse && failure.status === 404
         ? 'Deze server kent Versturen met AI nog niet.'
         : messageOf(failure, 'De feiten konden niet geladen worden.'));
     }
+  }
+
+  private keepContext(context: QuoteBackground | null, view: QuoteAiFacts): void {
+    if (!context?.stamp || !Array.isArray(context.sources)) {
+      this.contextError.set('Eerdere mails en documenten zijn nu niet beschikbaar. Je kunt de offerte blijven gebruiken.');
+      return;
+    }
+    if (context.orderId !== view.orderId || (context.recipient ?? '').trim().toLowerCase() !== (view.to ?? '').trim().toLowerCase()) {
+      this.approvedAddress.set(false);
+      return;
+    }
+    this.context.set(context);
+    this.contextError.set('');
+    this.selected.set(new Set(context.sources.filter(row => this.selected().has(row.key)).map(row => row.key)));
+  }
+
+  async reload(): Promise<void> {
+    if (this.locked()) return;
+    const before = this.view();
+    const id = this.orderId();
+    if (!before) { await this.load(id); return; }
+    this.refreshing.set(true);
+    this.advice.set(null);
+    this.contextError.set('');
+    try {
+      const [view, background] = await Promise.all([this.api.facts(id), this.api.context(id)]);
+      if (this.destroyRef.destroyed || this.view() !== before || this.orderId() !== id) return;
+      if (view.orderId !== id || view.to !== before.to || view.number !== before.number) { this.approvedAddress.set(false); return; }
+      const relevant = (model: QuoteAiFacts) => model.facts.filter(fact => this.ticked().has(fact.key));
+      if (this.fromFacts().current.origin && JSON.stringify(relevant(view)) !== JSON.stringify(relevant(before))) this.factsChanged.set(true);
+      this.ticked.set(new Set(relevant(view).map(entry => entry.key)));
+      this.view.set(view);
+      this.keepContext(background, view);
+      this.refreshPreview(0);
+    } catch {
+      this.contextError.set('Vernieuwen is niet gelukt. De vorige gegevens staan er nog.');
+    } finally { if (id === this.orderId()) this.refreshing.set(false); }
+  }
+
+  date(iso: string | null): string {
+    if (!iso) return '';
+    const when = new Date(iso + 'T12:00:00');
+    return Number.isNaN(when.valueOf()) ? iso : when.toLocaleDateString('nl-BE', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
+  toggleSource(key: string): void {
+    if (this.locked()) return;
+    const next = new Set(this.selected());
+    if (next.has(key)) next.delete(key);
+    else if (next.size < 8) next.add(key);
+    else { this.writeError.set('Kies maximaal acht eerdere mails en documenten.'); return; }
+    this.selected.set(next);
+    this.selectionChanged();
+  }
+
+  selectRecent(): void {
+    if (this.locked()) return;
+    const rows = this.mails().filter(entry => entry.recommended).slice(0, 3);
+    const pick = rows.length ? rows : this.mails().slice(0, 1);
+    const next = new Set(this.selected());
+    for (const row of pick) if (next.size < 8) next.add(row.key);
+    this.selected.set(next);
+    this.selectionChanged();
+  }
+
+  clearTab(): void {
+    if (this.tab() === 'quote') this.ticked.set(new Set(this.view()?.facts.filter(fact => fact.action ? this.ticked().has(fact.key) : fact.on).map(item => item.key)));
+    else this.selected.set(new Set(this.chosen().filter(row => !this.sources().includes(row)).map(item => item.key)));
+    this.selectionChanged();
+  }
+
+  expand(row: QuoteSource): void {
+    const open = new Set(this.expanded());
+    if (open.has(row.key)) open.delete(row.key); else open.add(row.key);
+    this.expanded.set(open);
+  }
+
+  selectionChanged(): void {
+    this.writeError.set(null);
+    this.adviceError.set('');
+    if (this.showPreview()) this.navigate('compose');
+    this.refreshPreview(0);
+  }
+
+  async advise(): Promise<void> {
+    const context = this.reference();
+    if (!context || !this.canUseAi() || this.own()) return;
+    const current = this.view();
+    const stamp = this.contextKey();
+    this.adviceBusy.set(true);
+    this.adviceError.set('');
+    this.adviceOpen.set(true);
+    this.navigate('message');
+    try {
+      const data = await this.api.advice(this.orderId(), context);
+      if (!data?.picks?.length || !data.summary) throw new Error('incomplete');
+      if (this.view() === current && this.contextKey() === stamp && !this.destroyRef.destroyed) this.advice.set({ data, stamp });
+    } catch (failure) {
+      if (this.view() === current) this.adviceError.set(messageOf(failure, 'Geen advies ontvangen. Kies zelf wat je wilt vermelden of probeer het opnieuw.'));
+    } finally { if (this.view() === current) this.adviceBusy.set(false); }
+  }
+
+  acceptAdvice(): void {
+    if (!this.recommendations().length) return;
+    const choice = new Set(this.ticked());
+    for (const row of this.recommendations()) if (choice.size < 40) choice.add(row.fact.key);
+    this.ticked.set(choice);
+    this.tab.set('quote');
+    this.selectionChanged();
+  }
+
+  navigate(panel: 'compose' | 'message' | 'preview'): void {
+    if (panel === 'preview' && !this.canPreview()) return;
+    this.panel.set(panel);
+    this.showPreview.set(panel === 'preview');
+    this.refreshPreview(0);
+    afterNextRender(() => this.result()?.nativeElement.scrollTo(0, 0), { injector: this.injector });
+  }
+
+  async copy(): Promise<void> {
+    if (this.fields().length || this.outdated()) return;
+    try {
+      await navigator.clipboard.writeText(this.text().trim());
+      this.copied.set(true);
+      setTimeout(() => this.copied.set(false), 1600);
+    } catch { this.writeError.set('Selecteer en kopieer de klanttekst handmatig.'); }
   }
 
   /** "+ 5 meer", and how many of them are ticked: hidden rows still go to Claude. */
@@ -360,8 +372,11 @@ export class QuoteSendAi {
 
   toggle(key: string): void {
     const next = new Set(this.ticked());
-    if (next.has(key)) next.delete(key); else next.add(key);
+    if (next.has(key)) next.delete(key);
+    else if (next.size < 40) next.add(key);
+    else { this.writeError.set('Kies maximaal 40 offertepunten.'); return; }
     this.ticked.set(next);
+    this.selectionChanged();
   }
 
   open(group: string): void {
@@ -370,8 +385,12 @@ export class QuoteSendAi {
 
   setMode(own: boolean): void {
     this.own.set(own);
+    this.panel.set('compose');
+    this.mode.set('start');
+    this.copied.set(false);
     this.writeError.set(null);
     this.wish.set('');
+    this.editWish.set('');
     this.showPreview.set(false);
     this.refreshPreview(0);
   }
@@ -391,11 +410,22 @@ export class QuoteSendAi {
     } else {
       const facts = this.keys();
       const id = this.view()!.orderId;
-      await this.generate({ language, facts: facts.join(',') }, async () => {
-        const written = await this.api.write(id, { facts, language, wish });
+      const context = this.reference();
+      await this.generate({ language, facts: facts.join(','), settings: this.contextKey() }, async () => {
+        const written = await this.api.write(id, { facts, language, wish, context });
+        if (written.language !== language || written.facts.length !== facts.length || !written.facts.every(key => facts.includes(key))) {
+          throw new Error('selection changed');
+        }
         return { text: written.text, truncated: false };
       });
     }
+  }
+
+  async translateDraft(): Promise<void> {
+    const text = this.text().trim();
+    const language = this.language();
+    if (!this.canUseAi() || this.changedSource() || this.staleFacts() || !text || language === this.outputLanguage()) return;
+    await this.generate({ ...this.draft().origin, language }, () => this.api.translate(text, language));
   }
 
   /** Each follow-up starts from the actual customer text, including any edits. */
@@ -410,6 +440,7 @@ export class QuoteSendAi {
     const view = this.view();
     this.writing.set(true);
     this.writeError.set(null);
+    this.copied.set(false);
     try {
       const answer = await run();
       if (this.destroyRef.destroyed || view !== this.view()) return;
@@ -420,8 +451,11 @@ export class QuoteSendAi {
       }
       const current = new QuoteDraft(answer.text.trim(), origin);
       const previous = this.text().trim() ? this.draft() : null;
+      if (origin.facts != null) this.factsChanged.set(false);
       this.setVersions(current, previous);
-      void current.readInDutch(this.api);
+      this.adviceOpen.set(false);
+      this.mode.set('edit');
+      this.navigate('message');
     } catch (failure: unknown) {
       if (view === this.view()) this.writeError.set(messageOf(failure, 'Claude kon nu niet schrijven. Probeer het opnieuw.'));
     } finally {
@@ -430,51 +464,83 @@ export class QuoteSendAi {
   }
 
   private setVersions(current: QuoteDraft, previous: QuoteDraft | null): void {
-    (this.own() ? this.fromSource : this.fromFacts).set({ current, previous });
+    const list = [...new Set([current, ...(previous ? [previous] : []), ...this.versions().list])].slice(0, 8);
+    (this.own() ? this.fromSource : this.fromFacts).set({ current, previous, list });
     this.refreshPreview(0);
   }
 
-  refreshDutch(): void {
-    void this.draft().readInDutch(this.api);
+  reading(reading: MailReading): void {
+    if (this.outputLanguage() !== reading.language) return;
+    if (!this.draft().origin && this.text().trim() === reading.source) {
+      this.setVersions(new QuoteDraft(this.text(), { language: this.language() }, true), this.versions().previous);
+    }
+    this.draft().keepDutch(reading.source, reading.text);
   }
 
-  undo(): void {
-    const { current, previous } = this.versions();
-    if (!previous || this.locked() || this.changedSource()) return;
+  fill(edit: FilledMail): void {
+    if (this.locked() || this.outdated() || this.text() !== edit.original) return;
+    const previous = this.draft();
+    const next = new QuoteDraft(edit.text, previous.origin ?? { language: this.language() }, true);
+    const paired = pairedDutch(this.dutch(), edit);
+    if (paired) next.keepDutch(edit.text.trim(), paired);
+    this.setVersions(next, previous);
+  }
+
+  sourceTap(field: HTMLTextAreaElement): void {
+    if (this.locked()) return;
+    const gap = fieldAt(field, this.sourceFields());
+    if (gap) { field.blur(); this.sourcePicker()?.open(gap); }
+  }
+
+  restoreVersion(value: string): void {
+    const next = this.versions().list[Number(value)];
+    if (!next || next === this.draft() || this.locked() || this.changedSource()) return;
+    this.restore(next);
+  }
+
+  private restore(previous: QuoteDraft): void {
+    const current = this.draft();
     if (previous.origin) this.language.set(previous.origin.language);
     if (previous.origin?.source != null) this.source.set(previous.origin.source);
     this.writeError.set(null);
     this.setVersions(previous, current);
   }
 
+  undo(): void {
+    const previous = this.versions().previous;
+    if (previous && !this.locked() && !this.changedSource()) this.restore(previous);
+  }
+
   edit(value: string): void {
-    this.draft().text.set(value);
+    if (!this.draft().origin && value.trim()) {
+      this.setVersions(new QuoteDraft(value, { language: this.language() }, true), this.versions().previous);
+    } else this.draft().text.set(value);
     this.refreshPreview(600);
   }
 
   editSource(value: string): void {
     const changed = this.changedSource();
     this.source.set(value);
-    if (changed !== this.changedSource()) this.refreshPreview(0);
+    if (changed !== this.changedSource()) {
+      if (this.showPreview()) this.navigate('compose');
+      this.refreshPreview(0);
+    }
   }
 
   changeLanguage(language: string): void {
     this.language.set(language);
-    this.refreshPreview(0);
-  }
-
-  togglePreview(): void {
-    this.showPreview.set(!this.showPreview());
+    if (this.outdated()) this.navigate('compose');
     this.refreshPreview(0);
   }
 
   /** Drop the previous HTML immediately so a late preview cannot be mistaken for a new draft. */
   private refreshPreview(delay: number): void {
+    if (this.fields().length) this.showPreview.set(false);
     if (this.previewTimer) clearTimeout(this.previewTimer);
     const asked = ++this.previewAsked;
     this.preview.set(null);
     this.previewError.set(null);
-    if (this.showPreview() && !this.outdated()) this.previewTimer = setTimeout(() => void this.loadPreview(asked), delay);
+    if (this.showPreview() && !this.outdated() && !this.fields().length) this.previewTimer = setTimeout(() => void this.loadPreview(asked), delay);
   }
 
   private async loadPreview(asked: number): Promise<void> {
@@ -482,7 +548,14 @@ export class QuoteSendAi {
     if (!view) return;
     try {
       const preview = await this.api.preview(view.orderId, this.text().trim(), this.language());
-      if (asked === this.previewAsked) this.preview.set(preview);
+      if (asked === this.previewAsked && view === this.view()) {
+        if ((preview.to || '').trim().toLowerCase() !== (view.to || '').trim().toLowerCase()) {
+          this.approvedAddress.set(false);
+          this.previewError.set('Het e-mailadres is gewijzigd. Open de offerte opnieuw.');
+          return;
+        }
+        this.preview.set(preview);
+      }
     } catch (failure: unknown) {
       if (asked === this.previewAsked) this.previewError.set(messageOf(failure, 'Het voorbeeld kon niet gemaakt worden.'));
     }

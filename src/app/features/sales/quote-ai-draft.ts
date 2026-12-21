@@ -6,6 +6,7 @@ export interface DraftOrigin {
   language: string;
   /** The selected facts, or the user's own Dutch input. */
   facts?: string;
+  settings?: string;
   source?: string;
 }
 
@@ -24,9 +25,13 @@ export class QuoteDraft {
     return reading?.source === source ? reading.result : { state: 'changed' };
   });
 
-  constructor(text = '', origin: DraftOrigin | null = null) {
-    this.text.set(text);
+  constructor(readonly initial = '', origin: DraftOrigin | null = null, readonly fromFields = false) {
+    this.text.set(initial);
     this.origin = origin;
+  }
+
+  keepDutch(source: string, text: string): void {
+    if (source === this.text().trim() && text) this.reading.set({ source, result: { state: 'ready', text } });
   }
 
   /** Keep each request with its own version, even if a rewrite or undo finishes first. */

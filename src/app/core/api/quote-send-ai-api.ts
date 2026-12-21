@@ -44,6 +44,41 @@ export interface QuoteAiFacts {
   facts: QuoteAiFact[];
 }
 
+export interface QuoteSource {
+  key: string;
+  kind: 'ERP' | 'IN' | 'OUT';
+  day: string;
+  title: string;
+  text: string;
+  recommended: boolean;
+  threadId: number | null;
+}
+
+export interface QuoteBackground {
+  orderId: number;
+  stamp: string;
+  customer: string | null;
+  contact: string | null;
+  recipient: string | null;
+  validUntil: string | null;
+  lines: number;
+  sources: QuoteSource[];
+  mailAvailable: boolean;
+}
+
+export interface QuoteChoices {
+  stamp: string;
+  goal: 'OFFER' | 'REPLY' | 'FOLLOW_UP' | 'DELIVERY';
+  tone: 'SHORT' | 'WARM' | 'BUSINESS';
+  sources: string[];
+}
+
+export interface QuoteAdvice {
+  summary: string;
+  picks: { factKey: string; why: string; sourceKey: string }[];
+  check: string;
+}
+
 export interface QuoteAiWritten {
   text: string;
   language: string;
@@ -77,7 +112,15 @@ export class QuoteSendAiApi {
     return firstValueFrom(this.http.get<QuoteAiFacts>(api(`/api/quote-send-ai/${orderId}/facts`)));
   }
 
-  write(orderId: number, body: { facts: string[]; language: string; wish: string }): Promise<QuoteAiWritten> {
+  context(orderId: number): Promise<QuoteBackground> {
+    return firstValueFrom(this.http.get<QuoteBackground>(api(`/api/quote-send-ai/${orderId}/context`)));
+  }
+
+  advice(orderId: number, choices: QuoteChoices): Promise<QuoteAdvice> {
+    return firstValueFrom(this.http.post<QuoteAdvice>(api(`/api/quote-send-ai/${orderId}/advice`), choices));
+  }
+
+  write(orderId: number, body: { facts: string[]; language: string; wish: string; context?: QuoteChoices }): Promise<QuoteAiWritten> {
     return firstValueFrom(this.http.post<QuoteAiWritten>(api(`/api/quote-send-ai/${orderId}/message`), body));
   }
 
