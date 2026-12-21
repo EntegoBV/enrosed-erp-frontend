@@ -5,7 +5,7 @@
 @if (success()) { <small class="saved" role="status">{{ success() }}</small> }
 <dialog #chooser class="chooser" aria-label="Foto’s kiezen" (cancel)="cancel($event)">
   @if (opened()) {
-    <div class="frame" [attr.aria-busy]="loading() || saving()">
+    <div class="frame" [attr.inert]="zoom() ? true : null" [attr.aria-busy]="loading() || saving()">
       <header>
         <div>
           <div class="eyebrow">{{ sku() }} @if (studioRow()) { · TEST }</div>
@@ -27,13 +27,13 @@
             }
             <div class="sources" role="group" aria-label="Bron van de foto’s">
               @if (studioItems().length) {
-                <button type="button" [attr.aria-pressed]="group() === 'studio'" (click)="group.set('studio')">4K-foto’s · {{ studioItems().length }}</button>
+                <button type="button" [attr.aria-pressed]="group() === 'studio'" (click)="switchGroup('studio')">4K-foto’s · {{ studioItems().length }}</button>
               }
-              <button type="button" [attr.aria-pressed]="group() === 'erp'" (click)="group.set('erp')">Artikel · {{ erpItems().length }}</button>
+              <button type="button" [attr.aria-pressed]="group() === 'erp'" (click)="switchGroup('erp')">Artikel · {{ erpItems().length }}</button>
             </div>
-            <div class="rail" role="group" aria-label="Beschikbare foto’s">
+            <div class="choice-rail" role="group" aria-label="Beschikbare foto’s">
               @for (item of group() === 'studio' ? studioItems() : erpItems(); track item.key) {
-                <button type="button" class="thumb" [attr.aria-pressed]="item.key === selected()" (click)="select(item.key)" [disabled]="saving()">
+                <button type="button" class="choice-thumb" [attr.aria-pressed]="item.key === selected()" (click)="select(item.key)" [disabled]="saving()">
                   @if (item.studio) { <img [src]="item.smallUrl" alt="" /> }
                   @else { <img [appAuthSrc]="item.smallUrl" alt="" /> }
                   <span>{{ item.title }}</span>
@@ -92,7 +92,7 @@
           @else if (edits().length) {
             <b>{{ affected() }}</b>
             @if (uploads().length) { <small>Gekozen 4K-foto’s worden toegevoegd aan het artikel.</small> }
-          } @else { <small>Alleen je keuze bij Opslaan wordt bewaard.</small> }
+          } @else { <small>Je kunt je keuze aanpassen tot je opslaat.</small> }
         </div>
         <div class="actions">
           <button type="button" class="btn" [disabled]="saving()" (click)="close()">Annuleer</button>

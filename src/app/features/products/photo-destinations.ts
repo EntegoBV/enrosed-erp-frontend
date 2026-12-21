@@ -133,6 +133,15 @@ export class PhotoDestinations {
     return '';
   }
 
+  switchGroup(group: 'erp' | 'studio'): void {
+    if (this.group() === group || this.saving()) return;
+    this.group.set(group);
+    const list = group === 'studio' ? this.studioItems() : this.erpItems();
+    const current = group === 'studio' ? list.find(item => item.studio === (this.preset() ?? 'webfoto'))
+      : list.find(item => item.key === this.data()?.places?.websiteColour.shownKey);
+    this.select((current ?? list[0])?.key ?? '');
+  }
+
   select(key: string): void {
     this.selected.set(key);
     this.zoom.set(false);
