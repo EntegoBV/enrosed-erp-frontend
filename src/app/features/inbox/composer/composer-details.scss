@@ -56,4 +56,51 @@ app-mail-app .mx-sheet[data-mode='half'] app-composer-details :is(.mcd__row, .mc
 app-mail-app .mx-sheet[data-mode='half'] app-composer-details .mcd__option { padding-left: 104px; }
 app-mail-app .mx-sheet[data-mode='half'] app-composer-details .mcd__input { height: 32px; }
 app-mail-app .mx-sheet[data-mode='half'] app-composer-details div.mcd__row > .mcd__label { min-height: 36px; }
-app-mail-app .mx-sheet[data-mode='half'] app-composer-details .mcd__chip { height: 28px; }
+app-mail-app .mx-sheet[data-mode='half'] app-composer-details .mcd__chip { min-height: 28px; height: auto; padding-block: 4px; }
+
+/* Keep the focused address and its list in the same keyboard-safe sheet. */
+app-mail-app .mx-sheet[data-mode='half']:has(app-composer-details .mcd__input:focus) { max-height: calc(100% - 8px); }
+app-composer-details {
+  div.mcd__row > .mcd__label { width: 40px; }
+  .mcd__row:focus-within { background: var(--em-c-accent-soft); }
+  .mcd__row:focus-within > .mcd__label { color: var(--em-c-accent-deep); font-weight: 650; }
+  .mcd__input { width: 100%; flex-basis: 132px; }
+  // An empty input after a chosen address stays focusable without taking another line.
+  .mcd__chips:has(.is-spare) { position: relative; padding-right: 32px; }
+  .mcd__input.is-spare {
+    position: absolute; right: 0; top: 0; width: 32px; min-width: 32px; height: 100%; text-align: center;
+    font-size: 21px; font-weight: 500; cursor: pointer;
+  }
+  .mcd__input.is-spare::placeholder { color: var(--em-c-accent); }
+  .mcd__chip { max-width: 100%; border-radius: 14px; height: auto; min-height: 24px; padding-block: 2px; }
+  .mcd__chip-text { white-space: normal; overflow-wrap: anywhere; font-size: 14px; line-height: 18px; }
+  .mcd__results:empty { display: none; }
+  .mcd__results:has(.mcd__options) { border-top: 1px solid var(--em-c-hairline); }
+  .mcd__results-head, .mcd__help {
+    display: flex; justify-content: space-between; gap: 6px; padding: 9px 14px 5px;
+    color: var(--em-c-muted); font: var(--em-fs-caption)/1.4 var(--em-font);
+  }
+  .mcd__help { padding-bottom: 10px; }
+  .mcd__results-head strong { font-weight: 600; color: var(--em-c-ink2); }
+  .mcd__options { max-height: clamp(110px, 30dvh, 234px); overflow-y: auto; overscroll-behavior: contain; scroll-padding: 3px; padding: 0 6px 6px; }
+  .mcd__result {
+    display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; margin: 0;
+    padding: 8px; border: 0; border-radius: 9px; color: var(--em-c-accent); background: transparent;
+    font: var(--em-fs-sub)/1.3 var(--em-font); text-align: left; cursor: pointer; touch-action: pan-y;
+  }
+  .mcd__result[aria-selected='true'], .mcd__result:active { background: var(--em-c-accent-soft); }
+  .mcd__result-text { display: grid; flex: 1; min-width: 0; gap: 2px; color: var(--em-c-ink); overflow-wrap: anywhere; }
+  .mcd__result-text b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mcd__result-text b + span { font-size: 13px; color: var(--em-c-ink2); }
+  .mcd__origin { color: var(--em-c-muted); font-size: var(--em-fs-caption); }
+}
+@media (hover: hover) {
+  app-composer-details .mcd__result:hover { background: var(--em-c-accent-soft); }
+}
+@media (hover: none), (max-width: 540px) {
+  app-composer-details .mcd__keys { display: none; }
+  app-composer-details .mcd__result { min-height: 52px; }
+  app-composer-details .mcd__input { font-size: 16px; }
+  app-composer-details .mcd__origin { max-width: 68px; text-align: end; }
+  app-composer-details .mcd__result-text b + span { font-size: 14px; }
+}

@@ -437,7 +437,13 @@
             }
           </section>
         }
-        @if (open && !days().length && !error()) {
+        @if (open?.chat?.ccActivity; as copy) {
+          <button type="button" class="mt-cc-link" (click)="store.openChat(copy.sourceKey, copy.messageId)">
+            <span class="mt-cc-label">Cc</span>
+            <span class="mt-cc-text"><b>{{ copy.subject }}</b><span>Kopie naar {{ copy.email }}</span></span>
+            <span class="mt-cc-action">Open mail <app-mail-icon name="external" [size]="15" /></span>
+          </button>
+        } @else if (open && !days().length && !error()) {
           <p class="mt-empty"><span class="mu-pill">Nog geen mail met {{ open.chat.name }}.</span></p>
         }
       </div>

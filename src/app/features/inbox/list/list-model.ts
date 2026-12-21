@@ -14,7 +14,7 @@ export { brusselsClock, chatTime, reminderWords };
  */
 
 /** The mark before the preview words (decision 3): at most one. */
-export type RowLead = '' | 'tick' | 'clock' | 'failed' | 'amber' | 'draft' | 'clip';
+export type RowLead = '' | 'tick' | 'clock' | 'failed' | 'amber' | 'draft' | 'clip' | 'cc';
 /** The time's colour: the accent for unread mail, amber for a person's mail that waited over 48 hours on us. */
 export type RowTone = '' | 'unread' | 'late';
 
@@ -159,6 +159,7 @@ function signers(row: ChatRow, me: string): string[] {
 
 /** The preview of a row without overlay: the round-9 server's words (`clean`), else round 8's snippet after the subject. */
 function wordsOf(row: ChatRow, env: ListEnv): { lead: RowLead; preview: string } {
+  if (row.ccActivity) return { lead: 'cc', preview: row.ccActivity.subject };
   const out = row.lastDirection === 'OUT';
   const context: WordsContext = { subject: row.subject, names: signers(row, env.me), signatures: out ? env.signatures : [], ours: out };
   if (env.clean && typeof row.preview === 'string') {
@@ -258,7 +259,7 @@ function baseOf(row: ChatRow, env: ListEnv): RowBase {
 }
 
 const LEAD_WORDS: Readonly<Record<RowLead, string>> = {
-  '': '', tick: 'Jij: ', clock: 'Wordt verzonden: ', failed: 'Niet verzonden: ', amber: 'Mogelijk toch vertrokken: ', draft: 'Concept: ', clip: 'Bijlage: ',
+  '': '', cc: 'In Cc bij ', tick: 'Jij: ', clock: 'Wordt verzonden: ', failed: 'Niet verzonden: ', amber: 'Mogelijk toch vertrokken: ', draft: 'Concept: ', clip: 'Bijlage: ',
 };
 
 /**
@@ -317,7 +318,7 @@ function viewOf(row: ChatRow, base: RowBase, extra: RowOverlay, href: string, po
     preview = ownWords(extra.pending.text, { names: [env.me], signatures: env.signatures, ours: true }) || preview;
   }
   const caption = (row.subject ?? '').replace(/^\s*((re|fw|fwd|aw|wg|tr|antw|rv|doorst\.?)\s*:\s*)+/i, '').replace(/\s+/g,' ').trim();
-  const topic = !base.notice && !extra.draft && !extra.pending && caption && !preview.includes(caption)
+  const topic = !row.ccActivity && !base.notice && !extra.draft && !extra.pending && caption && !preview.includes(caption)
     && !/^(?:\(?geen onderwerp\)?|no subject)$/i.test(caption) ? caption : '';
   const tag = badge(row);
   const parts = [base.name];

@@ -123,6 +123,7 @@ function refusal(failure: unknown): { status: number; code: string | null } {
             <span class="ml-copy">
             @if (v.topic) { <span class="ml-topic">{{ v.topic }}</span> }
             <span class="ml-prev">@switch (v.lead) {
+              @case ('cc') {<b class="ml-cc">Cc</b>}
               @case ('tick') {<svg class="mi ml-lead" focusable="false"><use href="#mi-tick" /></svg>}
               @case ('clip') {<svg class="mi ml-lead" focusable="false"><use href="#mi-clip" /></svg>}
               @case ('clock') {<svg class="mi ml-lead" focusable="false"><use href="#mi-clock" /></svg>}

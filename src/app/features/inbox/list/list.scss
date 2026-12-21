@@ -334,3 +334,8 @@ app-mail-chat-list .ml-head.ml-head--fixed:not(.is-desk) {
 @media (max-width:355px) {
   app-mail-chat-list .ml-head--folded .ml-search > app-mail-icon { display:none; }
 }
+
+app-mail-chat-list .ml-cc {
+  display: inline-block; margin-right: 5px; padding: 1px 5px; border-radius: 6px; vertical-align: 1px;
+  background: var(--em-c-accent-soft); color: var(--em-c-accent-deep); font: 650 11px/1.2 var(--em-font);
+}
