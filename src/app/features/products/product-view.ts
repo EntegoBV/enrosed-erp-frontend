@@ -1,3 +1,4 @@
+import { StudioPhotoShortcut } from './studio-photo-shortcut';
 import { capitalize, customerReading, otherBasisPrice, productSalesUnit, salesQuantityDetail, salesSetupText } from './product-sales-unit';
 import { effectiveOrderStep, orderStepSentence } from './product-order-step';
 import { ProductCostHistory } from './product-cost-history';
@@ -87,7 +88,7 @@ export type { ReceivedContainer } from './received-containers';
 @Component({
   selector: 'app-product-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [KgPipe, Skeleton, ProductCostHistory, ProductCostHistorySheet, ProductChannelPrice, ProductCustomerPrices, StockMovementSource, RouterLink, NgTemplateOutlet, AuthImage, PhotoLightbox, ProductSupplierAgreementPhotoViewer, ProductMediaCard,
+  imports: [StudioPhotoShortcut, KgPipe, Skeleton, ProductCostHistory, ProductCostHistorySheet, ProductChannelPrice, ProductCustomerPrices, StockMovementSource, RouterLink, NgTemplateOutlet, AuthImage, PhotoLightbox, ProductSupplierAgreementPhotoViewer, ProductMediaCard,
     ProductPlacesLine, IosNav, ContextMenu, HybridActions, Icon, Sheet, LoadError, StockBookingSheet, ProductBatchSheet, CbmPipe, CurPipe, DateNlPipe, DateTimeNlPipe, EurPipe, NumPipe,
   ],
   template: `
@@ -241,6 +242,7 @@ export type { ReceivedContainer } from './received-containers';
         <!-- 1 · what customers see for this colour -->
         <section class="ios-section" aria-labelledby="pph-places-title">
           <div class="ios-section__head"><h2 id="pph-places-title">{{ placeLine()?.heading || 'Foto’s' }}</h2></div>
+          <app-studio-photo-shortcut [product]="product" />
           <div class="ios-group pph-group pph-places">
             @if (galleryPhotos().length) {
               @if (placeLine(); as line) { <app-product-places-line class="pph-places__line" [line]="line" /> }

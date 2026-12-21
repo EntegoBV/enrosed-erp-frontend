@@ -1,3 +1,4 @@
+import { studioEnabled } from './studio-photos';
 import { DuoCanvas } from '../../core/platform/duo-canvas';
 import { QuickAdd } from '../../shared/quick-add';
 import { GridColumns, GridLayout } from '../../shared/grid-columns';
@@ -100,6 +101,11 @@ interface ProductSwipe {
           <button class="wk-search__clear" type="button" aria-label="Zoekterm wissen" (click)="setQuery('')"><app-icon name="close" [size]="13" /></button>
           <span class="wk-kbd" aria-hidden="true">/</span>
         </label>
+        @if (studioEnabled) {
+          <a class="btn btn--sm pl-tool" routerLink="/products/fotos-4k" title="4K-foto’s" aria-label="4K-foto’s">
+            <app-icon name="media" [size]="16" /><span>4K-foto’s</span>
+          </a>
+        }
         <button class="btn btn--sm pl-tool" type="button" title="Exporteren" aria-label="Exporteren"
                 aria-haspopup="dialog" (click)="exportOpen.set(true)">
           <app-icon name="download" [size]="16" /><span>Exporteren</span>
@@ -254,6 +260,9 @@ interface ProductSwipe {
           </button>
         </div>
         <div class="ios-chips plp-chips" role="group" aria-label="Categorie en aandacht" (focusin)="revealChip($event)">
+          @if (studioEnabled) {
+            <a class="ios-chip" routerLink="/products/fotos-4k"><app-icon name="media" [size]="15" /> 4K-foto’s</a>
+          }
           @if (closedDuo()) {
             <button class="ios-chip plp-category" type="button" aria-haspopup="dialog" [attr.aria-expanded]="deskMenu()?.kind === 'category'"
                     [class.plp-category--active]="categoryFilter() !== null" (click)="openMenu('category', $event)">
@@ -710,10 +719,12 @@ export class ProductList implements ProductListTableHost {
   readonly sortKey = signal<SortKey>('STOCK_SMART');
   readonly statusOptions = STATUS_OPTIONS;
   readonly filterSheetOpen = signal(false);
+  readonly studioEnabled = studioEnabled;
   readonly hostPage: HostPageInput = {
     accessory: { id: 'nav:/products/new', label: 'Product', icon: 'plus', prominent: true },
     actions: [
       { id: 'nav:/stock', label: 'Voorraad', icon: 'stock' },
+      ...(studioEnabled ? [{ id: 'nav:/products/fotos-4k', label: '4K-foto’s', icon: 'media' }] : []),
       { id: 'export', label: 'Exporteren', icon: 'download' },
     ],
     titleMenu: 'auto',

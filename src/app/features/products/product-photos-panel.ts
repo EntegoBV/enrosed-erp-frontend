@@ -1,3 +1,4 @@
+import { StudioPhotoShortcut } from './studio-photo-shortcut';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -164,7 +165,7 @@ export interface PhotoPlaceChange {
 @Component({
   selector: 'app-product-photos-panel',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AuthImage, FilePicker, Icon, NgTemplateOutlet, ProductPhotoColours, ProductPhotoPicker, ProductPhotoSheet, RouterLink, Segmented, Sheet],
+  imports: [StudioPhotoShortcut, AuthImage, FilePicker, Icon, NgTemplateOutlet, ProductPhotoColours, ProductPhotoPicker, ProductPhotoSheet, RouterLink, Segmented, Sheet],
   template: `
     <!-- The status pill: the editor draws this template in the section head, next to "Foto's". -->
     <ng-template #pill>
@@ -199,6 +200,7 @@ export interface PhotoPlaceChange {
           <p class="sr-only" role="status">Foto’s laden…</p>
         }
       } @else {
+        <app-studio-photo-shortcut [product]="product()" />
         <div class="pp-channels">
         <section class="pl" aria-labelledby="pp-places-title">
           <header class="pl-head">

@@ -1,3 +1,4 @@
+import { environment } from '../environments/environment';
 import { Routes } from '@angular/router';
 import { authGuard, partnerGuard } from './core/api/auth.guard';
 import { unsavedChangesGuard } from './core/guards/unsaved-changes.guard';
@@ -255,6 +256,12 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/products/product-editor').then((m) => m.ProductEditor),
   },
+  ...(environment.environmentLabel === 'TEST' ? [{
+    path: 'products/fotos-4k',
+    title: '4K-foto’s',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/products/studio-photo-library').then(m => m.StudioPhotoLibrary),
+  }] : []),
   {
     path: 'products/:id',
     title: 'Product',

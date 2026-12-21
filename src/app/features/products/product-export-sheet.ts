@@ -1,3 +1,4 @@
+import { studioEnabled } from './studio-photos';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -26,6 +27,11 @@ import { PhotoExportSheet } from './photo-export-sheet';
               <a class="export-choice" routerLink="/catalog-export" aria-label="Catalogus PDF">
                 <app-icon name="pdf" [size]="22" /><span><b>Catalogus PDF</b><small>Stel je catalogus samen en download de PDF.</small></span><app-icon name="chevron-right" [size]="16" />
               </a>
+              @if (studioEnabled) {
+                <a class="export-choice" routerLink="/products/fotos-4k" aria-label="4K-foto’s">
+                  <app-icon name="image" [size]="22" /><span><b>4K-foto’s · TEST</b><small>Vind transparante PNG’s, webfoto’s en veilingfoto’s per artikel.</small></span><app-icon name="chevron-right" [size]="16" />
+                </a>
+              }
               <button class="export-choice" type="button" aria-label="Productfoto’s" (click)="step.set('photos')">
                 <app-icon name="media" [size]="22" /><span><b>Productfoto’s</b><small>Foto’s van de gekozen producten in een ZIP-bestand.</small></span><app-icon name="chevron-right" [size]="16" />
               </button>
@@ -115,6 +121,7 @@ export class ProductExportSheet {
   readonly availableProducts = input<Product[] | null>(null);
   readonly availableFamilies = input<ProductFamily[] | null>(null);
   readonly closed = output<void>();
+  readonly studioEnabled = studioEnabled;
   readonly step = signal<'menu' | 'locations' | 'photos'>('menu');
   readonly locations = signal<StockLocation[]>([]);
   readonly loading = signal(false);

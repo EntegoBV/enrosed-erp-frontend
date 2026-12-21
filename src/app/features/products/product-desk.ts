@@ -1,3 +1,4 @@
+import { StudioPhotoShortcut } from './studio-photo-shortcut';
 import { ProductCostHistory } from './product-cost-history';
 import { ProductCostHistorySheet } from './product-cost-history-sheet';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, computed, effect, inject, signal } from '@angular/core';
@@ -55,7 +56,7 @@ interface IssueGroup { key: string; label: string; action: string; link: unknown
   selector: 'app-product-desk',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(document:keydown)': 'onDocumentKey($event)' },
-  imports: [Icon, ProductCostHistory, ProductCostHistorySheet, NgTemplateOutlet, RouterLink, AuthImage, PhotoLightbox, ProductSupplierAgreementPhotoViewer, ProductMediaCard, ProductPlacesLine, PageHeader, LoadError, Skeleton, StockBookingSheet,
+  imports: [StudioPhotoShortcut, Icon, ProductCostHistory, ProductCostHistorySheet, NgTemplateOutlet, RouterLink, AuthImage, PhotoLightbox, ProductSupplierAgreementPhotoViewer, ProductMediaCard, ProductPlacesLine, PageHeader, LoadError, Skeleton, StockBookingSheet,
     CbmPipe, CurPipe, DateNlPipe, DateTimeNlPipe, EurPipe, KgPipe, NumPipe, ProductChannelPrice, ProductCustomerPrices, StockMovementSource, ProductBatchSheet,
   ],
   template: `
@@ -467,6 +468,7 @@ interface IssueGroup { key: string; label: string; action: string; link: unknown
                   <a class="btn btn--sm" [routerLink]="['/products', product.id, 'edit']" [queryParams]="{ tab: 'media' }">Foto’s toevoegen</a>
                 </div>
               }
+              <app-studio-photo-shortcut [product]="product" />
               <!-- What customers see for this colour, as the server resolved it; the two links open that picker in the editor. -->
               @if (placeLine(); as line) { <app-product-places-line class="pd-gallery__places" [line]="line" /> }
             </div>
