@@ -46,6 +46,14 @@ import { CustomerInsightStore } from '../customers/customer-insight-store';
         } @else {
           <p>Er zijn nog geen offertes of facturen op deze klantfiche.</p>
         }
+        @if (current?.latest(); as advice) {
+          <details class="advice">
+            <summary>Bewaard verkoopadvies · {{ advice.createdAt | dateTimeNl }}</summary>
+            @if (!current?.view()?.adviceCurrent) { <p>Dit advies hoort bij een eerdere stand van de klantcijfers.</p> }
+            @for (bullet of advice.answer.bullets; track $index) { <p>{{ bullet.text }}</p> }
+            @if (advice.answer.suggestion) { <p><b>{{ advice.answer.suggestion }}</b></p> }
+          </details>
+        }
         <footer>ERP · {{ current?.view()?.checkedAt | dateTimeNl }}</footer>
       } @else if (current?.error()) {
         <p>{{ current?.error() }} <button type="button" (click)="current?.load()">Opnieuw laden</button></p>
@@ -69,6 +77,9 @@ import { CustomerInsightStore } from '../customers/customer-insight-store';
     .pattern { margin-top: 12px; flex-wrap: wrap; } .pattern span { gap: 5px; }
     p { margin: 13px 0 0; font-size: 13px; }
     .product { justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; padding: 7px 0; border-top: 1px solid var(--line); }
+    .advice { margin-top: 10px; padding: 11px; background: var(--ai-soft); border-radius: 12px; }
+    .advice summary { cursor: pointer; color: var(--ai-ink); font-size: 13px; font-weight: 630; }
+    .advice p { color: var(--ink-2); margin: 7px 0 0; }
     footer { padding-top: 9px; }
     button { font: inherit; color: var(--action); font-weight: bold; border: 0; background: none; cursor: pointer; }
     @container (min-width: 640px) { .metrics { grid-template-columns: repeat(4, minmax(0,1fr)); } }

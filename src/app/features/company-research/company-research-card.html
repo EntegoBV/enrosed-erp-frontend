@@ -262,7 +262,7 @@
       @if (reg?.details?.peppolInvoices) { <div><dt>Peppol</dt><dd>Facturen ontvangen</dd></div> }
       @if (reg?.details?.sites != null) { <div><dt>Open vestigingen</dt><dd>{{ reg?.details?.sites }}</dd></div> }
     </dl>
-    @if (reg?.activity) {
+    @if (reg?.activity && (page() === 'registry' || data?.activity || reg?.activity?.startsWith('NAF '))) {
       <div class="official"><small>Geregistreerde hoofdactiviteit</small><p>{{ reg?.activity }}</p></div>
     }
     @if (page() === 'registry' && reg?.otherActivities?.length) {

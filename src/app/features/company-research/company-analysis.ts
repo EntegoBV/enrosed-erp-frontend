@@ -10,6 +10,15 @@ import { CompanyReport, Fact } from '../../core/api/company-research-api';
   template: `
     @let data = report();
     @let info = data.analysis;
+    @if (registeredActivity(); as registered) {
+      <section class="profile">
+        <h4><b><app-icon name="bank" [size]="16"/></b>Geregistreerde activiteit</h4>
+        <div class="finding">
+          <p>{{ registered.text }}</p>
+          <a [href]="registered.url" target="_blank" rel="noopener noreferrer">{{ registered.source }} ↗</a>
+        </div>
+      </section>
+    }
     @if (rows().length) {
       <section class="profile">
         <h4><b><app-icon name="auto" [size]="16"/></b>{{ info?.byName ? 'Zoekresultaat op naam en land' : 'Bedrijfsprofiel' }}<small>AI</small></h4>
@@ -29,7 +38,7 @@ import { CompanyReport, Fact } from '../../core/api/company-research-api';
         <p>{{ info?.modelActivity }}</p>
         <small>Herkenning door het model. Controleer dit bij de klant.</small>
       </div>
-    } @else if (data.aiState !== 'PENDING' && !data.identityConflict) {
+    } @else if (data.aiState !== 'PENDING' && !data.identityConflict && !registeredActivity()) {
       <p class="notice">{{ availability() }}</p>
     } @else if (data.aiState === 'PENDING') {
       <p class="notice">AI doorzoekt bedrijfswebsites, registers en publicaties…</p>
@@ -73,6 +82,11 @@ import { CompanyReport, Fact } from '../../core/api/company-research-api';
 })
 export class CompanyAnalysis {
   readonly report = input.required<CompanyReport>();
+  readonly registeredActivity = computed(() => {
+    const data = this.report(), reg = data.registry;
+    if (data.identityConflict || data.activity || !reg?.activity || !reg.url || /^NAF [\d.]+\w?$/.test(reg.activity)) return null;
+    return {text: reg.activity, url: reg.url, source: reg.source};
+  });
   readonly rows = computed(() => {
     const data = this.report(), info = data.analysis;
     const entries: [string, Fact | null | undefined][] = [
