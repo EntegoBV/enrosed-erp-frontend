@@ -237,7 +237,7 @@ function storedScope(): 'temporary' | 'all' {
           <div class="picker-chosen">
             <div class="row">
               @if (salesPhotoUrl(product); as photo) {
-                <img class="thumb" [appAuthSrc]="photo" [alt]="product.name" />
+                <img class="thumb" appAuthThumbnail [appAuthSrc]="photo" [alt]="product.name" />
               } @else {
                 <div class="thumb thumb--placeholder">◈</div>
               }
@@ -344,7 +344,7 @@ function storedScope(): 'temporary' | 'all' {
                           <button type="button" class="sales-item" aria-haspopup="dialog"
                                   [attr.aria-label]="detailsLabel(product, group.name)" (click)="inspect(product, group.name)">
                             @if (salesPhotoUrl(product); as photo) {
-                              <img class="thumb" [appAuthSrc]="photo" alt="" />
+                              <img class="thumb" appAuthThumbnail [appAuthSrc]="photo" alt="" />
                             } @else {
                               <span class="thumb thumb--placeholder"><app-icon name="image" [size]="22" /></span>
                             }
@@ -371,7 +371,7 @@ function storedScope(): 'temporary' | 'all' {
                             [cartons]="byCarton()" [incoming]="comingShort(entry)" />
                         } @else {
                         @if (salesPhotoUrl(entry.product); as photo) {
-                          <img class="thumb thumb--variant" [appAuthSrc]="photo" [alt]="entry.product.name" />
+                          <img class="thumb thumb--variant" appAuthThumbnail [appAuthSrc]="photo" [alt]="entry.product.name" />
                         } @else {
                           <div class="thumb thumb--variant thumb--placeholder">◈</div>
                         }
@@ -437,7 +437,7 @@ function storedScope(): 'temporary' | 'all' {
             @for (entry of batch(); track entry.product.id) {
               <div class="picker-batch__row">
                 @if (salesPhotoUrl(entry.product); as photo) {
-                  <img class="thumb" [appAuthSrc]="photo" [alt]="entry.product.name" />
+                  <img class="thumb" appAuthThumbnail [appAuthSrc]="photo" [alt]="entry.product.name" />
                 } @else {
                   <div class="thumb thumb--placeholder">◈</div>
                 }
@@ -492,7 +492,7 @@ function storedScope(): 'temporary' | 'all' {
                               [attr.aria-controls]="'picker-family-' + group.key"
                               (click)="toggleGroupOpen(group)">
                         @if (group.photo) {
-                          <img class="thumb picker-family__photo" [appAuthSrc]="group.photo" [alt]="group.name" />
+                          <img class="thumb picker-family__photo" appAuthThumbnail [appAuthSrc]="group.photo" [alt]="group.name" />
                         } @else {
                           <span class="thumb picker-family__photo thumb--placeholder" aria-hidden="true">◈</span>
                         }
@@ -544,7 +544,7 @@ function storedScope(): 'temporary' | 'all' {
                             <button class="sales-inspect" type="button" aria-haspopup="dialog" [attr.aria-label]="detailsLabel(product, group.name)"
                                     title="Productdetails bekijken" (click)="inspect(product, group.name)">
                               @if (salesPhotoUrl(product); as photo) {
-                                <img class="thumb thumb--variant" [appAuthSrc]="photo" alt="" />
+                                <img class="thumb thumb--variant" appAuthThumbnail [appAuthSrc]="photo" alt="" />
                               } @else {
                                 <span class="thumb thumb--variant thumb--placeholder"><app-icon name="image" [size]="18" /></span>
                               }
@@ -561,7 +561,7 @@ function storedScope(): 'temporary' | 'all' {
                             }
                             @if (!salesPicker()) {
                               @if (salesPhotoUrl(product); as photo) {
-                                <img class="thumb thumb--variant" [appAuthSrc]="photo" [alt]="product.name" />
+                                <img class="thumb thumb--variant" appAuthThumbnail [appAuthSrc]="photo" [alt]="product.name" />
                               } @else {
                                 <span class="thumb thumb--variant thumb--placeholder" aria-hidden="true">◈</span>
                               }
@@ -640,7 +640,7 @@ function storedScope(): 'temporary' | 'all' {
                   <span class="picker-item__check" aria-hidden="true">{{ isSelected(product) ? '✓' : '' }}</span>
                 }
                 @if (salesPhotoUrl(product); as photo) {
-                  <img class="thumb" [appAuthSrc]="photo" [alt]="product.name" />
+                  <img class="thumb" appAuthThumbnail [appAuthSrc]="photo" [alt]="product.name" />
                 } @else {
                   <div class="thumb thumb--placeholder">◈</div>
                 }

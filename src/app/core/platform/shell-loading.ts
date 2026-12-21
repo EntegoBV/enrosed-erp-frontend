@@ -1,8 +1,8 @@
 import { GuardsCheckEnd, NavigationCancel, NavigationEnd, NavigationError, NavigationStart } from '@angular/router';
-import type { Route, Router } from '@angular/router';
+import type { Router } from '@angular/router';
 import type { DesktopViewport } from './desktop-viewport';
 import {
-  PRELOAD_PATHS, ROUTE_PROGRESS_DELAY_MS, ROUTE_PROGRESS_GROW_MS, preloadAllowed,
+  ROUTE_PROGRESS_DELAY_MS, ROUTE_PROGRESS_GROW_MS, preloadAllowed,
 } from './shell-loading-plan';
 import type { ConnectionHint } from './shell-loading-plan';
 import { prefersReducedMotion } from '../../shared/motion';
@@ -17,13 +17,8 @@ import { prefersReducedMotion } from '../../shared/motion';
  *   behind the leave-confirm sheet, N16), grows to 80 % over 2 s, completes
  *   on arrival and fades. Under reduced motion: a still line while waiting.
  *   Above the toolbar (60), under sheets (100); aria-hidden.
- * - Preloading (startIdlePreload): when the browser is idle after the
- *   first screen, the five tab roots' chunks load ahead, so switching tabs
- *   never waits, and so do the three workspace sides (deferred in the
- *   shell). Not on a data-saving or 2G connection; requestIdleCallback only
- *   where it exists (Safari: a 1.5 s timeout, N17). The shell starts it
- *   once, for a signed-in user on a staff screen (preloadWanted): never for
- *   a customer on /offerte, nor on /login.
+ * - Warm just the destination under the pointer or receiving focus. The home
+ *   no longer competes with eight speculative route and workspace downloads.
  */
 export function installShellLoading(router: Router, document: Document, desktop: DesktopViewport): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -87,33 +82,6 @@ export function installShellLoading(router: Router, document: Document, desktop:
   return () => { stopIntent(); subscription.unsubscribe(); reset(); };
 }
 
-/** Loads the tab roots and the workspace sides ahead once the browser is idle (see above). */
-export function startIdlePreload(router: Router, document: Document): void {
-  const view = document.defaultView as (Window & {
-    requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
-  }) | null;
-  const connection = (view?.navigator as Navigator & { connection?: ConnectionHint } | undefined)?.connection;
-  if (view && preloadAllowed(connection)) {
-    const run = () => {
-      for (const path of PRELOAD_PATHS) {
-        const route = router.config.find((candidate: Route) => candidate.path === path);
-        /* Every route here loads with import(): a promise. Offline, the router loads it when asked. */
-        const loading = route?.loadComponent?.();
-        if (loading instanceof Promise) loading.catch(() => undefined);
-      }
-      /* The workspace sides the shell defers (the same chunks). */
-      void import('../../features/finance/finance-admin-nav').catch(() => undefined);
-      void import('../../features/files/files-admin-nav').catch(() => undefined);
-      void import('../../features/website-builder/website-admin-nav').catch(() => undefined);
-    };
-    // Leave the first render and its data requests ahead of unrelated workspace chunks.
-    if (typeof view.requestIdleCallback === 'function') {
-      view.setTimeout(() => view.requestIdleCallback!(run, { timeout: 3000 }), 350);
-    }
-    else view.setTimeout(run, 1500);
-  }
-}
-
 /** Start just the code for a likely next screen while the user moves to
  * a link. Never run guards, load records or instantiate the target here. */
 function preloadOnIntent(router: Router, doc: Document, desktop: DesktopViewport): () => void {
@@ -125,7 +93,7 @@ function preloadOnIntent(router: Router, doc: Document, desktop: DesktopViewport
   let timer: ReturnType<typeof setTimeout> | undefined;
   let previous: HTMLAnchorElement | null = null;
   const intent = (event: Event) => {
-    if (!desktop.active() || !(event.target instanceof Element)) return;
+    if (!(event.target instanceof Element) || (event.type === 'pointerover' && !desktop.active())) return;
     const link = event.target.closest<HTMLAnchorElement>('.shell:not(.shell--bare) a[href]');
     if (event.type === 'pointerover' && link === previous) return;
     clearTimeout(timer);
@@ -133,10 +101,15 @@ function preloadOnIntent(router: Router, doc: Document, desktop: DesktopViewport
     if (!link || link.origin !== view.location.origin || link.target || link.hasAttribute('download')) return;
     const path = link.pathname.slice(1).replace(/^(products|sales|purchasing|prospects)\/\d+(?=\/|$)/, '$1/:id')
       .replace(/^analyses\/[^/]+$/, 'analyses/:section');
-    if (!/^(products|sales|purchasing|prospects|analyses|stock|customers|suppliers|categories|palletberekening)(\/|$)/.test(path)
+    if (!/^(dashboard|more|products|sales|purchasing|prospects|analyses|stock|customers|suppliers|categories|palletberekening|costs|files|website)(\/|$)/.test(path)
       || warmed.has(path) || !preloadAllowed(connection)) return;
     const warm = () => {
-      if (!link.isConnected || warmed.has(path)) return;
+      if (!link.isConnected || warmed.has(path) || !preloadAllowed(connection)) return;
+      if (desktop.active()) {
+        if (path.startsWith('costs')) void import('../../features/finance/finance-admin-nav').catch(() => undefined);
+        if (path.startsWith('files')) void import('../../features/files/files-admin-nav').catch(() => undefined);
+        if (path.startsWith('website')) void import('../../features/website-builder/website-admin-nav').catch(() => undefined);
+      }
       const load = router.config.find(r => r.path === path)?.loadComponent;
       if (!load) return;
       const result = load();

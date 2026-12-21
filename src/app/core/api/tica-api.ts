@@ -2,6 +2,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { api } from './api.config';
+import { ErpLists } from './erp-lists';
 
 export type TicaNotificationMode = 'DAILY' | 'SALES' | 'SALES_AND_DAILY' | 'NONE';
 export type TicaStockStatus = 'DISABLED' | 'BEFORE_START' | 'PRODUCT_UNMATCHED' | 'LOCATION_UNMAPPED' | 'UNIT_MISMATCH' | 'INVALID_QUANTITY' | 'POSTED' | 'REVERSED';
@@ -150,6 +151,7 @@ export type TicaSettlementPreview = Omit<TicaSettlementWrite, 'documentNote'> & 
 @Injectable({ providedIn: 'root' })
 export class TicaApi {
   private readonly http = inject(HttpClient);
+  private readonly lists = inject(ErpLists);
   status(): Promise<TicaStatus> {
     return firstValueFrom(this.http.get<TicaStatus>(api('/api/tica/status')));
   }
@@ -193,7 +195,7 @@ export class TicaApi {
     return firstValueFrom(this.http.get<TicaSaleHistory>(api(`/api/tica/sales/${id}/history`)));
   }
   analytics(): Promise<TicaAnalyticsDay[]> {
-    return firstValueFrom(this.http.get<TicaAnalyticsDay[]>(api('/api/tica/analytics')));
+    return this.lists.fresh('ticaAnalytics');
   }
   settlements(): Promise<TicaSettlement[]> {
     return firstValueFrom(this.http.get<TicaSettlement[]>(api('/api/tica/settlements')));

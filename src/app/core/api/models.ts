@@ -506,6 +506,10 @@ export interface ProductText {
   variantSize: string | null;
 }
 
+/** The home stock and cash projections need no gallery, carton or translations. */
+export type DashboardProduct = Pick<Product, 'id' | 'name' | 'demo' | 'inventoryKnown' | 'stockQuantity'
+  | 'landedCostEur' | 'computedSalesPriceEur'>;
+
 export interface Product {
   id: number | null;
   /** Canonical customer-facing model shared by all colour variants. */

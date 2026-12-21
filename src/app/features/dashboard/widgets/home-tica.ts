@@ -101,9 +101,14 @@ export class HomeTica {
 
   constructor() {
     /* The import status with every CashData round (the home's enter, focus and Vernieuwen); a failure shows no time. */
-    effect(() => {
-      this.data.cashData.loadedAt();
-      untracked(() => this.api.status().then((status) => this.status.set(status), () => this.status.set(null)));
+    effect((onCleanup) => {
+      if (this.data.cashData.loadedAt() === null) return;
+      let current = true;
+      onCleanup(() => { current = false; });
+      untracked(() => this.api.status().then(
+        status => { if (current) this.status.set(status); },
+        () => { if (current) this.status.set(null); },
+      ));
     });
   }
 

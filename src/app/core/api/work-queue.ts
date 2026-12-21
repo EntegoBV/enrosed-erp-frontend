@@ -155,6 +155,7 @@ export class WorkQueue {
     const partnerSales = firstValueFrom(this.http.get<PartnerSalesSummary>(api('/api/partner-sales/summary'))).then(
       (summary) => ({ summary, failure: null as unknown }),
       (failure: unknown) => ({ summary: null, failure }));
+    const logins = this.sales.loginRequestSummary().catch(() => null);
     try {
       const feed = await this.sales.notifications();
       if (version !== this.refreshVersion) return;
@@ -171,16 +172,13 @@ export class WorkQueue {
       if (version === this.refreshVersion) this.loading.set(false);
     }
     /* Separate from the feed on purpose: neither call may hide or reset the other. */
-    try {
-      const summary = await this.sales.loginRequestSummary();
-      if (version === this.refreshVersion) {
-        this.loginRequestCount.set(summary.pending);
-        this.loginIntakeFull.set(summary.intakeFull === true);
-        this.loginIntakeFullSources.set(Array.isArray(summary.intakeFullSources) ? summary.intakeFullSources : []);
-      }
-    } catch { /* older backend, missing stub method or network: keep the last values */ }
-    const answer = await partnerSales;
+    const [summary, answer] = await Promise.all([logins, partnerSales]);
     if (version !== this.refreshVersion) return;
+    if (summary) {
+      this.loginRequestCount.set(summary.pending);
+      this.loginIntakeFull.set(summary.intakeFull === true);
+      this.loginIntakeFullSources.set(Array.isArray(summary.intakeFullSources) ? summary.intakeFullSources : []);
+    }
     /* A backend without the portal answers 404: nothing to count. A network failure keeps the last values. */
     if (answer.summary) this.partnerSales.set(answer.summary);
     else if ((answer.failure as { status?: number } | null)?.status === 404) this.partnerSales.set(null);

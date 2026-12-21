@@ -28,6 +28,8 @@ export class AuthImage implements OnDestroy {
   private readonly desktop = inject(DesktopViewport);
 
   readonly source = input.required<string | null>({ alias: 'appAuthSrc' });
+  /** Small list cells only. Older APIs ignore the query flag and return their normal 480px image. */
+  readonly thumbnail = input(false, { alias: 'appAuthThumbnail', transform: booleanAttribute });
   /** Lists default to small; viewers opt into medium or the untouched original. */
   readonly rendition = input<'small' | 'medium' | 'original'>('small', { alias: 'appAuthSize' });
   /**
@@ -69,7 +71,9 @@ export class AuthImage implements OnDestroy {
       const requested = this.rendition();
       const keep = this.keepSize();
       const size = renditionFor(requested, this.desktop.active(), keep);
-      const url = screenPhotoUrl(this.source(), size);
+      const source = screenPhotoUrl(this.source(), size);
+      const url = this.thumbnail() && !keep && size === 'small' && source?.endsWith('/renditions/small')
+        ? source + '?thumbnail=true' : source;
       const small = size === 'medium' ? screenPhotoUrl(this.source(), 'small') : null;
       this.eager(); this.first();
       untracked(() => this.show(url, small));

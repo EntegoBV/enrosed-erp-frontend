@@ -12,7 +12,7 @@ import { messageOf } from '../../core/api/errors';
 import { FinanceApi } from '../../core/api/finance-api';
 import type { InboxTask } from '../../core/api/inbox-api';
 import type {
-  CompanyCost, Customer, IncomingPaymentRow, PartnerFinancing, Product, PurchaseOrderView, SalesOrderView, StockLevel, Supplier,
+  CompanyCost, Customer, IncomingPaymentRow, PartnerFinancing, DashboardProduct, PurchaseOrderView, SalesOrderView, StockLevel, Supplier,
 } from '../../core/api/models';
 import { PlannerApi, PlannerStore } from '../../core/api/planner-api';
 import type { PlannerItem } from '../../core/api/planner-api';
@@ -133,7 +133,7 @@ export class HomeData {
 
   readonly salesOrders = signal<SalesOrderView[]>([]);
   readonly purchases = signal<PurchaseOrderView[]>([]);
-  readonly products = signal<Product[]>([]);
+  readonly products = signal<DashboardProduct[]>([]);
   readonly suppliers = signal<Supplier[]>([]);
   readonly website = signal<WebsiteAnalyticsReport | null>(null);
   readonly costs = signal<CompanyCost[]>([]);
@@ -591,8 +591,8 @@ export class HomeData {
       () => { stamp(source, false); land(() => this.setState(source, 'failed')); },
     ).finally(() => answered(source)) : Promise.resolve());
     try {
-      const products = want('voorraad') ? this.catalog.products() : null;
-      const families = want('websiteproducten') ? this.catalog.productFamilies() : null;
+      const products = want('voorraad') ? this.catalog.dashboardProducts() : null;
+      const families = want('websiteproducten') ? this.catalog.catalogAttention() : null;
       await Promise.all([
         track('verkoop', () => this.lists.fresh('salesOrders'), (value) => this.salesOrders.set(value)),
         /* TICA with the sales and the locations with the products: they follow those calls' age, each with its own state. */
@@ -617,14 +617,15 @@ export class HomeData {
           this.partnersRound.set(this.cashData.generation());
         }),
         track('klanten', () => this.lists.fresh('customers'), (value) => this.customers.set(value)),
-        track('websiteproducten', () => families!, (value) => this.catalogAttention.set(value
-          .filter((family) => family.active && family.publicationIssues.length > 0).length)),
+        track('websiteproducten', () => families!, (value) => this.catalogAttention.set(value)),
         /*
          * The catalog count: the families (track above), else the old fallback once the products answered - products
          * not ready for publication. On the first load Te doen's reveal waits for it (its Ook nog row, B2).
          */
         (families ? families.then(() => undefined, async () => {
-          const rows = products ? await products.catch(() => null) : null;
+          if (!products || epoch !== this.epoch) return;
+          // Only the old fallback needs the SKU publication checks. The compact projection omits these.
+          const rows = await this.lists.fresh('products', 5_000).catch(() => null);
           if (rows) land(() => this.catalogAttention.set(rows.filter((product) => product.active && (product.publicationIssues?.length ?? 0) > 0).length));
         }) : Promise.resolve()).finally(() => { if (first) this.catalogAnswered.set(true); }),
         want('planner') ? this.planner.reload().then(() => { if (!this.planner.error()) stamp('planner'); }, () => undefined)

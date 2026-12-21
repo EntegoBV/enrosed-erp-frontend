@@ -4,7 +4,7 @@ import { firstValueFrom } from 'rxjs';
 import { ErpLists } from './erp-lists';
 import { api } from './api.config';
 import {
-  CatalogChannel, CatalogImportResult, Category, ContentTranslationCreate, ContentTranslationGroup, ContentTranslationOverview, ContentTranslationScope, ContentTranslationWrite, HsCode, LanguageCode, Product, ProductFamily, ProductFamilyIdentityFinalization, ProductPublicTranslationsSnapshot, ProductPublicTranslationsWrite, ProductSharedFieldsApplyRequest, ProductSharedFieldsApplyResult, ProductSupplierAgreementPhoto, PublicWebsiteLayout, WebsiteBuilderHomepage, WebsiteBuilderSection, WebsiteRebuildStatus, StockMovement, StockLocation, StockLevel, ProductStock,
+  CatalogChannel, CatalogImportResult, Category, DashboardProduct, ContentTranslationCreate, ContentTranslationGroup, ContentTranslationOverview, ContentTranslationScope, ContentTranslationWrite, HsCode, LanguageCode, Product, ProductFamily, ProductFamilyIdentityFinalization, ProductPublicTranslationsSnapshot, ProductPublicTranslationsWrite, ProductSharedFieldsApplyRequest, ProductSharedFieldsApplyResult, ProductSupplierAgreementPhoto, PublicWebsiteLayout, WebsiteBuilderHomepage, WebsiteBuilderSection, WebsiteRebuildStatus, StockMovement, StockLocation, StockLevel, ProductStock,
   PhotoRole, ProductCostHistoryEntry,
   CataloguePhotoSelection, PhotoRenditions,
   ProductPhotoOverview, ProductPhotoRoleKey, ProductPhotoScope, UnitName,
@@ -181,6 +181,25 @@ export class CatalogApi {
     if (!supplierId) return this.lists.fresh('products');
     const query = `?supplierId=${supplierId}`;
     return firstValueFrom(this.http.get<Product[]>(api('/api/products' + query)));
+  }
+
+  /** Older servers expose only the complete lists. Never retry a denial as a different read. */
+  async dashboardProducts(): Promise<DashboardProduct[]> {
+    try {
+      return await this.lists.fresh('dashboardProducts');
+    } catch (error) {
+      if ((error as { status?: number })?.status !== 404) throw error;
+      return this.products();
+    }
+  }
+
+  async catalogAttention(): Promise<number> {
+    try {
+      return (await this.lists.fresh('catalogAttention')).count;
+    } catch (error) {
+      if ((error as { status?: number })?.status !== 404) throw error;
+      return (await this.productFamilies()).filter(family => family.active && family.publicationIssues.length > 0).length;
+    }
   }
 
   /** The line of landed costs a product carried, newest first. */

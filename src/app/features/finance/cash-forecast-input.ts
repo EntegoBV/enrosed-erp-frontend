@@ -1,7 +1,7 @@
 import type { TicaAnalyticsDay, TicaSettlement } from '../../core/api/tica-api';
 import type { BankAccount, BankStatementLine } from '../../core/api/banking-api';
 import type {
-  BankBalance, CashForecastSettings, CompanyCost, CompanyProfile, Customer, IncomingPaymentRow, PartnerAdvanceSchedule, Product,
+  BankBalance, CashForecastSettings, CompanyCost, CompanyProfile, Customer, IncomingPaymentRow, PartnerAdvanceSchedule, DashboardProduct,
   PurchaseOrderForecast, PurchaseOrderView, PurchasePaymentRow, RecurringCost, SalesOrderView, Supplier,
 } from '../../core/api/models';
 import { bankAccountKey, bankCheckpoint, canonicalBankAccount, reconciledBank } from './bank-reconciliation';
@@ -44,7 +44,7 @@ export interface CashForecastSources {
   purchaseViews: PurchaseOrderView[]; purchasePayments: PurchasePaymentRow[]; suppliers: Supplier[];
   salesOrders: SalesOrderView[]; customers: Customer[]; advanceSchedules: PartnerAdvanceSchedule[];
   company: CompanyProfile | null; forecasts: PurchaseOrderForecast[]; settings: CashForecastSettings | null;
-  products: Product[] | null;   // null on Kosten & bank (no scenario); history then holds no product data
+  products: DashboardProduct[] | null;   // null on Kosten & bank (no scenario); history then holds no product data
   statementsFrom: Iso | null;   // Analyses: the ?from= day of §4.1; Kosten & bank: null
 }
 
@@ -306,6 +306,7 @@ export function cashForecastInput(sources: CashForecastSources): CashForecastInp
       });
     }
   }
+  const stockById = new Map(sources.products?.map(row => [row.id, row.stockQuantity]));
   const productById = new Map(products.map((product) => [product.productId, product]));
 
   /* containers */
@@ -370,12 +371,11 @@ export function cashForecastInput(sources: CashForecastSources): CashForecastInp
     order.lines = (view.reconciliation?.lines ?? []).map((line): ForecastOrderLine => {
       const product = line.productId !== null ? productById.get(line.productId) : undefined;
       const pace = product?.paceUnitsPerWeek ?? 0;
-      const sourceProduct = line.productId !== null ? sources.products?.find((row) => row.id === line.productId) : undefined;
       const earlier = sources.purchaseViews.filter((other) => other.order.id !== order.orderId && (other.order.status === 'BESTELD' || other.order.status === 'ONDERWEG')
         && (arrivals.get(other.order.id) ?? '9999-12-31') < arrival)
         .reduce((sum, other) => sum + (other.reconciliation?.lines ?? []).filter((row) => row.productId === line.productId)
           .reduce((total, row) => total + finite(row.orderedQuantity), 0), 0);
-      const ahead = product && sourceProduct ? Math.max(0, finite(sourceProduct.stockQuantity) + earlier - pace * days(today, arrival) / 7) : 0;
+      const ahead = product ? Math.max(0, finite(stockById.get(line.productId)) + earlier - pace * days(today, arrival) / 7) : 0;
       return {
         productId: line.productId, name: line.productName, quantity: finite(line.unitCostQuantity), externalEur: finite(line.forecastExternalEur),
         pricingEur: finite(line.forecastPricingEur), listUnitEur: product?.listUnitEur ?? null, historicUnitEur: product?.historicUnitEur ?? null,

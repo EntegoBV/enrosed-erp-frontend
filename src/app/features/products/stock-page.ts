@@ -392,7 +392,7 @@ function mediaSignal(query: string) {
         @let open = isOpen(group);
         <div class="wk-tr wk-tr--link sk-tr sk-tr--head" role="row" [attr.tabindex]="rowTab('h:' + group.key)" [attr.aria-expanded]="open" [attr.data-row]="'h:' + group.key" (click)="toggle(group)">
           <span class="wk-td" role="cell">
-            @if (group.photo) { <img class="sk-thumb" [appAuthSrc]="group.photo" alt="" draggable="false" /> } @else { <span class="sk-thumb sk-thumb--empty" aria-hidden="true">◈</span> }
+            @if (group.photo) { <img class="sk-thumb" appAuthThumbnail [appAuthSrc]="group.photo" alt="" draggable="false" /> } @else { <span class="sk-thumb sk-thumb--empty" aria-hidden="true">◈</span> }
           </span>
           <span class="wk-td sk-cell sk-cell--name" role="cell">
             <b class="sk-name">{{ group.name }}</b>
@@ -432,7 +432,7 @@ function mediaSignal(query: string) {
            [attr.data-row]="'p:' + row.product.id" (click)="rowClick($event, row)"
            [animate.enter]="nested ? 'mo-enter' : ''">
         <span class="wk-td" role="cell">
-          @if (salesPhotoUrl(row.product); as photo) { <img class="sk-thumb" [class.sk-thumb--sm]="nested" [appAuthSrc]="photo" alt="" draggable="false" /> }
+          @if (salesPhotoUrl(row.product); as photo) { <img class="sk-thumb" [class.sk-thumb--sm]="nested" appAuthThumbnail [appAuthSrc]="photo" alt="" draggable="false" /> }
           @else { <span class="sk-thumb sk-thumb--empty" [class.sk-thumb--sm]="nested" aria-hidden="true">◈</span> }
         </span>
         <span class="wk-td sk-cell sk-cell--name" role="cell">
@@ -493,7 +493,7 @@ function mediaSignal(query: string) {
       } @else {
         @let open = isOpen(group);
         <button class="skp-row" type="button" [class.skp-row--open]="open" [attr.aria-expanded]="open" (click)="toggle(group)">
-          @if (group.photo) { <img class="ios-thumb" [appAuthSrc]="group.photo" alt="" draggable="false" /> } @else { <span class="ios-thumb skp-thumb--empty" aria-hidden="true">◈</span> }
+          @if (group.photo) { <img class="ios-thumb" appAuthThumbnail [appAuthSrc]="group.photo" alt="" draggable="false" /> } @else { <span class="ios-thumb skp-thumb--empty" aria-hidden="true">◈</span> }
           <span class="skp-body">
             <span class="skp-name">{{ group.name }}</span>
             <span class="skp-meta skp-meta--fold">
@@ -524,7 +524,7 @@ function mediaSignal(query: string) {
       @let onway = incomingFor(row.product.id);
       <div class="skp-row skp-row--product" [class.skp-row--nested]="nested" role="button" tabindex="0"
            (click)="rowClick($event, row)" (keydown.enter)="openBook(row)" [animate.enter]="nested ? 'mo-enter' : ''">
-        @if (salesPhotoUrl(row.product); as photo) { <img class="ios-thumb" [class.ios-thumb--sm]="nested" [appAuthSrc]="photo" alt="" draggable="false" /> }
+        @if (salesPhotoUrl(row.product); as photo) { <img class="ios-thumb" [class.ios-thumb--sm]="nested" appAuthThumbnail [appAuthSrc]="photo" alt="" draggable="false" /> }
         @else { <span class="ios-thumb skp-thumb--empty" [class.ios-thumb--sm]="nested" aria-hidden="true">◈</span> }
         <span class="skp-body">
           @if (nested) {

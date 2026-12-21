@@ -7,7 +7,7 @@ import { CashForecastApi } from '../../core/api/cash-forecast-api';
 import { FinanceApi } from '../../core/api/finance-api';
 import type {
   BankBalance, CashForecastSettings, CompanyCost, CompanyProfile, Customer, IncomingPaymentRow, PartnerAdvanceSchedule, PartnerFinancing,
-  Product, PurchaseOrderForecast, PurchaseOrderView, PurchasePaymentRow, RecurringCost, SalesOrderView, Supplier,
+  DashboardProduct, PurchaseOrderForecast, PurchaseOrderView, PurchasePaymentRow, RecurringCost, SalesOrderView, Supplier,
 } from '../../core/api/models';
 import { TicaApi, TicaAnalyticsDay, TicaSettlement } from '../../core/api/tica-api';
 import { SalesApi } from '../../core/api/sales-api';
@@ -18,7 +18,7 @@ import { financingsWithSchedule } from './cash-view';
 
 /** What Analyses already loads for its other tabs; the Kasprognose reuses it and never fetches it again (spec §4.1). */
 export interface CashPageData {
-  purchases: PurchaseOrderView[]; suppliers: Supplier[]; products: Product[]; salesOrders: SalesOrderView[];
+  purchases: PurchaseOrderView[]; suppliers: Supplier[]; products: DashboardProduct[]; salesOrders: SalesOrderView[];
   customers: Customer[]; costs: CompanyCost[]; incomingPayments: IncomingPaymentRow[];
 }
 
@@ -175,32 +175,34 @@ export class CashData {
     const epoch = this.epoch;
     this.wroteAt = this.flight.wrote();
     try {
-      const [accounts, balances, recurring, payments, company, forecasts, settings, tica, ticaSales] = await Promise.allSettled([
-        this.banking.accounts(), this.finance.bankBalances(), this.finance.recurringCosts(), this.sourcing.purchasePayments(),
+      // Only the accounts and checkpoints determine the statement range. Start the second
+      // bank read as soon as both arrive, while the independent sources are still loading.
+      const accounts = this.banking.accounts();
+      const balances = this.finance.bankBalances();
+      const bank = Promise.all([accounts, balances]).then(async ([metadata, readings]) => {
+        if (epoch !== this.epoch) return null;
+        const from = statementsFromOf(today, metadata, readings);
+        return { from, lines: await this.banking.list(from) };
+      });
+      const [accountRows, balanceRows, statementRows, recurring, payments, company, forecasts, settings, tica, ticaSales] = await Promise.allSettled([
+        accounts, balances, bank, this.finance.recurringCosts(), this.sourcing.purchasePayments(),
         this.sales.company(), this.cashApi.forecasts(), this.cashApi.settings(), this.ticaApi.settlements(), this.ticaApi.analytics(),
       ] as const);
       if (epoch !== this.epoch) return;
       if (tica.status === 'fulfilled') this.ticaSettlements.set(tica.value); else failed['TICA-afrekeningen'] = true;
       if (ticaSales.status === 'fulfilled') this.ticaSales.set(ticaSales.value); else failed['TICA-verkopen'] = true;
-      if (accounts.status === 'fulfilled') this.bankAccounts.set(accounts.value); else failed['bank'] = true;
-      if (balances.status === 'fulfilled') this.balances.set(balances.value); else failed['bank'] = true;
+      if (accountRows.status === 'fulfilled') this.bankAccounts.set(accountRows.value); else failed['bank'] = true;
+      if (balanceRows.status === 'fulfilled') this.balances.set(balanceRows.value); else failed['bank'] = true;
       if (recurring.status === 'fulfilled') this.recurring.set(recurring.value); else failed['vaste kosten'] = true;
       if (payments.status === 'fulfilled') this.purchasePayments.set(payments.value); else failed['betalingen'] = true;
       if (company.status === 'fulfilled') this.company.set(company.value); else failed['bedrijfsgegevens'] = true;
       if (forecasts.status === 'fulfilled') { this.forecasts.set(forecasts.value); this.forecastsAnswered.set(true); } else failed['prognosekeuzes'] = true;
       if (settings.status === 'fulfilled') { this.settings.set(settings.value); this.settingsAnswered.set(true); } else failed['prognosekeuzes'] = true;
-      if (!failed['bank']) {
-        const from = statementsFromOf(today, this.bankAccounts(), this.balances());
-        try {
-          const lines = await this.banking.list(from);
-          if (epoch !== this.epoch) return;
-          this.statements.set(lines);
-          this.statementsFrom.set(from);
-          this.bankLoaded.set(true);
-        } catch {
-          failed['bank'] = true;
-        }
-      }
+      if (statementRows.status === 'fulfilled' && statementRows.value) {
+        this.statements.set(statementRows.value.lines);
+        this.statementsFrom.set(statementRows.value.from);
+        this.bankLoaded.set(true);
+      } else failed['bank'] = true;
     } finally {
       if (epoch === this.epoch) this.settle(failed, today);
     }

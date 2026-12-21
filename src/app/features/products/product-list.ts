@@ -447,7 +447,7 @@ interface ProductSwipe {
         <button class="plp-row plp-head" type="button" [class.plp-head--open]="isOpen(group)" [attr.data-turn-anchor]="'/products/series/' + group.key"
                 [attr.aria-expanded]="isOpen(group)" (click)="toggle(group)">
           @if (group.photo) {
-            <img class="ios-thumb" [appAuthSrc]="group.photo" [alt]="group.name" draggable="false" />
+            <img class="ios-thumb" appAuthThumbnail [appAuthSrc]="group.photo" [alt]="group.name" draggable="false" />
           } @else {
             <span class="ios-thumb plp-thumb--empty" aria-hidden="true">◈</span>
           }
@@ -515,7 +515,7 @@ interface ProductSwipe {
            (dragstart)="$event.preventDefault()"
            (click)="selectRow($event, product)">
           @if (salesPhotoUrl(product); as photo) {
-            <img class="ios-thumb" [class.ios-thumb--sm]="nested" [appAuthSrc]="photo" [alt]="product.name" draggable="false" />
+            <img class="ios-thumb" [class.ios-thumb--sm]="nested" appAuthThumbnail [appAuthSrc]="photo" [alt]="product.name" draggable="false" />
           } @else {
             <span class="ios-thumb plp-thumb--empty" [class.ios-thumb--sm]="nested" aria-hidden="true">◈</span>
           }

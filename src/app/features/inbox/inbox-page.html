@@ -25,8 +25,14 @@
        holds a key: another key re-uses it. -->
   <div mfMain class="mf-chat" [attr.aria-label]="openKey ? 'Chat' : null">
     @if (openKey) {
-      <app-inbox-chat #chat [chatKey]="openKey" [nextName]="nextUnread()?.name ?? null" (advance)="advanceUnread()" [preview]="openRow()" [focusMessage]="focusMessage()" [writing]="writing()"
-                      (spam)="spam($event)" (hideSender)="hideSender($event)" (changed)="chatChanged($event)" (moved)="chatMoved($event)" (closed)="chatClosed()" (back)="closeChat()" (card)="openCard()" />
+      @defer (on immediate) {
+        <app-inbox-chat #chat [chatKey]="openKey" [nextName]="nextUnread()?.name ?? null" (advance)="advanceUnread()" [preview]="openRow()" [focusMessage]="focusMessage()" [writing]="writing()"
+                        (spam)="spam($event)" (hideSender)="hideSender($event)" (changed)="chatChanged($event)" (moved)="chatMoved($event)" (closed)="chatClosed()" (back)="closeChat()" (card)="openCard()" />
+      } @placeholder {
+        <div class="ml-opening" role="status">Gesprek openen…</div>
+      } @error {
+        <div class="ml-opening" role="alert">Gesprek laden mislukt. <button type="button" class="mu-btn" (click)="closeChat()">Terug naar chats</button></div>
+      }
       <!-- The closed Duo uses the chat's strip for the jump and reply launchers. An opened
            individual mail keeps its own reader actions instead. -->
       @let chatRow = chatView()?.row();

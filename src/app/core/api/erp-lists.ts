@@ -4,9 +4,10 @@ import { firstValueFrom } from 'rxjs';
 import { api } from './api.config';
 import { Auth } from './auth';
 import { InFlight } from './in-flight';
+import type { TicaAnalyticsDay } from './tica-api';
 import type { BankAccount, BankStatementLine } from './banking-api';
 import type {
-  BankBalance, Category, CompanyCost, Country, Customer, IncomingPaymentRow, PartnerFinancing, Product, ProductFamily,
+  BankBalance, Category, CompanyCost, Country, Customer, DashboardProduct, IncomingPaymentRow, PartnerFinancing, Product, ProductFamily,
   PurchaseOrderView, PurchasePaymentRow, RecurringCost, SalesOrderView, Supplier,
 } from './models';
 
@@ -34,6 +35,9 @@ import type {
 export interface ListTypes {
   salesOrders: SalesOrderView[];
   purchaseOrders: PurchaseOrderView[];
+  dashboardProducts: DashboardProduct[];
+  catalogAttention: { count: number };
+  ticaAnalytics: TicaAnalyticsDay[];
   products: Product[];
   families: ProductFamily[];
   customers: Customer[];
@@ -53,6 +57,8 @@ export type ListName = keyof ListTypes;
 
 const PATHS: Readonly<Record<ListName, string>> = {
   salesOrders: '/api/sales-orders', purchaseOrders: '/api/purchase-orders', products: '/api/products',
+  dashboardProducts: '/api/dashboard/products', catalogAttention: '/api/dashboard/catalog-attention',
+  ticaAnalytics: '/api/tica/analytics',
   families: '/api/product-families', customers: '/api/customers', suppliers: '/api/suppliers',
   partnerFinancing: '/api/partner-financing', countries: '/api/countries', categories: '/api/categories',
   costs: '/api/costs', incomingPayments: '/api/incoming-payments', bankStatements: '/api/bank-statements',

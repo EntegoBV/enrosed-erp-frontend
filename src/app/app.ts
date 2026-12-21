@@ -46,7 +46,6 @@ import { installHost, installHostStyles } from './core/platform/host';
 import { HostBridge } from './core/platform/host-bridge';
 import type { TabMenu, TabMenuRow, TabPress } from './core/platform/tab-menu';
 import { ShortcutsSheet } from './shared/shortcuts-sheet';
-import { preloadWanted } from './core/platform/shell-loading-plan';
 
 /**
  * App shell.
@@ -591,7 +590,8 @@ export class App {
      queue while the guard is still asking /api/auth/me who this is. */
   readonly staffSignedIn = computed(() => this.auth.isLoggedIn() && this.auth.user() !== null && !this.auth.isPartner());
   private readonly autoRefreshWork = effect((onCleanup) => {
-    if (this.staffSignedIn()) onCleanup(this.work.startAutoRefresh());
+    // Mail owns its badge and polling. The ERP bell resumes when its navigation is visible again.
+    if (this.staffSignedIn() && !this.bare()) onCleanup(this.work.startAutoRefresh());
   });
 
   /* Every ERP screen is noted, so a workspace knows the way back ("Terug naar inkooporder"). */
@@ -859,23 +859,8 @@ export class App {
   });
 
   /*
-   * The staff chunks load ahead when the browser is idle, once, and only for
-   * a signed-in user on a staff screen: a customer on /offerte never needs
-   * them, and on /login they wait until after signing in (the effect runs
-   * again when the login lands).
-   */
-  private idlePreloadStarted = false;
-  private readonly idlePreload = effect(() => {
-    // An idle CPU while the first route's chunks are in transit is not an idle network.
-    if (this.idlePreloadStarted || !this.router.lastSuccessfulNavigation()
-        || !preloadWanted(this.auth.isLoggedIn(), this.bare())) return;
-    this.idlePreloadStarted = true;
-    void import('./core/platform/shell-loading').then((m) => m.startIdlePreload(this.router, this.document));
-  });
-
-  /*
    * A newer build loads by itself at a moment when nothing can be lost (core/platform/fresh-build.ts has the rules),
-   * from a lazy chunk. Only for a signed-in person on a staff screen, like the preloading above: the login page, the
+   * from a lazy chunk. Only for a signed-in person on a staff screen, the login page, the
    * customer portal and the terms page for a customer never take part, not even with a listener. The mail app is bare
    * (its own shell) but a staff screen all the same, and the one an installed CRM shows for days: it takes part too.
    * Its chats mark unsent text (data-unsaved on app-mail-app), so the reload never comes under a half-written answer.

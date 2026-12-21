@@ -158,7 +158,7 @@ interface Channels { website: boolean; app: boolean; title: string }
              [class.pl-tr--selected]="previewed" [attr.aria-current]="previewed ? 'true' : null"
              [attr.tabindex]="tabIndexOf(rowKey)" (contextmenu)="context($event, group.lead, true)" (click)="rowClick($event, group, null)">
           <span class="wk-td" role="cell">
-            @if (group.photo) { <img class="pl-thumb" [appAuthSrc]="group.photo" alt="" draggable="false" /> }
+            @if (group.photo) { <img class="pl-thumb" appAuthThumbnail [appAuthSrc]="group.photo" alt="" draggable="false" /> }
             @else { <span class="pl-thumb pl-thumb--empty" aria-hidden="true">◈</span> }
           </span>
           <span class="wk-td pl-cell pl-cell--name" role="cell">
@@ -234,7 +234,7 @@ interface Channels { website: boolean; app: boolean; title: string }
            [attr.tabindex]="tabIndexOf(rowKey)" (contextmenu)="context($event, product, false)" (click)="rowClick($event, null, product)"
            [animate.enter]="nested ? 'mo-enter' : ''" [animate.leave]="list.removingId() === product.id ? 'mo-leave' : ''">
         <span class="wk-td" role="cell">
-          @if (list.salesPhotoUrl(product); as photo) { <img class="pl-thumb" [class.pl-thumb--sm]="nested" [appAuthSrc]="photo" alt="" draggable="false" /> }
+          @if (list.salesPhotoUrl(product); as photo) { <img class="pl-thumb" [class.pl-thumb--sm]="nested" appAuthThumbnail [appAuthSrc]="photo" alt="" draggable="false" /> }
           @else { <span class="pl-thumb pl-thumb--empty" [class.pl-thumb--sm]="nested" aria-hidden="true">◈</span> }
         </span>
         <span class="wk-td pl-cell pl-cell--name" role="cell">

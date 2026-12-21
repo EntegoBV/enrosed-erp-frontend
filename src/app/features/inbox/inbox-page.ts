@@ -727,16 +727,21 @@ export class InboxPage {
     /* The list as it was left, for the next visit of the place (Agenda and back, Meldingen and back). */
     inject(DestroyRef).onDestroy(() => this.keepPlace(true));
     const destroyRef = inject(DestroyRef);
-    /* "Nieuw bericht" and "Volledige mail" are chunks of their own: read in once the list stands, so their first press
-       does not wait for the network (on a phone 0.3 to 0.4 s). Plain imports of the same files: no new chunk, nothing
-       in the initial bundle; not when the device asks to save data. */
+    // The conversation and its editor are large. Warm their code on row intent, without reading any messages.
+    const element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     afterNextRender(() => {
-      const timer = setTimeout(() => {
-        if ((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData) return;
-        void import('./chat-picker').catch(() => undefined);
-        void import('./chat/chat-reader').catch(() => undefined);
-      }, 800);
-      destroyRef.onDestroy(() => clearTimeout(timer));
+      const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+      if (connection?.saveData || connection?.effectiveType?.includes('2g')) return;
+      const stop = new AbortController();
+      const warm = (event: Event) => {
+        if (!(event.target instanceof Element) || !event.target.closest('a[data-open], .ml-deskwork__mail')) return;
+        stop.abort();
+        void import('./inbox-chat').catch(() => undefined);
+      };
+      for (const name of ['pointerover', 'pointerdown', 'focusin']) {
+        element.addEventListener(name, warm, { signal: stop.signal, passive: true });
+      }
+      destroyRef.onDestroy(() => stop.abort());
     });
     /* The address says what is shown. Both halves of it call the same reader, which looks at the address as a whole. */
     merge(this.route.paramMap, this.route.queryParamMap).pipe(takeUntilDestroyed(destroyRef)).subscribe(() => this.readAddress());
@@ -769,15 +774,6 @@ export class InboxPage {
       if (changes === seen) return;
       seen = changes;
       untracked(() => void this.refresh());
-    });
-
-    /* `fast` learnt after the list answered (a cold start on /mail asks the list before the summary is in): the pinned
-       chats come in quietly, sliding in on top (6.13). A list still on its way takes them in when it answers (reload). */
-    effect(() => {
-      const fast = this.store.can('fast');
-      untracked(() => {
-        if (fast && !this.loading() && this.pinsMissing()) void this.reload(true);
-      });
     });
 
     /* Back from a chat on one pane: the list (mounted all along, its scroll kept) takes in what changed; after "/" its
@@ -1014,9 +1010,7 @@ export class InboxPage {
     if (this.billMode()) return this.reloadBills(quiet);
     const version = ++this.listVersion;
     const query = this.listQuery();
-    /* A refresh keeps rows only of the question they answered: with another one on its way (words typed, a chip) it becomes
-       that list. The pinned chats on top are no other list: a refresh takes them in quietly (`fast` can be learnt after
-       the first list went out). */
+    /* A refresh keeps rows only of the question they answered. */
     let fresh = !quiet || !sameList(query, this.shown);
     const searched = !!(query.q || query.after || query.before || query.direction);
     const place = searched ? null : placeOf(query);
@@ -1062,7 +1056,7 @@ export class InboxPage {
     if (fresh) this.swapping.set(true);
     try {
       /* A period (the date chip, Claude) limits the mails found: the server's `files` /chats takes after/before. */
-      const asked = !searched && this.store.can('fast') ? { stamp: limit === PAGE ? stamp ?? '' : '' } : {};
+      const asked = !searched && (query.withPinned || this.store.can('fast')) ? { stamp: limit === PAGE ? stamp ?? '' : '' } : {};
       const answer = searched ? await this.searchApi.chats({ ...query, limit }) : await this.chats.list({ ...query, limit, ...asked });
       if (version !== this.listVersion || this.destroyed) return;
       /* 204: the rows in view are current. */
@@ -1094,12 +1088,6 @@ export class InboxPage {
       this.ready.set(true);
       /* The list looks at its sentinel anew, and a split that started with a chat open shows its row once it is drawn. */
       this.listView()?.loaded();
-      /* The summary said `fast` while this question was on its way: the pinned chats follow at once, quietly (the rows in
-         view are this answer's, so they are not dimmed meanwhile). */
-      if (this.pinsMissing()) {
-        this.swapping.set(false);
-        void this.reload(true);
-      }
     } catch (failure: unknown) {
       if (version !== this.listVersion || this.destroyed) return;
       this.listError.set(messageOf(failure, 'De chats konden niet worden geladen.'));
@@ -1515,9 +1503,10 @@ export class InboxPage {
     const kind = this.kind() === 'ALL' ? this.find.relationship() ?? 'ALL' : this.kind();
     const q = searchWords(this.find.smart()?.words ?? this.query()) || undefined;
     const people = kind !== 'NOTIFICATIONS';
-    /* Round 9 (`fast`, 6.13): the whole list of people, nothing narrowed, starts with the chats pinned for the team. */
+    /* Optional query flags, as in native Mail. Ask with the first page even before the summary is in.
+       A server without pins still supplies the ordinary rows. */
     const category = q ? null : this.serverCategory();
-    const pins = people && !q && !category && kind === 'ALL' && this.show() === 'ALL' && this.mailboxId() === null && this.store.can('fast');
+    const pins = people && !q && !category && kind === 'ALL' && this.show() === 'ALL' && this.mailboxId() === null;
     const period = q && this.find.files() ? this.find.period() : null;
     return {
       scope: people ? 'people' : 'notifications', filter: this.show(), kind: people ? kind : 'ALL',
@@ -1527,11 +1516,6 @@ export class InboxPage {
       /* Van mij / Van hen narrow the mails found on the server (fix round): not only among the newest twenty. */
       direction: (q && this.find.files() ? this.find.direction() : null) ?? undefined,
     };
-  }
-
-  /** The list in view was asked without the pinned chats, which the question of now would bring (`fast` came later). */
-  private pinsMissing(): boolean {
-    return !!this.shown && !this.shown.withPinned && !!this.listQuery().withPinned;
   }
 
   /** The pinned chats first (oldest pin first, as the server gives them), their keys left out of the rows below (be-contract 8.2). */
