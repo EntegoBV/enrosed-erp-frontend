@@ -131,6 +131,93 @@ the workspaces. All CSS lives in one global partial,
   finance-legacy, files-workspace / files-phone, purchase-payments,
   purchase-phone.
 
+## Desk kit (2026-12-21)
+
+The owner asked for "echt desktop like experience. componenten enzo popups": on a computer the ERP should measure and
+behave like a desktop application. Two earlier rounds that re-laid out screens were turned down, so this is a layer on
+the component level only: no screen shows other information, or the same information in another place, than without
+it, and it adds no words.
+
+**What it is.** Two artefacts that hook onto the markup the app already draws, plus a little wiring:
+
+- `src/styles/desk.scss` + `src/styles/desk/_*.scss` -> `desk.css`, a bundle of its own (angular.json, `inject:false`,
+  like `host-r5`). It is linked from the `<body>` of `index.html`, before `<app-root>`: outside the initial bundle, and
+  after every other sheet in the cascade (Angular appends component styles to `<head>`), so a kit rule wins a tie.
+- `src/app/desk/desk-kit.ts` + `desk-*.ts` -> one lazy chunk, started by `main.ts`. Framework-free on purpose: plain
+  delegated listeners on the document, no Angular import and no import from the rest of the app. It reads markup
+  (`.overlay > .sheet` is a dialog, `.cm` a menu) and never calls into components, so no feature file knows the kit.
+- A script in `index.html` marks the device before the first paint; `shared/appearance-control.ts` shows
+  "Desktop: nieuw / Desktop: klassiek" on such a device (`localStorage['enrosed.deskKit'] = 'off'`): the owner's own
+  way back, and the first thing to try when a desk screen looks wrong.
+
+**When it applies.**
+
+- `<html data-desk-device>`: `(min-width: 680px) and (hover: hover) and (pointer: fine)`, not the native host, and not
+  switched off. A phone, an iPhone Duo in every pose and a touch tablet never match. This is narrower than `DESK_MEDIA`
+  on purpose: compact controls are for a mouse.
+- `<html data-desk>`: that, and a staff screen of the ERP: the shell without `shell--bare`. The login page, a
+  customer's quote, the partner portal, the terms for a visitor and the Mail app stay out. `index.html` makes a first
+  guess (a staff session and the address, followed through the Navigation API); `app/desk/desk-screen.ts` keeps it
+  right from the shell's class once the app runs, and only while `desk.css` really has rules. If the chunk does not
+  arrive, `main.ts` takes the guess back (`data-desk-kit="failed"`).
+- Every style rule goes through `desk/_scope.scss` (`@media screen { :root[data-desk] { … } }`), every behaviour asks
+  `deskOn()` when its event arrives, and what a behaviour holds on the page (a tip and the title it set aside, a
+  panel's place, a measure on `<html>`) is given back through `onDeskChange()` when the kit stops applying. Without
+  the attribute neither file does anything; print is never touched.
+
+**What it does.**
+
+- Controls (`_base`, `_controls`): one compact scale, 32 px with 13 px text (small 28 px); chrome is not selectable
+  text and drags no ghost; one keyboard ring; native controls in the accent; thin scrollbars; hover, disabled and
+  read-only looks for fields, written to lose to any look a feature gave its own.
+- Dialogs (`_dialogs`, `desk-dialogs.ts`): every `<app-sheet>` is a window. A dim without blur; the title bar moves it
+  (by `left`/`top`, a double click puts it back); the first focus goes to the first field in view when one stray key can
+  do no harm there (an empty line of text, a search box, a customer or country picker), else to the dialog itself, and
+  never to the ×; a click beside a dialog that stays answers with a ring; Cmd/Ctrl+Enter presses the one
+  main button of the top dialog (never a danger button, never under the 3D view, the lightbox or another layer). The
+  confirm question is a narrow alert and keeps the app's first focus on Annuleren, for every question: many that are not
+  marked `danger` still issue, book or give access. Meldingen and Tabel aanpassen open as a panel at their control (the list `LIGHT`:
+  a sheet joins it only after it was looked at). The photo lightbox answers Escape and the arrow keys.
+- Menus (`_menus`, `desk-menus.ts`): the row menu as a desktop menu (28 px items, one highlight for mouse and keys,
+  type-ahead, the row a menu is about stays marked); a right-click on a Voorraad, Douane or "Te doen" row opens that
+  row's own ⋯ menu (`ROW_MENUS`); the other small panels share one look.
+- Tooltips (`_tooltips`, `desk-tooltips.ts`): one small tip from the `title` the app already wrote, or the
+  `aria-label` of an icon-only control. Never for a whole row (the browser's own late hint keeps serving those).
+  While a tip shows, the element's title is left as an EMPTY attribute, not removed.
+- Keys and lists (`_lists`, `desk-keys.ts`): arrow keys walk a list that has no keys of its own; Cmd/Ctrl+S never opens
+  "Save page as"; a held Enter does not run on from a button into what it opened; the wheel scrolls the form and never
+  steps the number field that has the focus. The row gestures of Verkoop and
+  Inkoop (two-finger swipe, mouse hold) are the app's own and are not touched.
+- Shell (`_shell`, `desk-shell.ts`): the recent strip gives every label its room (the × of a previous page comes over
+  its icon after a short rest; a middle click closes); toasts never cover a dialog's foot buttons; the fixed action bar
+  keeps inside the page card.
+- Areas (`_area-sales`, `_area-purchasing-products`, `_area-money-home`, `_area-workspaces-settings`): what only one
+  area needs: finger-sized controls with a feature's own class, a popup that scrolled long while the window had room,
+  a control drawn over text at 1070 px.
+
+**Rules for who changes it.**
+
+- A kit rule outranks the app's own state and variant rules for the property it sets (`:disabled`, `--primary`,
+  `app-sheet.mo-leaving …`): set only what the kit means to own, and restate the app's states where it sets
+  `animation`, `background`, `box-shadow` or `opacity` on a shared class (`desk/_dialogs.scss` restates leaving).
+  A default that must lose to every feature look is written with `:where()`.
+- `!important` only on measures (min-height, height, padding-block, font-size) of the compact scale in
+  `desk/_controls.scss` (about 220 rules in feature files restate phone sizes, up to ID specificity) and in an area
+  partial that answers it. Never on a look.
+- Colours from the tokens of `_materials.scss` (dark appearance and the themes follow); the kit's own measures are
+  the `--dk-*` of `desk/_tokens.scss`. Never `@use` a partial that emits app rules from the kit.
+- A shared partial names an area's class only where one rule serves several areas (the scrolling chip rows, the inline
+  field rows); an area rule names its place (the feature's host element).
+- A dragged dialog moves by `left`/`top`, never by a transform (the trap rule of the workspace kit).
+- Nothing the kit draws may match the overlay registries (`.overlay, .cm, [data-kit-overlay], .toast, [role=dialog]`).
+- The kit never keeps a pointer or wheel event from the app, and never presses a control the user could not press.
+- `desk.css` has no hash in its name, so a release that changes only that file renames nothing and an open tab would
+  not load it: raise `DESK_STYLES_VERSION` in `app/desk/desk-kit.ts` with every change under `styles/desk*`.
+- One feature hook: the give-way rule for "Versturen met AI" knows that sheet by `data-panel` on its `.qa`.
+- New desk-level UI work belongs here, not in a feature's phone styles. It is checked at 1070 x 800 (the owner's
+  window) and 1440 x 900, in the dark appearance, with "Klassiek", and by proof that a phone pose carries neither
+  attribute on `<html>`.
+
 ## Shell and motion (redesign foundation, 2026-10-16)
 
 The foundation of the 2026-10-16 redesign (contract:
