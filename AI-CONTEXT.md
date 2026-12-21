@@ -8609,3 +8609,16 @@ camera and panel handle both workflows. Standalone totals have no target. Order 
 creates a new concept for a customer or fills a selected empty concept, then provides a link to the
 confirmed order. The order number and original tally remain in Gekoppeld. Counting alone does not
 invalidate the shared ERP lists or photos. The ORDER command refreshes them as an ordinary sales write.
+
+## Customer company checks (2026-12-21)
+
+Klanten has a direct Bedrijfscheck on every row and a separate card near the top of the selected customer
+and edit form. Search accepts formatted VAT numbers. GET loads a saved snapshot, even for an old customer
+without a website request. An explicit action starts or refreshes the check. Website intake still starts
+its own checks. The research panel is independent of Inzicht and works with zero sales documents.
+The current report alone offers field-level differences and an explicit handoff to the customer form.
+A new or changed identity can check a draft VAT number before saving. Overnemen only patches the draft.
+Opslaan retains the existing edit workflow. Older reports are read-only. No checks go into browser storage.
+On a pending login request the Nieuwe klant aanmaken form supports optional street, postal code and town.
+Overnemen can fill the selected differences when the draft still matches the original application. Changing
+that identity offers the number-only preview instead. No action on a proposal can grant access or send mail.

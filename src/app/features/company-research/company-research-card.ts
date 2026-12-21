@@ -1,4 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, viewChild, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Customer } from '../../core/api/models';
+import { CompanyPatch, CompanySuggestionPanel } from './company-suggestion';
 import { Subscription } from 'rxjs';
 import { Auth } from '../../core/api/auth';
 import { CompanyResearchApi, ResearchKind, ResearchView, VatState } from '../../core/api/company-research-api';
@@ -13,13 +15,14 @@ const VAT: Record<VatState, string> = {
 @Component({
   selector: 'app-company-research',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DateTimeNlPipe, DateNlPipe],
+  imports: [CompanySuggestionPanel, DateTimeNlPipe, DateNlPipe],
   template: `
-    @let result = kind() === 'CUSTOMER' ? saved() : view();
+    @let result = historic() ?? view();
+    @let account = customer();
     @let data = result?.report;
-    @if (result?.state !== 'SKIPPED' && result?.state !== 'OFF') {
-      <section class="research" aria-label="Bedrijfscheck" [class.compact]="compact()">
-        <button type="button" class="summary" (click)="expanded.set(!expanded())"
+    @if (kind() === 'CUSTOMER' || (result?.state !== 'SKIPPED' && result?.state !== 'OFF')) {
+      <section class="research" aria-label="Bedrijfscheck" [class.compact]="compact()" [class.dossier]="kind() === 'CUSTOMER'">
+        <button type="button" #heading class="summary" (click)="expanded.set(!expanded())"
                 [attr.aria-expanded]="expanded()">
           <span class="title">
             <svg width="19" height="19" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -27,16 +30,19 @@ const VAT: Record<VatState, string> = {
               <path d="M4 20V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v4M2 20h8M8 7h1m3 0h1m-5 4h1m-1 4h1"/>
               <circle cx="16" cy="15" r="4.3"/><path d="m19.2 18.2 3 3"/>
             </svg>
-            {{ kind() === 'CUSTOMER' ? 'Bewaarde bedrijfscheck' : 'Bedrijfscheck' }}
+            Bedrijfscheck
           </span>
+          @if (kind() === 'CUSTOMER' && !data && !busy() && !expanded()) {
+            <span class="brief">{{ problem() || 'Btw, adres, activiteit en jaarcijfers' }}</span>
+          }
           @if (data) {
             <span class="state" [class.valid]="data.vat.status === 'VALID' && !data.warnings.length"
-                  [class.caution]="data.warnings.length || data.vat.status === 'FORMAT'">
-              {{ data.vat.nameMatch === 'DIFFERENT' ? 'Btw geldig · naam wijkt af' : vatLabels[data.vat.status] }}
+                  [class.caution]="data.identityConflict || data.warnings.length || data.vat.status === 'FORMAT'">
+              {{ data.vat.countryMismatch ? 'Btw-land wijkt af' : data.identityConflict ? 'Naam wijkt af' : data.vat.nameMatch === 'DIFFERENT' ? 'Naam wijkt af' : vatLabels[data.vat.status] }}
             </span>
           }
           @if (!expanded() && data?.warnings?.length) { <span class="attention">Controle nodig</span> }
-          @if (kind() === 'CUSTOMER' && result?.startedAt) { <span class="brief">{{ result?.startedAt | dateTimeNl }}</span> }
+          @if (kind() === 'CUSTOMER' && result?.startedAt) { <span class="brief">{{ historic() ? 'Eerdere controle' : busy() ? 'Gestart' : 'Bewaard' }} · {{ result?.startedAt | dateTimeNl }}</span> }
           @if (!expanded() && data?.founded) { <span class="brief">Sinds {{ data?.founded?.text }}</span> }
           @if (!expanded() && data?.turnover; as turnover) {
             <span class="brief">Omzet {{ turnover.year }} · {{ turnover.amount }}</span>
@@ -44,7 +50,7 @@ const VAT: Record<VatState, string> = {
           @if (busy() || problem()) {
             <span class="progress" role="status">
               @if (busy()) { <i aria-hidden="true"></i> }
-              {{ problem() ? 'Niet bijgewerkt' : data ? 'Onderzoek loopt…' : 'Gegevens ophalen…' }}
+              {{ problem() ? 'Niet bijgewerkt' : result?.state === 'RUNNING' ? data?.aiState === 'PENDING' ? 'AI zoekt bronnen…' : 'Controle loopt…' : 'Gegevens ophalen…' }}
             </span>
           }
           <svg class="chevron" aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none"
@@ -52,10 +58,43 @@ const VAT: Record<VatState, string> = {
         </button>
         @if (expanded()) {
           <div class="inside">
-            @if (problem()) {
-              <div class="note" role="status">{{ problem() }}
-                <button class="retry" type="button" (click)="start(false)">Opnieuw laden</button>
+            @if (historic()) {
+              <div class="note">Je bekijkt een eerdere controle.
+                <button class="retry" type="button" (click)="historic.set(null)">Terug naar de laatste controle</button>
               </div>
+            } @else if (problem()) {
+              <div class="note" role="status">{{ problem() }}
+                @if (result?.state !== 'OFF') {
+                  <button class="retry" type="button" (click)="retry()">Opnieuw laden</button>
+                }
+              </div>
+            }
+            @if (kind() === 'CUSTOMER' && result?.state === 'NONE') {
+              @let basis = result?.basis;
+              <div class="intro">
+                <strong>{{ basis?.company || account?.company || 'Bedrijfsnaam ontbreekt' }}</strong>
+                <span class="detail">{{ basis?.country }} @if (basis?.number) { · {{ basis?.number }} }</span>
+                @if (basis?.issue; as issue) {
+                  <p class="attention">{{ vatLabels[issue] }}. @if (basis?.canSearchName) { We zoeken op bedrijfsnaam. }</p>
+                }
+                @if (basis?.countryMismatch) { <p class="attention">Het btw-land verschilt van het land op de klantfiche.</p> }
+                @if (basis?.issue && !basis?.canSearchName) {
+                  <p>Vul een bedrijfsnaam of een bruikbaar btw-nummer in op de klantfiche.</p>
+                  @if (!editing()) { <button type="button" class="run" (click)="edit.emit()">Klantfiche bewerken</button> }
+                } @else {
+                  @if (basis?.issue) {
+                    <p>Zoek de activiteit en het oprichtingsjaar in openbare bronnen.</p>
+                  } @else {
+                    <p>Controleer het btw-nummer en zoek het officiële adres, de activiteit, het startjaar en de jaarcijfers.</p>
+                  }
+                  <button type="button" class="run" (click)="start('open')" [disabled]="busy()">
+                    {{ basis?.issue ? 'Zoek op bedrijfsnaam' : 'Start bedrijfscheck' }}
+                  </button>
+                  <p class="detail">De controle wordt automatisch bewaard bij deze klant.</p>
+                }
+              </div>
+            } @else if (result?.state === 'RUNNING') {
+              <p class="hint" role="status">Je kunt dit venster sluiten. De controle loopt verder en wordt automatisch bewaard.</p>
             }
             @if (data) {
               @if (data.warnings.length) {
@@ -65,7 +104,7 @@ const VAT: Record<VatState, string> = {
               }
               <div class="identity">
                 <div>
-                  <span class="label">{{ kind() === 'SALE' ? 'Klant op de order' : kind() === 'CUSTOMER' ? 'Bij opgeslagen klant' : 'Op de aanvraag' }}</span>
+                  <span class="label">{{ kind() === 'SALE' ? 'Klant op de order' : kind() === 'CUSTOMER' ? 'Op de klantfiche' : 'Op de aanvraag' }}</span>
                   <strong>{{ data.company || 'Naam ontbreekt' }}</strong>
                   @if (data.vat.number) { <span class="detail">{{ data.vat.number }}</span> }
                 </div>
@@ -73,49 +112,104 @@ const VAT: Record<VatState, string> = {
                   <div>
                     <span class="label">Naam bij dit nummer</span>
                     <strong>{{ data.vat.name || data.registry?.name || (busy() ? 'Bezig…' : 'Niet beschikbaar') }}</strong>
-                    @if (data.vat.nameMatch === 'MATCH') { <span class="match">Naam komt overeen</span> }
+                    @if (!data.identityConflict && data.vat.nameMatch === 'MATCH') { <span class="match">Naam komt overeen</span> }
                   </div>
                 }
               </div>
-              <div class="figures">
-                <div>
-                  <span class="label">{{ data.registry?.startDate ? 'Startjaar register' : 'Oprichtingsjaar' }}</span>
-                  <strong [class.missing]="!data.founded">{{ data.founded?.text || unknown() }}</strong>
-                  @if (data.founded; as year) {
-                    <a [href]="year.url" rel="noopener noreferrer" target="_blank">{{ year.source }} ↗</a>
-                  }
+              @if (data.registry; as registry) {
+                @if (registry.state === 'FOUND') {
+                  <div class="registration">
+                    @if (data.identityConflict) { <b>Registratie bij dit nummer</b> }
+                    <div class="label">
+                      {{ registry.registration || registry.source }}
+                      @if (registry.situation) { · {{ registry.situation === 'ACTIVE' ? 'Actief' : 'Niet actief' }} }
+                      @if (registry.startDate) { · {{ registry.startDate | dateNl }} }
+                    </div>
+                    @if (registry.legalForm) { <p>{{ registry.legalForm }}</p> }
+                    @if (registry.activity) { <p>{{ registry.activity }}</p> }
+                    <a [href]="registry.url" target="_blank" rel="noopener noreferrer">{{ registry.source }} ↗</a>
+                  </div>
+                }
+              }
+              @if (!data.identityConflict) {
+                <div class="figures">
+                  <div>
+                    <span class="label">{{ data.registry?.startDate ? 'Startjaar register' : 'Oprichtingsjaar' }}</span>
+                    <strong [class.missing]="!data.founded">{{ data.founded?.text || unknown() }}</strong>
+                    @if (data.founded; as year) {
+                      <a [href]="year.url" rel="noopener noreferrer" target="_blank">{{ year.source }} ↗</a>
+                    }
+                  </div>
+                  <div>
+                    <span class="label">Jaaromzet @if (data.turnover) { · {{ data.turnover.year }} }</span>
+                    <strong [class.missing]="!data.turnover">{{ data.turnover?.amount || unknown() }}</strong>
+                    @if (data.turnover; as revenue) {
+                      <a [href]="revenue.url" rel="noopener noreferrer" target="_blank">{{ revenue.source }} ↗</a>
+                    }
+                  </div>
                 </div>
-                <div>
-                  <span class="label">Jaaromzet @if (data.turnover) { · {{ data.turnover.year }} }</span>
-                  <strong [class.missing]="!data.turnover">{{ data.turnover?.amount || unknown() }}</strong>
-                  @if (data.turnover; as revenue) {
-                    <a [href]="revenue.url" rel="noopener noreferrer" target="_blank">{{ revenue.source }} ↗</a>
-                  }
-                </div>
-              </div>
-              @if (data.activity; as activity) {
-                <div class="activity">
-                  <div class="ai-head"><b>AI</b> Activiteit</div>
-                  <p>{{ activity.text }}</p>
-                  <a [href]="activity.url" rel="noopener noreferrer" target="_blank">{{ activity.source }} ↗</a>
-                </div>
-              } @else if (data.aiState !== 'PENDING') {
-                <p class="hint">{{ aiHint(data.aiState) }}</p>
+                @if (data.accounts?.length) {
+                  <details class="evidence accounts">
+                    <summary>Jaarcijfers · {{ data.accounts?.length }} {{ data.accounts?.length === 1 ? 'boekjaar' : 'boekjaren' }}</summary>
+                    @for (book of data.accounts; track book.year) {
+                      <div class="book">
+                        <div><b>{{ book.year }}</b><a [href]="book.url" rel="noopener noreferrer" target="_blank">{{ book.source }} ↗</a></div>
+                        <div><span>Omzet</span><strong>{{ book.turnover || 'Niet vermeld' }}</strong></div>
+                        @if (book.netResult) { <div><span>Nettoresultaat</span><strong>{{ book.netResult }}</strong></div> }
+                        @if (book.equity) { <div><span>Eigen vermogen</span><strong>{{ book.equity }}</strong></div> }
+                      </div>
+                    }
+                  </details>
+                }
+                @if (data.activity; as activity) {
+                  <div class="activity">
+                    <div class="ai-head"><b>AI</b> Activiteit</div>
+                    <p>{{ activity.text }}</p>
+                    <a [href]="activity.url" rel="noopener noreferrer" target="_blank">{{ activity.source }} ↗</a>
+                  </div>
+                } @else if (data.aiState !== 'PENDING') {
+                  <p class="hint">{{ aiHint(data.aiState) }}</p>
+                }
+                @if (data.market; as market) {
+                  <div class="activity">
+                    <div class="ai-head"><b>AI</b> Klanten en verkoopkanalen</div>
+                    <p>{{ market.text }}</p>
+                    <a [href]="market.url" rel="noopener noreferrer" target="_blank">{{ market.source }} ↗</a>
+                  </div>
+                }
+              }
+              @if (account && data.suggestion && !historic() && fresh() && !showingPrior()) {
+                <app-company-suggestion [customer]="account" [suggestion]="data.suggestion" [editing]="editing()"
+                    (edit)="edit.emit()" (apply)="apply.emit($event)" />
+              }
+              @if (kind() !== 'CUSTOMER' && data.suggestion; as suggestion) {
+                @if (suggestion.address || suggestion.alternative) {
+                  <div class="registration note">
+                    @if (suggestion.alternative) {
+                      <b>Btw-voorstel · {{ suggestion.vatNumber }}</b>
+                      <p>VIES bevestigt dit andere nummer op naam van {{ suggestion.company }}.</p>
+                    }
+                    @if (suggestion.address) {
+                      <b>Maatschappelijke zetel</b>
+                      <p>{{ suggestion.address }}, {{ suggestion.postalCode }} {{ suggestion.city }} · {{ suggestion.countryCode }}</p>
+                    }
+                    <a [href]="suggestion.url" target="_blank" rel="noopener noreferrer">{{ suggestion.source }} ↗</a>
+                  </div>
+                }
               }
               @if (data.registry?.state === 'FOUND' || data.vat.checkedAt) {
                 <details class="evidence">
                   <summary>Bronnen en registratie</summary>
-                  @if (data.vat.address) { <p class="detail">{{ data.vat.address }}</p> }
+                  @if (data.registry?.address) { <p>{{ data.registry?.address }}</p> }
+                  @if (data.vat.address) { <p class="detail">VIES · {{ data.vat.address }}</p> }
                   @if (data.registry; as registry) {
                     @if (registry.state === 'FOUND') {
                       <div class="registry">
-                        <div class="label">Registratie
-                          @if (registry.situation) { · {{ registry.situation === 'ACTIVE' ? 'Actief' : 'Niet actief' }} }
-                          @if (registry.startDate) { · {{ registry.startDate | dateNl }} }
-                        </div>
                         @if (registry.name && registry.name !== data.vat.name) { <b>{{ registry.name }}</b> }
-                        @if (registry.activity) { <p>{{ registry.activity }}</p> }
-                        @if (!registry.startDate) { <a [href]="registry.url" target="_blank" rel="noopener noreferrer">{{ registry.source }} ↗</a> }
+                        @if (registry.otherActivities?.length) {
+                          <p class="label">Overige activiteiten</p>
+                          @for (item of registry.otherActivities; track item) { <p>{{ item }}</p> }
+                        }
                         @if (registry.activity?.includes('NACE-BEL')) {
                           <span class="credit">Codeomschrijving van <a href="https://statbel.fgov.be/nl/over-statbel/methodologie/classificaties/nace-bel-2025" target="_blank" rel="noopener noreferrer">Statbel</a>
                           · <a href="https://statbel.fgov.be/nl/cc-40" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></span>
@@ -133,13 +227,26 @@ const VAT: Record<VatState, string> = {
             }
             @if (result && (result.startedAt || result.state === 'LIMITED')) {
               <div class="bottom">
-                <span>Intern @if (result.startedAt) { · {{ result.startedAt | dateTimeNl }} }</span>
+                <span>{{ historic() ? 'Eerdere controle' : 'Intern' }} @if (result.startedAt) { · {{ result.startedAt | dateTimeNl }} }</span>
                 @if (result.refreshAt && !busy()) {
-                  <button type="button" [disabled]="cooldown()" (click)="start(true)">
+                  <button type="button" [disabled]="cooldown()" (click)="start('refresh')">
                     {{ cooldown() ? 'Zojuist gecontroleerd' : 'Opnieuw controleren' }}
                   </button>
                 }
               </div>
+              @if (kind() === 'CUSTOMER' && !busy() && result.report && !historic()) {
+                <details class="evidence" (toggle)="loadHistory($event)">
+                  <summary>Vorige controles</summary>
+                  @if (historyError()) { <p class="hint">De historiek kon niet laden. Sluit en open de lijst opnieuw.</p> }
+                  @else if (history(); as entries) {
+                    @for (entry of entries; track entry.startedAt) {
+                      <button type="button" class="history" (click)="showPrevious(entry)">
+                        {{ entry.startedAt | dateTimeNl }} · {{ vatLabels[entry.report!.vat.status] }}
+                      </button>
+                    } @empty { <p class="hint">Geen andere controles in de afgelopen 14 dagen.</p> }
+                  } @else { <p class="hint">Controles laden…</p> }
+                </details>
+              }
             }
           </div>
         }
@@ -152,6 +259,18 @@ const VAT: Record<VatState, string> = {
     .research { margin: 16px 0; border: 1px solid var(--line); border-radius: 17px; color: var(--ink);
       overflow: hidden; background: var(--surface); font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
     .compact { margin: 10px 0; }
+    .dossier { border-color: var(--rose-line); }
+    .dossier .summary { background: var(--rose-soft); color: var(--action); }
+    .dossier .summary[aria-expanded=false] .brief:last-of-type { max-width: 100%; }
+    .intro, .registration { display: grid; gap: 5px; font-size: 13px; justify-items: start; }
+    .intro strong { font-size: 16px; }
+    .intro .run { margin: 6px 0; min-height: 44px; border-radius: 12px; padding: 9px 16px; color: white; background: var(--rose); }
+    .intro .run:disabled { opacity: .65; }
+    .history { min-height: 42px; display: block; width: 100%; text-align: left; }
+    .book { display: grid; gap: 5px; border-top: 1px solid var(--line); padding-block: 9px; }
+    .book > div { display: flex; flex-wrap: wrap; gap: 4px 8px; justify-content: space-between; font-variant-numeric: tabular-nums; }
+    .book strong { font-weight: 630; }
+    .registration { color: var(--ink-2); }
     .figures { padding-top: 12px; border-top: 1px solid var(--line); }
     p { margin: 0; }
     .summary, .bottom { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
@@ -204,7 +323,7 @@ const VAT: Record<VatState, string> = {
       .activity { padding: 10px 12px; }
       .summary { gap: 6px; padding: 12px 13px; }
       .chevron { order: 1; }
-      .brief, .progress, .attention { order: 2; }
+      .summary .brief, .summary .progress, .summary .attention { order: 2; }
       .figures { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 10px; }
       .figures strong { font-size: 16px; }
       .identity { gap: 10px; font-size: 13px; }
@@ -214,8 +333,22 @@ const VAT: Record<VatState, string> = {
   `
 })
 export class CompanyResearchCard {
-  readonly kind = input.required<ResearchKind | 'CUSTOMER'>();
-  readonly saved = input<ResearchView | null>(null);
+  readonly kind = input.required<ResearchKind>();
+  readonly customer = input<Customer | null>(null);
+  readonly editing = input(false);
+  readonly edit = output<void>();
+  readonly apply = output<CompanyPatch>();
+  readonly historic = signal<ResearchView | null>(null);
+  readonly history = signal<ResearchView[] | null>(null);
+  readonly historyError = signal(false);
+  readonly fresh = computed(() => {
+    const checkedAt = this.view()?.report?.suggestion?.checkedAt;
+    return !!checkedAt && Date.parse(checkedAt) + 86400000 > Date.now();
+  });
+  readonly showingPrior = computed(() => {
+    const value = this.view();
+    return !value || value.state === 'FAILED' || (value.state === 'RUNNING' && value.report?.aiState !== 'PENDING');
+  });
   readonly requestId = input.required<number>();
   readonly compact = input(false);
   /** A changed buyer on the same saved order invalidates what we saw. */
@@ -227,6 +360,7 @@ export class CompanyResearchCard {
   readonly problem = signal('');
   readonly cooldown = signal(false);
   readonly unknown = computed(() => this.busy() ? 'Bezig…' : 'Niet gevonden');
+  private readonly heading = viewChild<ElementRef<HTMLButtonElement>>('heading');
   private readonly research = inject(CompanyResearchApi);
   private readonly auth = inject(Auth);
   private work = new Subscription();
@@ -239,32 +373,57 @@ export class CompanyResearchCard {
       this.identity();
       this.expanded.set(!this.compact());
       this.problem.set('');
-      if (kind === 'CUSTOMER') {
-        this.view.set(null);
-        this.busy.set(false);
-        return;
-      }
       this.view.set(null);
-      if (session && id > 0) untracked(() => this.start(false));
-      cleanup(() => this.work.unsubscribe());
+      this.historic.set(null);
+      this.history.set(null);
+      this.busy.set(false);
+      if (!session || id <= 0) return;
+      untracked(() => this.start(kind === 'CUSTOMER' ? 'poll' : 'open'));
+      const updates = kind === 'CUSTOMER' ? this.research.customerUpdated.subscribe(event => {
+        if (event.id === id && event.from !== this) this.start('poll');
+      }) : null;
+      cleanup(() => { this.work.unsubscribe(); updates?.unsubscribe(); });
     });
   }
 
-  start(refresh: boolean) {
+  loadHistory(event: Event) {
+    if (!(event.target as HTMLDetailsElement).open || this.history()) return;
+    this.historyError.set(false);
+    this.work.add(this.research.previous(this.requestId()).subscribe({
+      next: rows => this.history.set(rows),
+      error: () => this.historyError.set(true),
+    }));
+  }
+
+  showPrevious(entry: ResearchView) {
+    this.historic.set(entry);
+    this.heading()?.nativeElement.scrollIntoView({block: 'nearest'});
+  }
+
+  retry() {
+    this.start(this.kind() === 'CUSTOMER' ? 'poll' : 'open');
+  }
+
+  start(action: 'open' | 'poll' | 'refresh') {
     const kind = this.kind();
-    if (kind === 'CUSTOMER') return;
+    const id = this.requestId();
     this.work.unsubscribe();
     const scope = this.work = new Subscription();
+    this.history.set(null);
+    this.historyError.set(false);
+    this.historic.set(null);
+    this.cooldown.set(false);
     this.busy.set(true);
     this.problem.set('');
     const started = Date.now();
     const load = (mode: 'open' | 'poll' | 'refresh') => {
-      const request = this.research.check(kind, this.requestId(), mode);
+      const request = this.research.check(kind, id, mode);
       scope.add(request.subscribe({
         next: result => {
           this.view.set(result);
+          if (kind === 'CUSTOMER' && mode !== 'poll') this.research.customerUpdated.next({id, from: this});
           if (result.state === 'RUNNING' && Date.now() - started < 180000) {
-            const delay = Date.now() - started < 10000 ? 1500 : 3500;
+            const delay = Date.now() - started < 10000 ? 1100 : 2700;
             const timer = setTimeout(() => load('poll'), delay);
             scope.add(() => clearTimeout(timer));
             return;
@@ -280,11 +439,11 @@ export class CompanyResearchCard {
         },
         error: () => {
           this.busy.set(false);
-          this.problem.set('De bedrijfscheck kon niet laden. De aanvraag blijft beschikbaar.');
+          this.problem.set('De bedrijfscheck kon niet laden. Probeer het opnieuw.');
         },
       }));
     };
-    load(refresh ? 'refresh' : 'open');
+    load(action);
   }
 
   aiHint(state: string) {
@@ -301,7 +460,8 @@ export class CompanyResearchCard {
       case 'RUNNING': return 'Het onderzoek duurt langer dan verwacht.';
       case 'LIMITED': return 'De limiet voor bedrijfschecks is bereikt. Probeer het later opnieuw.';
       case 'BUSY': return 'Alle controles zijn bezet. Probeer het zo opnieuw.';
-      case 'NONE': return 'De gegevens van de aanvraag zijn veranderd.';
+      case 'NONE': return this.kind() === 'CUSTOMER' ? '' : 'De gegevens van de aanvraag zijn veranderd.';
+      case 'OFF': return 'De bedrijfscheck staat tijdelijk uit.';
       case 'FAILED': return 'Het onderzoek is onderbroken.';
       default: return '';
     }

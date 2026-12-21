@@ -1,3 +1,6 @@
+import { CompanyResearchCard } from '../company-research/company-research-card';
+import { VatPreviewCard } from '../company-research/vat-preview';
+import { CompanyPatch } from '../company-research/company-suggestion';
 import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -34,7 +37,7 @@ import {
 @Component({
   selector: 'app-customer-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DossierMail, FormsModule, RouterLink, Sheet, Segmented, CountryPicker, CustomerLoginBlock, CustomerConversations, CustomerPartnerPortalRow, CustomerPartnerOriginRow, CustomerPriceBlock, CustomerAppliedPrices, CustomerInsightBlock],
+  imports: [CompanyResearchCard, VatPreviewCard, DossierMail, FormsModule, RouterLink, Sheet, Segmented, CountryPicker, CustomerLoginBlock, CustomerConversations, CustomerPartnerPortalRow, CustomerPartnerOriginRow, CustomerPriceBlock, CustomerAppliedPrices, CustomerInsightBlock],
   template: `
     <app-sheet [title]="draft().id ? 'Klant bewerken' : 'Nieuwe klant'"
                (closed)="closed.emit()">
@@ -42,6 +45,23 @@ import {
         <p class="legend"><b>*</b> verplicht · de rest kan later.</p>
         @if (draft().id && draft().partnerOrigin; as origin) {
           <app-customer-partner-origin [origin]="origin" [marked]="reviewOnSave()" [vatMissing]="vatMissing(draft().vatNumber)" (markChange)="reviewOnSave.set($event)" />
+        }
+        @if (draft().id; as id) {
+          @if (!identityChanged()) {
+            <app-company-research kind="CUSTOMER" [requestId]="id" [customer]="draft()" [editing]="true"
+                                  [compact]="!checkOpen()" (apply)="useProposal($event)" />
+          } @else {
+            <div class="partner-field check-info"><b>Bedrijfscheck</b>
+              <span>De bedrijfsgegevens zijn gewijzigd. Controleer hieronder het nummer of sla op voor een nieuwe volledige check.</span>
+            </div>
+          }
+        } @else {
+          <div class="partner-field check-info"><b>Bedrijfscheck</b>
+            <span>Vul een btw-nummer in om de officiële naam en het adres op te zoeken. Na het opslaan is de volledige check beschikbaar.</span>
+          </div>
+        }
+        @if (applied()) {
+          <p class="check-applied" role="status">Voorstel ingevuld. Controleer de velden en kies Opslaan om de wijzigingen te bewaren.</p>
         }
         <div class="partner-field cl-followup">
           <div class="cl-followup__head">
@@ -96,6 +116,9 @@ import {
             } @else {
               <span class="hint">Verplicht. Klopt het niet met het land, dan controleren we het zelf na.</span>
             }</div>
+          @if (!draft().id || identityChanged()) {
+            <app-vat-preview class="span-2" [customer]="draft()" (apply)="useProposal($event)" />
+          }
           <div class="field span-2"><label for="c-address">Adres</label>
             <input class="input" id="c-address" [ngModel]="draft().address"
                    (ngModelChange)="patch({ address: $event })" /></div>
@@ -217,6 +240,8 @@ import {
        ellipsis instead of running over its neighbours. */
     :host ::ng-deep .cl-followup .ios-seg__opt > span { min-width: 0; }
     /* No stored status: no thumb; the hint under the control says so. */
+    .check-info { display: grid; gap: 5px; font-size: 13px; }
+    .check-applied { margin: 0 0 12px; color: var(--ok); font-size: 13px; }
     .cl-followup .cl-seg--none::before { opacity: 0; }
     .cl-followup__none { margin-top: -4px; }
     .cl-touch { display: grid; border: 1px solid var(--rose-line); border-radius: 10px; background: var(--surface); overflow: hidden; }
@@ -244,6 +269,20 @@ import {
 export class CustomerSheet implements OnInit {
   /** The customer to edit, or null for a new one. */
   readonly customer = input<Customer | null>(null);
+  readonly checkOpen = input(false);
+  readonly applied = signal(false);
+  readonly identityChanged = computed(() => {
+    const saved = this.customer(), draft = this.draft();
+    return !!saved && (['company', 'countryCode', 'vatNumber', 'contact'] as const)
+      .some(key => (saved[key] ?? '').trim() !== (draft[key] ?? '').trim());
+  });
+
+  useProposal(patch: CompanyPatch) {
+    if (this.saving()) return;
+    this.patch(patch);
+    this.applied.set(true);
+    this.ui.toast('Ingevuld in de klantfiche. Nog niet opgeslagen.');
+  }
   /** What a new customer starts with (the Inbox: the name and address of the person who wrote); read once, like customer. */
   readonly prefill = input<Partial<Pick<Customer, 'company' | 'contact' | 'email' | 'phone' | 'vatNumber' | 'countryCode'>> | null>(null);
   /** Landen & vracht: listed first in the country picker, and a country outside it gets a warning. */

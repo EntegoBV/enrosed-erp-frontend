@@ -494,7 +494,7 @@ function layoutKey(order: SalesOrder): string {
                 <small>BTW-nummer: {{ customerVatNumber() || 'ontbreekt' }}</small>
                 @if (data.priced.totals.vatTreatment === 'INTRACOMMUNAUTAIR') {
                   <em class="website-review__warning">
-                    Controleer het BTW-nummer handmatig in VIES; automatische VIES-controle is nog niet aangesloten.
+                    Bekijk de VIES-controle bij Bedrijfscheck. Controleer de btw-behandeling vóór verzending.
                   </em>
                 } @else {
                   <small>Controleer klant, land en btw-behandeling.</small>

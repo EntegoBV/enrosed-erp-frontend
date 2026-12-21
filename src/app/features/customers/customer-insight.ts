@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { displayDay } from '../../shared/display-date';
-import { CompanyResearchCard } from '../company-research/company-research-card';
 import { Icon } from '../../shared/icon';
 import { DateTimeNlPipe, EurPipe } from '../../shared/pipes';
 import { orderLate } from './customer-insight-model';
@@ -11,7 +10,7 @@ import { CustomerInsightStore } from './customer-insight-store';
 @Component({
   selector: 'app-customer-insight',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CompanyResearchCard, Icon, EurPipe, DateTimeNlPipe, NgTemplateOutlet],
+  imports: [Icon, EurPipe, DateTimeNlPipe, NgTemplateOutlet],
   template: `
     @let current = state();
     @let view = current?.view();
@@ -39,11 +38,6 @@ import { CustomerInsightStore } from './customer-insight-store';
             <button type="button" (click)="current.load(true)" [disabled]="current.reading() || current.submitting()"
                     title="Alleen de cijfers opnieuw berekenen">Vernieuwen</button>
           </div>
-          @if (view.companyCheck; as check) {
-            @defer (on immediate) {
-              <app-company-research kind="CUSTOMER" [requestId]="customerId()" [compact]="true" [saved]="check" />
-            }
-          }
           @if (!figures.documents) {
             <p class="quiet">Nog geen offerte of factuur voor deze klant.</p>
           } @else {

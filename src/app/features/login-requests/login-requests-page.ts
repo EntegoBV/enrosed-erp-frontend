@@ -1,5 +1,7 @@
+import { CompanySuggestionPanel } from '../company-research/company-suggestion';
+import { VatPreviewCard } from '../company-research/vat-preview';
 import { CompanyResearchCard } from '../company-research/company-research-card';
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -33,7 +35,7 @@ const SEGMENTS: SegmentOption[] = [
   { id: 'afgewezen', label: 'Afgewezen' },
 ];
 
-const EMPTY_DRAFT: NewCustomerDraft = { company: '', vatNumber: '', countryCode: '', contact: '', phone: '', language: 'NL' };
+const EMPTY_DRAFT: NewCustomerDraft = { address: '', postalCode: '', city: '', company: '', vatNumber: '', countryCode: '', contact: '', phone: '', language: 'NL' };
 
 /**
  * Website visitors ask for a login; nobody gets one without a decision here.
@@ -45,7 +47,7 @@ const EMPTY_DRAFT: NewCustomerDraft = { company: '', vatNumber: '', countryCode:
 @Component({
   selector: 'app-login-requests-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CompanyResearchCard, FormsModule, RouterLink, PageHeader, Segmented, Skeleton, Sheet, DateNlPipe, DateTimeNlPipe],
+  imports: [CompanySuggestionPanel, VatPreviewCard, CompanyResearchCard, FormsModule, RouterLink, PageHeader, Segmented, Skeleton, Sheet, DateNlPipe, DateTimeNlPipe],
   template: `
     <app-page-header title="Login-aanvragen" [subtitle]="subtitle()" />
 
@@ -322,6 +324,21 @@ const EMPTY_DRAFT: NewCustomerDraft = { company: '', vatNumber: '', countryCode:
                               <option [value]="option.code">{{ option.name }}</option>
                             }
                           </select></div>
+                        @if (proposal(); as suggestion) {
+                          <app-company-suggestion class="span-2" [suggestion]="suggestion" [customer]="draft()" [editing]="true"
+                                                  [application]="true" (apply)="patch($event)" />
+                        } @else if (draft().vatNumber) {
+                          <app-vat-preview class="span-2" [customer]="draft()" [application]="true" (apply)="patch($event)" />
+                        }
+                        <div class="field span-2"><label for="lr-address">Straat en huisnummer</label>
+                          <input class="input" id="lr-address" maxlength="255" [ngModel]="draft().address"
+                                 (ngModelChange)="patch({ address: $event })" /></div>
+                        <div class="field"><label for="lr-zip">Postcode</label>
+                          <input class="input" id="lr-zip" maxlength="32" [ngModel]="draft().postalCode"
+                                 (ngModelChange)="patch({ postalCode: $event })" /></div>
+                        <div class="field"><label for="lr-city">Plaats</label>
+                          <input class="input" id="lr-city" maxlength="150" [ngModel]="draft().city"
+                                 (ngModelChange)="patch({ city: $event })" /></div>
                         <div class="field"><label for="lr-contact">Contactpersoon</label>
                           <input class="input" id="lr-contact" [ngModel]="draft().contact"
                                  (ngModelChange)="patch({ contact: $event })" /></div>
@@ -551,6 +568,14 @@ export class LoginRequestsPage {
   readonly searching = signal(false);
   readonly query = signal('');
   readonly draft = signal<NewCustomerDraft>(EMPTY_DRAFT);
+  private readonly research = viewChild(CompanyResearchCard);
+  readonly proposal = computed(() => {
+    const record = this.detail()?.request, check = this.research(), draft = this.draft();
+    if (!record || !check || check.requestId() !== record.id || !check.fresh() || check.showingPrior()) return null;
+    const initial = draftFromRequest(record);
+    if (draft.company !== initial.company || draft.vatNumber !== initial.vatNumber || draft.countryCode !== initial.countryCode) return null;
+    return check.view()?.report?.suggestion ?? null;
+  });
   /** The optional internal note for a rejection. */
   readonly note = signal('');
   private readonly customers = signal<Customer[]>([]);

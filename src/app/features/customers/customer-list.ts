@@ -1,3 +1,4 @@
+import { CompanyResearchCard } from '../company-research/company-research-card';
 import { QuickAdd } from '../../shared/quick-add';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterRenderEffect, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -31,7 +32,7 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
 @Component({
   selector: 'app-customer-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [QuickAdd, Skeleton, FormsModule, PageHeader, Segmented, CustomerSheet, CustomerInspector, Sheet, LoadError],
+  imports: [CompanyResearchCard, QuickAdd, Skeleton, FormsModule, PageHeader, Segmented, CustomerSheet, CustomerInspector, Sheet, LoadError],
   template: `
     <app-page-header title="Klanten" [large]="side() ? false : undefined"
                      [subtitle]="filtered().length === 1 ? '1 klant' : filtered().length + ' klanten'">
@@ -42,7 +43,7 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
 
     <div class="content" [class.cl-side]="side()">
       <div class="search-bar">
-        <input class="input" type="search" aria-label="Klanten zoeken" placeholder="Zoek op bedrijf, contact of stad…"
+        <input class="input" type="search" aria-label="Klanten zoeken" placeholder="Zoek op bedrijf, btw, contact of stad…"
                [ngModel]="query()" (ngModelChange)="query.set($event)" />
       </div>
 
@@ -110,7 +111,8 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
                 <!-- Phone: the stamp reads under the place; in the narrow end column it broke over two lines and squeezed the name. -->
                 @if (customerSince(customer.createdAt); as since) { <div class="list-item__meta cl-since cl-since--body">{{ since }}</div> }
               </div>
-              <div class="list-item__end list-item__end--stacked">
+            </button>
+            <div class="list-item__end list-item__end--stacked">
                 @if (statusTone(customer.crmStatus); as tone) {
                   <span [class]="'badge badge--' + tone">{{ crmStatusLabel(customer.crmStatus) }}</span>
                 }
@@ -125,8 +127,15 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
                     @if (pills.more) { <span class="wk-pill tone-grey">+{{ pills.more }}</span> }
                   </span>
                 }
-              </div>
-            </button>
+              <button type="button" class="cl-check" [attr.aria-label]="'Bedrijfscheck voor ' + customer.company"
+                      (click)="checking.set(customer)">
+                <svg width="15" height="15" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                     stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8">
+                  <path d="M4 20V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v4M2 20h8M8 7h1m3 0h1m-5 4h1m-1 4h1"/>
+                  <circle cx="16" cy="15" r="4.3"/><path d="m19.2 18.2 3 3"/>
+                </svg>Bedrijfscheck
+              </button>
+            </div>
           </div>
         } @empty {
           @if (loading()) {
@@ -140,7 +149,7 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
       @if (selectedCustomer(); as customer) {
         <aside #preview class="cl-inspector" aria-label="Geselecteerde klant" [attr.tabindex]="side() ? 0 : null">
           <app-customer-inspector [customer]="customer" [choices]="side() ? filtered() : null"
-                                  (picked)="previewCustomer($event)" (edit)="open(customer)" />
+                                  (picked)="previewCustomer($event)" (edit)="open(customer)" (review)="review(customer)" />
         </aside>
       }
       </div>
@@ -151,13 +160,20 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
 
     @if (phoneCustomer(); as customer) {
       <app-sheet title="Klantgegevens" variant="ios" (closed)="phoneCustomer.set(null)">
-        <app-customer-inspector body [customer]="customer" [showEdit]="false" />
+        <app-customer-inspector body [customer]="customer" [showEdit]="false" (review)="review(customer)" />
         <button foot class="btn btn--primary" type="button" (click)="phoneCustomer.set(null); open(customer)">Bewerken</button>
       </app-sheet>
     }
 
+    @if (checking(); as customer) {
+      <app-sheet [title]="customer.company" variant="ios" (closed)="checking.set(null)">
+        <app-company-research body kind="CUSTOMER" [requestId]="customer.id!" [customer]="customer" (edit)="review(customer)" />
+        <button foot type="button" class="btn btn--primary" (click)="review(customer)">Klantfiche bewerken</button>
+      </app-sheet>
+    }
+
     @if (sheet(); as open) {
-      <app-customer-sheet [customer]="open.customer" [countries]="countries()"
+      <app-customer-sheet [customer]="open.customer" [countries]="countries()" [checkOpen]="!!open.review"
                           (closed)="sheet.set(null)" (saved)="sheetDone()" (removed)="sheetDone()" />
     }
   `,
@@ -185,6 +201,13 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
       .cl-inspector { display: block; position: sticky; top: calc(var(--appbar-h, 54px) + 12px); min-width: 0; }
       .cl-active { background: var(--rose-soft); box-shadow: inset 3px 0 var(--rose); }
     }
+    .cl-check { display: inline-flex; gap: 5px; align-items: center; justify-content: center; background: var(--rose-soft);
+      border: 1px solid var(--rose-line); padding: 5px 9px; color: var(--action); font: inherit; font-size: 12px;
+      font-weight: 670; min-height: 34px; border-radius: 10px; white-space: nowrap; cursor: pointer; }
+    .cl-check:hover { background: var(--rose-line); }
+    .cl-check:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+    .cl-side .list-item__end { margin: 6px 10px 6px 0; }
+    @media (pointer: coarse) { .cl-check { min-height: 42px; } }
     .customer-open:focus-visible { outline: 2px solid var(--rose); outline-offset: -2px; }
 
     .customer-open { display: flex; align-items: center; gap: 12px; flex: 1; align-self: stretch; min-width: 0; border: 0; background: transparent;
@@ -260,7 +283,8 @@ export class CustomerList {
   readonly status = signal<CrmStatus | 'ALLE'>('ALLE');
   readonly sort = signal<CustomerSort>(readStoredSort());
   /** The open sheet: the customer it edits, or null inside for "Nieuwe klant"; null when no sheet is open. */
-  readonly sheet = signal<{ customer: Customer | null } | null>(null);
+  readonly checking = signal<Customer | null>(null);
+  readonly sheet = signal<{ customer: Customer | null; review?: boolean } | null>(null);
   readonly loading = signal(true);
   readonly selectedId = signal<number | null>(null);
   readonly phoneCustomer = signal<Customer | null>(null);
@@ -423,6 +447,12 @@ export class CustomerList {
       more: Math.max(0, all.length - MARKS_SHOWN),
       title: ticked.map((touchpoint) => `${touchpointLabel(touchpoint.kind)} · ${touchpointStamp(touchpoint, year)}`).join('\n'),
     };
+  }
+
+  review(customer: Customer) {
+    this.checking.set(null);
+    this.phoneCustomer.set(null);
+    this.sheet.set({customer, review: true});
   }
 
   open(customer: Customer | null): void {

@@ -26,6 +26,9 @@ export type LoginChoice =
   | { kind: 'new' };
 
 export interface NewCustomerDraft {
+  address: string;
+  postalCode: string;
+  city: string;
   company: string;
   vatNumber: string;
   countryCode: string;
@@ -185,6 +188,7 @@ export function newLinkMarker(request: Pick<LoginRequest, 'laterSubmissions'>): 
 
 export function draftFromRequest(request: LoginRequest): NewCustomerDraft {
   return {
+    address: '', postalCode: '', city: '',
     company: request.companyName ?? '', vatNumber: request.vatNumber ?? '',
     countryCode: request.companyCountryCode ?? '', contact: request.contactName ?? '',
     phone: request.phone ?? '', language: request.language ?? 'NL',
@@ -194,6 +198,7 @@ export function draftFromRequest(request: LoginRequest): NewCustomerDraft {
 /** The new-customer form filled from one later version, never from the first request. */
 export function draftFromLater(entry: LoginRequestLaterSubmission): NewCustomerDraft {
   return {
+    address: '', postalCode: '', city: '',
     company: entry.companyName ?? '', vatNumber: entry.vatNumber ?? '',
     countryCode: entry.companyCountryCode ?? '', contact: entry.contactName ?? '',
     phone: entry.phone ?? '', language: entry.language ?? 'NL',

@@ -1,3 +1,4 @@
+import { CompanyResearchCard } from '../company-research/company-research-card';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { countryName } from '../../core/api/geo';
 import { Customer } from '../../core/api/models';
@@ -10,7 +11,7 @@ import { crmStatusLabel, customerSince } from './customer-form';
 @Component({
   selector: 'app-customer-inspector',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DossierMail, Icon, CustomerPicker, CustomerInsightBlock],
+  imports: [CompanyResearchCard, DossierMail, Icon, CustomerPicker, CustomerInsightBlock],
   styleUrl: './customer-inspector.scss',
   template: `
     @let account = customer();
@@ -34,6 +35,13 @@ import { crmStatusLabel, customerSince } from './customer-form';
           @if (account.crmStatus) { <span>{{ crmStatusLabel(account.crmStatus) }}</span> }
           @if (since(); as date) { <small>{{ date }}</small> }
         </div>
+      }
+
+      @if (account.id; as id) {
+        @defer (on viewport) {
+          <app-company-research kind="CUSTOMER" [requestId]="id" [customer]="account" [compact]="true"
+                                [identity]="checkIdentity()" (edit)="review.emit()" />
+        } @placeholder { <div>Bedrijfscheck</div> }
       }
 
       <dl>
@@ -79,6 +87,11 @@ export class CustomerInspector {
   readonly picked = output<number>();
   readonly showEdit = input(true);
   readonly edit = output<void>();
+  readonly review = output<void>();
+  readonly checkIdentity = computed(() => {
+    const {company, countryCode, vatNumber, contact} = this.customer();
+    return JSON.stringify([company, countryCode, vatNumber, contact]);
+  });
   readonly crmStatusLabel = crmStatusLabel;
   readonly since = computed(() => customerSince(this.customer().createdAt));
   readonly country = computed(() => countryName(this.customer().countryCode));

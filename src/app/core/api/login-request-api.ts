@@ -195,6 +195,9 @@ export interface LoginRequestDetail {
 export interface ApproveLoginRequest {
   customerId: number | null;
   newCustomer: {
+    address?: string;
+    postalCode?: string;
+    city?: string;
     company: string;
     vatNumber: string;
     countryCode: string;

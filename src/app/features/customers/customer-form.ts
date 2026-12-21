@@ -157,13 +157,15 @@ export function sortCustomers(list: readonly Customer[], sort: CustomerSort, cou
   }
 }
 
-/** The search over company, contact, city and country code, narrowed to one status unless ALLE. */
+/** The search over company, VAT number, contact, city and country code, narrowed to one status unless ALLE. */
 export function filterCustomers(list: readonly Customer[], query: string, status: CrmStatus | 'ALLE'): Customer[] {
   const needle = query.toLowerCase().trim();
+  const number = /\d/.test(needle) ? needle.replace(/[\s.-]/g, '') : '';
   return list.filter((customer) =>
     (status === 'ALLE' || (customer.crmStatus ?? null) === status) &&
     (!needle || [customer.company, customer.contact, customer.city, customer.countryCode]
-      .join(' ').toLowerCase().includes(needle)));
+      .join(' ').toLowerCase().includes(needle)
+      || (!!number && (customer.vatNumber ?? '').toLowerCase().replace(/[\s.-]/g, '').includes(number))));
 }
 
 const MONTHS_SHORT = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
