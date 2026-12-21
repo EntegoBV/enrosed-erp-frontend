@@ -141,6 +141,7 @@ interface ProductSwipe {
                   [disabled]="familyLoading() || familyLoadError()" (click)="openMenu('status', $event)">
             {{ statusChipLabel() }} <app-icon name="chevron-down" [size]="13" /></button>
           <div class="wk-subbar__end pl-subbar__end">
+            <a class="wk-chip" routerLink="/products/transparant" title="Transparante productfoto’s">Transparant</a>
             <ng-container *ngTemplateOutlet="displaySwitch" />
             @if (wide() && !photos()) {
               <button type="button" class="pl-display pl-detail-switch" title="Detailpaneel" aria-label="Detailpaneel"
@@ -254,6 +255,7 @@ interface ProductSwipe {
           </button>
         </div>
         <div class="ios-chips plp-chips" role="group" aria-label="Categorie en aandacht" (focusin)="revealChip($event)">
+          <a class="ios-chip" routerLink="/products/transparant">Transparant</a>
           @if (closedDuo()) {
             <button class="ios-chip plp-category" type="button" aria-haspopup="dialog" [attr.aria-expanded]="deskMenu()?.kind === 'category'"
                     [class.plp-category--active]="categoryFilter() !== null" (click)="openMenu('category', $event)">

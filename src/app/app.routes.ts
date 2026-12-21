@@ -256,6 +256,12 @@ export const routes: Routes = [
       import('./features/products/product-editor').then((m) => m.ProductEditor),
   },
   {
+    path: 'products/transparant',
+    title: 'Transparante foto’s',
+    canActivate: [authGuard],
+    loadComponent: () => import('./features/products/transparent-photos').then(m => m.TransparentPhotos),
+  },
+  {
     path: 'products/:id',
     title: 'Product',
     canActivate: [authGuard],

@@ -1,0 +1,64 @@
+<app-page-header title="Transparante foto’s">
+  <a routerLink="/products" class="btn btn--sm">Producten</a>
+</app-page-header>
+<div class="content cutouts">
+  <div class="topline">
+    <div><h1>Vrijstaande productfoto’s</h1><p>4096 × 4096 px · WebP en PNG met transparante achtergrond</p></div>
+    <details>
+      <summary>Foto’s toevoegen</summary>
+      <p>Gebruik een ERP-importpakket met artikelen.json en de vrijstaande WebP-bestanden. Nieuwe foto’s blijven intern. De bestaande fotokeuzes blijven behouden.</p>
+      <input #pick type="file" accept=".zip,application/zip" hidden (change)="prepare(pick)" />
+      <button class="btn btn--sm" type="button" [disabled]="busy()" (click)="pick.click()">Importpakket kiezen</button>
+    </details>
+  </div>
+  @if (batch().length) {
+    <section class="plan" aria-label="Foto’s klaarzetten">
+      <strong>{{ batch().length }} artikelen · {{ remaining() }} nieuw</strong>
+      <details>
+        <summary>Bekijk de koppelingen</summary>
+        <ol>@for (item of batch(); track item.productId) { <li>{{ item.sku }} · {{ item.name }} · {{ item.colour }} · #{{ item.productId }} {{ item.image ? '· al aanwezig' : '' }}</li> }</ol>
+      </details>
+      @if (processing()) {
+        <button class="btn btn--sm" type="button" (click)="stop()">Stop na deze foto</button>
+      } @else {
+        <button type="button" class="btn btn--primary" [disabled]="busy()" (click)="save()">{{ remaining() ? 'Intern toevoegen en controleren' : 'Originelen controleren' }}</button>
+        <button type="button" class="btn" [disabled]="busy()" (click)="batch.set([]); status.set('')">Sluiten</button>
+      }
+    </section>
+  }
+  <div class="tools">
+    <label>
+      <input type="search" [value]="query()" (input)="query.set($any($event.target).value)" placeholder="Zoek op artikelcode, naam of kleur" aria-label="Zoek transparante foto’s"/>
+      @if (query()) { <button type="button" (click)="query.set('')" aria-label="Zoekterm wissen">×</button> }
+    </label>
+    <span>{{ filtered().length }} van {{ files().length }}</span>
+    <button class="btn btn--primary btn--sm" type="button" [disabled]="busy() || !filtered().length" (click)="archive()">ZIP · {{ filtered().length }} WebP</button>
+  </div>
+  @if (error()) { <p class="issue" role="alert">{{ error() }} <button type="button" class="btn btn--sm" (click)="reload()">Vernieuwen</button></p> }
+  @if (status()) { <p class="notice" role="status" aria-live="polite">{{ status() }}</p> }
+  @if (report().length) { <button type="button" class="btn btn--sm" (click)="results()">Controlerapport · {{ report().length }}</button> }
+  <div class="grid">
+    @for (row of filtered(); track row.productId) {
+      @if (row.image; as image) {
+        <article>
+          <a class="photo" [routerLink]="['/products',row.productId]" [attr.aria-label]="'Artikel ' + row.sku">
+            <img [appAuthSrc]="image.smallUrl" appAuthLazy [alt]="row.name + ' · ' + row.colour" width="480" height="480" />
+          </a>
+          <div class="info">
+            <a [routerLink]="['/products',row.productId]">{{ row.sku }} ↗</a>
+            <h2>{{ row.name }}</h2>
+            <span>{{ row.colour }} · {{ image.publishedChannels.length ? 'Gepubliceerd' : 'Intern' }}</span>
+          </div>
+          <div class="actions">
+            <button type="button" [disabled]="busy()" (click)="download(row,true)" [attr.aria-label]="'PNG downloaden · '+row.sku">PNG ↓</button>
+            <button type="button" [disabled]="busy()" (click)="download(row,false)" [attr.aria-label]="'WebP downloaden · '+row.sku">WebP ↓</button>
+          </div>
+        </article>
+      }
+    } @empty {
+      @if (!busy() && !error()) {
+        <p>{{ query() ? 'Geen transparante foto voor deze zoekopdracht.' : 'Er zijn nog geen transparante 4K-foto’s toegevoegd.' }}</p>
+      } @else if (busy() && !status()) { <p role="status">Productfoto’s laden…</p> }
+    }
+  </div>
+</div>

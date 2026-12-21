@@ -247,7 +247,10 @@ export type { ReceivedContainer } from './received-containers';
           <div class="ios-group pph-group pph-places">
             @if (galleryPhotos().length) {
               @if (placeLine(); as line) { <app-product-places-line class="pph-places__line" [line]="line" /> }
-              <div class="pph-places__actions"><a class="btn btn--sm pd-photo-manage" [routerLink]="['/products', product.id, 'edit']" [queryParams]="{ tab: 'media' }">Foto’s beheren</a></div>
+              <div class="pph-places__actions">
+                <a class="btn btn--sm" routerLink="/products/transparant" [queryParams]="{ artikel: product.id }">Transparant</a>
+                <a class="btn btn--sm pd-photo-manage" [routerLink]="['/products', product.id, 'edit']" [queryParams]="{ tab: 'media' }">Foto’s beheren</a>
+              </div>
             } @else {
               <div class="pph-nophoto"><span>Nog geen foto</span>
                 <a class="btn btn--sm" [routerLink]="['/products', product.id, 'edit']" [queryParams]="{ tab: 'media' }">Foto’s toevoegen</a></div>
