@@ -8630,3 +8630,11 @@ Opslaan retains the existing edit workflow. Older reports are read-only. No chec
 On a pending login request the Nieuwe klant aanmaken form supports optional street, postal code and town.
 Overnemen can fill the selected differences when the draft still matches the original application. Changing
 that identity offers the number-only preview instead. No action on a proposal can grant access or send mail.
+
+## Saved reports and field provenance (2026-12-21)
+
+Klanten reads a single staff-only status index. Only an active investigation schedules another status read.
+Opening a dossier reads its latest saved report and offers an explicit update for an older version.
+A confirmed correction can reuse its report. Vorige controles shows up to three prior reports for that
+identity. The report distinguishes per-field sources, missing turnover, retained facts with original dates
+and optional AI interpretation. Neither a trade-name-only result nor a model recollection is VAT evidence.

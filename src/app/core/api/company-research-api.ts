@@ -5,7 +5,7 @@ import { api } from './api.config';
 
 export type ResearchKind = 'LOGIN' | 'CONTACT' | 'SALE' | 'CUSTOMER';
 export type VatState = 'PENDING' | 'VALID' | 'INVALID' | 'UNAVAILABLE' | 'FORMAT' | 'UNSUPPORTED' | 'MISSING';
-interface Fact { text: string; source: string; url: string; }
+export interface Fact { text: string; source: string; url: string; }
 
 export interface CompanySuggestion {
   company: string | null; vatNumber: string | null; countryCode: string | null;
@@ -32,7 +32,16 @@ export interface CompanyReport {
   identityConflict?: boolean;
   market?: Fact | null;
   suggestion?: CompanySuggestion | null;
-  accounts?: { year: number; turnover: string | null; netResult: string | null; equity: string | null; source: string; url: string }[];
+  accounts?: {
+    year: number; turnover: string | null; netResult: string | null; equity: string | null; source: string; url: string;
+    grossMargin?: string | null; operatingProfit?: string | null; assets?: string | null; turnoverChange?: string | null;
+  }[];
+  analysis?: {
+    products: Fact | null; channels: Fact | null; reach: Fact | null; nameActivity: Fact | null;
+    modelActivity: string | null; opportunity: string | null; question: string | null;
+    byName: boolean; accountsSearched: boolean;
+  } | null;
+  retained?: {field: string; checkedAt: string}[];
 }
 
 export interface ResearchView {
@@ -44,9 +53,10 @@ export interface ResearchView {
     countryMismatch: boolean; canSearchName: boolean } | null;
 }
 
+export interface ResearchStatus { customerId: number; checkedAt: string | null; running: boolean; }
 export interface VatPreview { vat: CompanyReport['vat']; suggestion: CompanySuggestion | null; }
 
-/** Paid research always uses a stored record. An unsaved draft can check its number in VIES only. */
+/** Paid research always uses a stored record. A draft can check its number without a paid web search. */
 @Injectable({ providedIn: 'root' })
 export class CompanyResearchApi {
   private readonly http = inject(HttpClient);
@@ -56,6 +66,10 @@ export class CompanyResearchApi {
   preview(company: string, countryCode: string, vatNumber: string) {
     return this.http.post<VatPreview>(api('/api/company-research/vat-preview'),
       { company, countryCode, vatNumber }, { timeout: 35000 });
+  }
+
+  statuses() {
+    return this.http.get<ResearchStatus[]>(api('/api/company-research/customers'), { timeout: 15000 });
   }
 
   previous(id: number) {

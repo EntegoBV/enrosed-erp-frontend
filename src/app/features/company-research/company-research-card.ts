@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, ElementRef, viewChild, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { Customer } from '../../core/api/models';
+import { CompanyAnalysis } from './company-analysis';
 import { CompanyPatch, CompanySuggestionPanel } from './company-suggestion';
 import { Subscription } from 'rxjs';
 import { Auth } from '../../core/api/auth';
@@ -15,7 +16,7 @@ const VAT: Record<VatState, string> = {
 @Component({
   selector: 'app-company-research',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CompanySuggestionPanel, DateTimeNlPipe, DateNlPipe],
+  imports: [CompanyAnalysis, CompanySuggestionPanel, DateTimeNlPipe, DateNlPipe],
   template: `
     @let result = historic() ?? view();
     @let account = customer();
@@ -97,6 +98,22 @@ const VAT: Record<VatState, string> = {
               <p class="hint" role="status">Je kunt dit venster sluiten. De controle loopt verder en wordt automatisch bewaard.</p>
             }
             @if (data) {
+              @if (result?.state === 'READY' && !historic() && !busy()) {
+                <div class="saved-line">
+                  <span>{{ kind() === 'CUSTOMER' ? 'Bewaard bij deze klant' : 'Rapport bewaard' }}</span>
+                  @if (result?.refreshAt && !data.analysis && !cooldown()) {
+                    <button class="deepen" type="button" (click)="start('refresh')">Uitgebreid onderzoeken</button>
+                  }
+                </div>
+              }
+              @if (data.retained?.length) {
+                <div class="kept">
+                  <strong>Uit de eerdere controle</strong>
+                  @for (entry of data.retained; track entry.field) {
+                    <div><span>{{ entry.field }}</span><span>{{ entry.checkedAt | dateTimeNl }}</span></div>
+                  }
+                </div>
+              }
               @if (data.warnings.length) {
                 <div class="warnings">
                   @for (warning of data.warnings; track warning) { <p>{{ warning }}</p> }
@@ -143,11 +160,21 @@ const VAT: Record<VatState, string> = {
                   <div>
                     <span class="label">Jaaromzet @if (data.turnover) { · {{ data.turnover.year }} }</span>
                     <strong [class.missing]="!data.turnover">{{ data.turnover?.amount || unknown() }}</strong>
+                    @if (data.accounts?.[0]?.turnoverChange && data.accounts?.[0]?.year === data.turnover?.year) {
+                      <span class="change">{{ data.accounts?.[0]?.turnoverChange }} tegenover {{ data.accounts![0].year - 1 }}</span>
+                    }
                     @if (data.turnover; as revenue) {
                       <a [href]="revenue.url" rel="noopener noreferrer" target="_blank">{{ revenue.source }} ↗</a>
                     }
                   </div>
                 </div>
+                @if (!busy() && !data.turnover) {
+                  <p class="hint">
+                    @if (data.accounts?.length) { In de gevonden jaarcijfers staat geen omzetbedrag. }
+                    @else if (data.analysis?.accountsSearched) { Geen verifieerbare jaaromzet gevonden in de geraadpleegde openbare bronnen. }
+                    @else { Voor deze onderneming is nog geen jaaromzet bevestigd. }
+                  </p>
+                }
                 @if (data.accounts?.length) {
                   <details class="evidence accounts">
                     <summary>Jaarcijfers · {{ data.accounts?.length }} {{ data.accounts?.length === 1 ? 'boekjaar' : 'boekjaren' }}</summary>
@@ -155,29 +182,18 @@ const VAT: Record<VatState, string> = {
                       <div class="book">
                         <div><b>{{ book.year }}</b><a [href]="book.url" rel="noopener noreferrer" target="_blank">{{ book.source }} ↗</a></div>
                         <div><span>Omzet</span><strong>{{ book.turnover || 'Niet vermeld' }}</strong></div>
+                        @if (book.turnoverChange) { <div><span>Omzet t.o.v. {{ book.year - 1 }}</span><strong>{{ book.turnoverChange }}</strong></div> }
+                        @if (book.grossMargin) { <div><span>Brutomarge</span><strong>{{ book.grossMargin }}</strong></div> }
+                        @if (book.operatingProfit) { <div><span>Bedrijfsresultaat</span><strong>{{ book.operatingProfit }}</strong></div> }
+                        @if (book.assets) { <div><span>Balanstotaal</span><strong>{{ book.assets }}</strong></div> }
                         @if (book.netResult) { <div><span>Nettoresultaat</span><strong>{{ book.netResult }}</strong></div> }
                         @if (book.equity) { <div><span>Eigen vermogen</span><strong>{{ book.equity }}</strong></div> }
                       </div>
                     }
                   </details>
                 }
-                @if (data.activity; as activity) {
-                  <div class="activity">
-                    <div class="ai-head"><b>AI</b> Activiteit</div>
-                    <p>{{ activity.text }}</p>
-                    <a [href]="activity.url" rel="noopener noreferrer" target="_blank">{{ activity.source }} ↗</a>
-                  </div>
-                } @else if (data.aiState !== 'PENDING') {
-                  <p class="hint">{{ aiHint(data.aiState) }}</p>
-                }
-                @if (data.market; as market) {
-                  <div class="activity">
-                    <div class="ai-head"><b>AI</b> Klanten en verkoopkanalen</div>
-                    <p>{{ market.text }}</p>
-                    <a [href]="market.url" rel="noopener noreferrer" target="_blank">{{ market.source }} ↗</a>
-                  </div>
-                }
               }
+              <app-company-analysis [report]="data" />
               @if (account && data.suggestion && !historic() && fresh() && !showingPrior()) {
                 <app-company-suggestion [customer]="account" [suggestion]="data.suggestion" [editing]="editing()"
                     (edit)="edit.emit()" (apply)="apply.emit($event)" />
@@ -200,6 +216,7 @@ const VAT: Record<VatState, string> = {
               @if (data.registry?.state === 'FOUND' || data.vat.checkedAt) {
                 <details class="evidence">
                   <summary>Bronnen en registratie</summary>
+                  @if (data.analysis?.accountsSearched) { <p class="detail">Ook gericht gezocht naar ontbrekende jaarcijfers of de oprichtingsdatum.</p> }
                   @if (data.registry?.address) { <p>{{ data.registry?.address }}</p> }
                   @if (data.vat.address) { <p class="detail">VIES · {{ data.vat.address }}</p> }
                   @if (data.registry; as registry) {
@@ -243,7 +260,7 @@ const VAT: Record<VatState, string> = {
                       <button type="button" class="history" (click)="showPrevious(entry)">
                         {{ entry.startedAt | dateTimeNl }} · {{ vatLabels[entry.report!.vat.status] }}
                       </button>
-                    } @empty { <p class="hint">Geen andere controles in de afgelopen 14 dagen.</p> }
+                    } @empty { <p class="hint">Geen eerdere controles bewaard voor deze bedrijfsgegevens.</p> }
                   } @else { <p class="hint">Controles laden…</p> }
                 </details>
               }
@@ -266,6 +283,13 @@ const VAT: Record<VatState, string> = {
     .intro strong { font-size: 16px; }
     .intro .run { margin: 6px 0; min-height: 44px; border-radius: 12px; padding: 9px 16px; color: white; background: var(--rose); }
     .intro .run:disabled { opacity: .65; }
+    .saved-line { color: var(--ok); font-size: 13px; font-weight: 640; display: flex; flex-wrap: wrap;
+      gap: 6px; justify-content: space-between; align-items: center; }
+    .saved-line span::before { content: '✓ '; }
+    .saved-line .deepen { background: var(--rose-soft); color: var(--action); min-height: 40px; padding: 6px 10px; border-radius: 10px; }
+    .kept { color: var(--ink-2); background: var(--surface-2); border-radius: 10px; padding: 10px 12px; font-size: 12.5px; }
+    .kept > div { display: flex; flex-wrap: wrap; gap: 2px 6px; justify-content: space-between; margin-top: 3px; }
+    .change { color: var(--ink-2); font-weight: 610; font-size: 12px; }
     .history { min-height: 42px; display: block; width: 100%; text-align: left; }
     .book { display: grid; gap: 5px; border-top: 1px solid var(--line); padding-block: 9px; }
     .book > div { display: flex; flex-wrap: wrap; gap: 4px 8px; justify-content: space-between; font-variant-numeric: tabular-nums; }
@@ -282,7 +306,7 @@ const VAT: Record<VatState, string> = {
     .title svg { color: var(--action); }
     .chevron { margin-left: auto; flex: none; }
     .summary[aria-expanded=true] .chevron { transform: rotate(180deg); }
-    .state, .ai-head b { border-radius: 8px; background: var(--surface); padding: 4px 8px; font-size: 12px; font-weight: 700; }
+    .state { border-radius: 8px; background: var(--surface); padding: 4px 8px; font-size: 12px; font-weight: 700; }
     .valid { color: var(--ok); background: var(--ok-soft); }
     .caution, .warnings { color: var(--warn); background: var(--warn-soft); }
     .attention { font-size: 12px; color: var(--warn); }
@@ -293,12 +317,7 @@ const VAT: Record<VatState, string> = {
     .identity > div, .figures > div { display: flex; flex-direction: column; align-items: start; gap: 3px; }
     .label { font-size: 12px; font-weight: 600; color: var(--muted); }
     .match { color: var(--ok); font-size: 12px; font-weight: 650; }
-    .activity, .warnings, .note { padding: 12px 14px; border-radius: 12px; }
-    .activity { background: color-mix(in srgb, var(--ai-soft) 64%, var(--surface)); }
-    .ai-head { display: flex; gap: 6px; align-items: center; color: var(--ai-ink); font-size: 13px; font-weight: 680; }
-    .ai-head b { padding: 2px 6px; font-size: 11px; background: var(--ai-ink); color: var(--surface); }
-    .activity p { margin: 6px 0; }
-    .activity a { color: var(--ai-ink); }
+    .warnings, .note { padding: 12px 14px; border-radius: 12px; }
     a { color: var(--action); text-underline-offset: 3px; text-decoration: underline; font-size: 13px; }
     .warnings { display: grid; gap: 5px; font-size: 13px; font-weight: 560; }
     .note { background: var(--surface-2); }
@@ -320,7 +339,6 @@ const VAT: Record<VatState, string> = {
       .summary .title { font-size: 14px; }
       .title svg { width: 16px; height: 16px; }
       .summary .state { font-size: 12px; }
-      .activity { padding: 10px 12px; }
       .summary { gap: 6px; padding: 12px 13px; }
       .chevron { order: 1; }
       .summary .brief, .summary .progress, .summary .attention { order: 2; }
@@ -444,15 +462,6 @@ export class CompanyResearchCard {
       }));
     };
     load(action);
-  }
-
-  aiHint(state: string) {
-    switch (state) {
-      case 'OFF': return 'AI-onderzoek staat uit.';
-      case 'UNAVAILABLE': return 'AI-onderzoek is tijdelijk niet beschikbaar.';
-      case 'SKIPPED': return 'Te weinig eenduidige bedrijfsgegevens voor een AI-beschrijving.';
-      default: return 'Geen duidelijke bron gevonden voor een AI-beschrijving.';
-    }
   }
 
   private explain(state: string): string {

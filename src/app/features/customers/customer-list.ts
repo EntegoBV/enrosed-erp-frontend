@@ -1,6 +1,9 @@
+import { CompanyResearchApi, ResearchStatus } from '../../core/api/company-research-api';
+import { Auth } from '../../core/api/auth';
+import { Subscription } from 'rxjs';
 import { CompanyResearchCard } from '../company-research/company-research-card';
 import { QuickAdd } from '../../shared/quick-add';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterRenderEffect, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, afterRenderEffect, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -133,7 +136,11 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
                      stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8">
                   <path d="M4 20V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v4M2 20h8M8 7h1m3 0h1m-5 4h1m-1 4h1"/>
                   <circle cx="16" cy="15" r="4.3"/><path d="m19.2 18.2 3 3"/>
-                </svg>Bedrijfscheck
+                </svg><span>Bedrijfscheck
+                  @if (checks().get(customer.id!); as check) {
+                    <small [class.pending]="check.running">{{ check.running ? 'Bezig…' : '✓ Bewaard' }}</small>
+                  }
+                </span>
               </button>
             </div>
           </div>
@@ -204,6 +211,8 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
     .cl-check { display: inline-flex; gap: 5px; align-items: center; justify-content: center; background: var(--rose-soft);
       border: 1px solid var(--rose-line); padding: 5px 9px; color: var(--action); font: inherit; font-size: 12px;
       font-weight: 670; min-height: 34px; border-radius: 10px; white-space: nowrap; cursor: pointer; }
+    .cl-check small { display: block; color: var(--ok); font-size: 11px; font-weight: 580; line-height: 1.35; }
+    .cl-check small.pending { color: var(--muted); }
     .cl-check:hover { background: var(--rose-line); }
     .cl-check:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
     .cl-side .list-item__end { margin: 6px 10px 6px 0; }
@@ -262,6 +271,9 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
   `,
 })
 export class CustomerList {
+  private readonly auth = inject(Auth);
+  private readonly research = inject(CompanyResearchApi);
+  protected readonly checks = signal(new Map<number, ResearchStatus>());
   private readonly sales = inject(SalesApi);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -290,6 +302,29 @@ export class CustomerList {
   readonly phoneCustomer = signal<Customer | null>(null);
 
   constructor() {
+    effect(cleanup => {
+      const session = this.auth.workspaceSession();
+      const customers = this.customers();
+      this.checks.set(new Map());
+      if (!session || !customers.length) return;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let request: Subscription | undefined;
+      const load = () => {
+        if (this.auth.workspaceSession() !== session) return;
+        clearTimeout(timer);
+        request?.unsubscribe();
+        request = this.research.statuses().subscribe({
+          next: rows => {
+            this.checks.set(new Map(rows.map(row => [row.customerId, row])));
+            if (rows.some(row => row.running)) timer = setTimeout(load, 5000);
+          },
+          error: () => { /* Keep access to the actual report even when its optional status fails. */ },
+        });
+      };
+      load();
+      const updates = this.research.customerUpdated.subscribe(load);
+      cleanup(() => { request?.unsubscribe(); updates.unsubscribe(); clearTimeout(timer); });
+    });
     // Keep an inspected record in view after jumping by name or sorting,
     // without scrolling the document or snapping the list on ordinary swipes.
     let inspected: number | null = null;
