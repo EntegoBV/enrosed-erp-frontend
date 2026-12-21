@@ -98,8 +98,8 @@ export class StudioPhotos {
     return 'ENROSED-' + row.sku + '-' + role + '-4096.' + ext;
   }
 
-  /** One source at a time. WebP is already compressed, so store its bytes directly. */
-  async zip(items: StudioPhoto[], role: StudioRole, signal: AbortSignal, progress: (count: number) => void): Promise<void> {
+  /** Download in small groups. WebP already is compressed, so store its bytes unchanged. */
+  async zip(items: StudioPhoto[], role: StudioRole, signal: AbortSignal, progress: (count: number) => void): Promise<Blob> {
     const { Zip, ZipPassThrough } = await import('fflate');
     const parts: BlobPart[] = [];
     let complete = false;
@@ -109,19 +109,24 @@ export class StudioPhotos {
       if (last) complete = true;
     });
     try {
-      for (const [index, row] of items.entries()) {
+      for (let start = 0; start < items.length; start += 3) {
         signal.throwIfAborted();
-        const combined = AbortSignal.any([signal, AbortSignal.timeout(45000)]);
-        const bytes = await (await this.master(row, role, combined)).arrayBuffer();
+        const group = items.slice(start, start + 3);
+        const buffers = await Promise.all(group.map(async row => {
+          const combined = AbortSignal.any([signal, AbortSignal.timeout(45000)]);
+          return (await this.master(row, role, combined)).arrayBuffer();
+        }));
         signal.throwIfAborted();
-        const file = new ZipPassThrough(this.filename(row, role, 'webp'));
-        zip.add(file);
-        file.push(new Uint8Array(bytes), true);
-        progress(index + 1);
+        for (const [index, bytes] of buffers.entries()) {
+          const file = new ZipPassThrough(this.filename(group[index], role, 'webp'));
+          zip.add(file);
+          file.push(new Uint8Array(bytes), true);
+          progress(start + index + 1);
+        }
       }
       zip.end();
       if (!complete) throw new Error();
-      saveBlob(new Blob(parts, { type: 'application/zip' }), 'ENROSED-' + role + '-4K-' + items.length + '.zip');
+      return new Blob(parts, { type: 'application/zip' });
     } finally { zip.terminate(); }
   }
 }

@@ -27,9 +27,13 @@ const words = (value: string): string => value.normalize('NFD').toLowerCase()
         </div>
         @if (batch(); as job) {
           <button type="button" class="btn btn--sm" (click)="cancelZip()">Stoppen · {{ job.done }}/{{ job.total }}</button>
+        } @else if (archive(); as file) {
+          <a class="btn btn--sm btn--primary" [href]="file.url" [attr.download]="file.name">
+            <app-icon name="download" [size]="16" />Download ZIP · {{ file.count }} WebP
+          </a>
         } @else {
-          <button type="button" class="btn btn--sm btn--primary" [disabled]="!filtered().length || !!saving()" (click)="downloadZip()">
-            <app-icon name="download" [size]="16" />ZIP · {{ filtered().length }} WebP
+          <button type="button" class="btn btn--sm btn--primary" [disabled]="!filtered().length || !!saving()" (click)="prepareZip()">
+            <app-icon name="download" [size]="16" />ZIP maken · {{ filtered().length }} WebP
           </button>
         }
       </header>
@@ -44,9 +48,9 @@ const words = (value: string): string => value.normalize('NFD').toLowerCase()
           <label class="find">
             <app-icon name="search" [size]="17" />
             <input type="search" aria-label="Zoek 4K-foto’s" placeholder="Zoek op naam, SKU of kleur" [value]="query()"
-              (input)="query.set($any($event.target).value)" />
+              (input)="resetDownload(); query.set($any($event.target).value)" />
           </label>
-          <select class="select" aria-label="Categorie" [value]="category()" (change)="category.set($any($event.target).value)">
+          <select class="select" aria-label="Categorie" [value]="category()" (change)="resetDownload(); category.set($any($event.target).value)">
             <option value="">Alle categorieën</option>
             @for (name of categories(); track name) { <option [value]="name">{{ name }}</option> }
           </select>
@@ -56,7 +60,7 @@ const words = (value: string): string => value.normalize('NFD').toLowerCase()
         </div>
         <div class="roles" role="group" aria-label="Soort foto">
           @for (kind of kinds(); track kind.key) {
-            <button type="button" [attr.aria-pressed]="role() === kind.key" (click)="role.set(kind.key)">
+            <button type="button" [attr.aria-pressed]="role() === kind.key" (click)="chooseRole(kind.key)">
               {{ kind.label }} <span>{{ kind.count }}</span>
             </button>
           }
@@ -160,22 +164,40 @@ export class StudioPhotoLibrary {
   readonly saving = signal('');
   readonly error = signal('');
   readonly feedback = signal('');
+  readonly archive = signal<{ url: string; name: string; count: number } | null>(null);
   private cancel: AbortController | null = null;
 
   constructor() {
     inject(ActivatedRoute).queryParamMap.pipe(takeUntilDestroyed()).subscribe(params => {
+      this.resetDownload();
       this.query.set(params.get('sku')?.slice(0, 100) ?? '');
       this.role.set(roles.find(kind => kind.key === params.get('foto'))?.key ?? 'transparant');
       this.category.set('');
     });
-    inject(DestroyRef).onDestroy(() => this.cancelZip());
+    inject(DestroyRef).onDestroy(() => this.resetDownload());
   }
 
   choices(row: StudioPhoto) {
     return row.roles.map(key => roles.find(kind => kind.key === key)!);
   }
 
+  chooseRole(role: StudioRole): void {
+    if (role === this.role()) return;
+    this.resetDownload();
+    this.role.set(role);
+  }
+
+  resetDownload(): void {
+    this.cancelZip();
+    const file = this.archive();
+    if (file) URL.revokeObjectURL(file.url);
+    this.archive.set(null);
+    this.feedback.set('');
+    this.error.set('');
+  }
+
   clear(): void {
+    this.resetDownload();
     this.query.set('');
     this.category.set('');
   }
@@ -205,21 +227,26 @@ export class StudioPhotoLibrary {
 
   cancelZip(): void { this.cancel?.abort(); }
 
-  async downloadZip(): Promise<void> {
+  async prepareZip(): Promise<void> {
     const items = this.filtered();
     if (!items.length || this.batch() || this.saving()) return;
     const controller = new AbortController();
     const label = this.label();
+    const role = this.role();
     this.cancel = controller;
     this.error.set('');
     this.feedback.set(label + ' · ZIP samenstellen…');
     this.batch.set({ done: 0, total: items.length });
     try {
-      await this.studio.zip(items, this.role(), controller.signal, done => this.batch.set({ done, total: items.length }));
-      this.feedback.set(label + ' · ZIP-download gestart met ' + items.length + ' foto’s.');
+      const blob = await this.studio.zip(items, role, controller.signal, done => this.batch.set({ done, total: items.length }));
+      controller.signal.throwIfAborted();
+      // A large archive may take longer than the browser's user-activation window.
+      // Let the user follow a real download link when the whole selection is ready.
+      this.archive.set({ url: URL.createObjectURL(blob), name: 'ENROSED-' + role + '-4K-' + items.length + '.zip', count: items.length });
+      this.feedback.set(label + ' · ZIP klaar. Kies ‘Download ZIP’ om het bestand op te slaan.');
     } catch {
       this.feedback.set(controller.signal.aborted ? 'Download gestopt.' : '');
       if (!controller.signal.aborted) this.error.set('ZIP niet voltooid. Probeer het opnieuw of kies minder foto’s.');
-    } finally { this.cancel = null; this.batch.set(null); }
+    } finally { controller.abort(); this.cancel = null; this.batch.set(null); }
   }
 }
