@@ -173,3 +173,13 @@ nav button:hover { color: var(--rose-dark); }
 
 .hero .activity-summary { color: #fff; max-width: 62ch; font-size: 14px; line-height: 1.4; font-weight: 610; margin: 9px 0 0; text-wrap: pretty; }
 @container (max-width: 425px) { .hero .activity-summary { font-size: 13px; } }
+
+.panel > a + .text-btn { display: flex; margin-top: 5px; }
+@container dossier (max-width: 535px) {
+  nav.trade-nav { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 3px; }
+  nav.trade-nav button { min-height: 36px; }
+}
+@container dossier (min-width: 536px) and (max-width: 755px) {
+  nav.trade-nav button { padding-inline: 5px; }
+  nav.trade-nav app-icon { display: none; }
+}

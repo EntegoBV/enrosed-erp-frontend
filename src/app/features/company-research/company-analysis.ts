@@ -1,3 +1,4 @@
+import { CompanyTrade } from './company-trade';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { Icon } from '../../shared/icon';
 import { CompanyReport, CustomerSource, Fact } from '../../core/api/company-research-api';
@@ -6,12 +7,11 @@ import { CompanyReport, CustomerSource, Fact } from '../../core/api/company-rese
 @Component({
   selector: 'app-company-analysis',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon],
+  imports: [Icon, CompanyTrade],
   template: `
     @let data = report();
     @let info = data.analysis;
     @let holder = info?.holder;
-    @let profile = info?.profile;
     @if (data.identityConflict && !data.vat.countryMismatch) {
       <section class="profile holder">
         <h4><b><app-icon name="bank" [size]="16"/></b>Activiteiten bij het btw-nummer</h4>
@@ -66,20 +66,7 @@ import { CompanyReport, CustomerSource, Fact } from '../../core/api/company-rese
     } @else if (data.aiState === 'PENDING') {
       <p class="notice">AI doorzoekt bedrijfswebsites, registers en publicaties…</p>
     }
-    @if (info?.opportunity || profile?.context || profile?.consideration || profile?.nextStep) {
-      <section class="interpretation">
-        <h4>Betekenis voor ENROSED <small>AI-inschatting</small></h4>
-        @if (info?.byName) { <p class="notice">Deze duiding gaat alleen over de gevonden handelsnaam.</p> }
-        @if (profile?.context) { <strong>Sectorkennis</strong><p>{{ profile?.context }}</p> }
-        @if (info?.opportunity) { <strong>Mogelijke aansluiting</strong><p>{{ info?.opportunity }}</p> }
-        @if (profile?.consideration) { <strong>Nog te toetsen</strong><p>{{ profile?.consideration }}</p> }
-        @if (profile?.nextStep) { <strong>Volgende stap</strong><p>{{ profile?.nextStep }}</p> }
-        @if (info?.question) {
-          <strong>Vraag voor het eerste gesprek</strong>
-          <p>{{ info?.question }}</p>
-        }
-      </section>
-    }
+    <app-company-trade [report]="data" />
   `,
   styles: `
     :host { display: grid; min-width: 0; gap: 12px; }
@@ -100,9 +87,6 @@ import { CompanyReport, CustomerSource, Fact } from '../../core/api/company-rese
     a { font-size: 12px; color: var(--ai-ink); text-underline-offset: 3px; text-decoration: underline; }
     p { margin: 3px 0 0; font-size: 14px; color: var(--ink); }
     small, .notice { font-size: 12.5px; font-weight: 480; color: var(--muted); }
-    .interpretation { background: linear-gradient(120deg,var(--ai-soft),color-mix(in srgb,var(--ai-soft) 55%,var(--surface))); border: 1px solid color-mix(in srgb,var(--ai-ink) 12%,transparent); border-radius: 17px; padding: 16px; }
-    .interpretation h4 { color: var(--ink); justify-content: space-between; }
-    .interpretation strong { display: block; margin-top: 10px; color: var(--rose-dark); }
     .hypothesis { background: var(--warn-soft); color: var(--warn); }
     .hypothesis small { display: block; margin-top: 6px; color: var(--warn); }
     @container (max-width: 355px) { section, .hypothesis { padding: 11px; } p { font-size: 13px; } }

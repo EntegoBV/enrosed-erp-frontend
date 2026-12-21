@@ -8681,3 +8681,12 @@ evidence. The customer form and check use theme-aware text in desktop and compac
 If the VAT holder name differs and a staff reference states a second full office for this same
 number, show both sources in the customer form. Switching address clears confirmation. The selection
 can change only street, postcode and town. No reference can change legal identity or VAT status.
+
+## International company profiles (2026-12-21)
+
+The Handel en advies action opens an explicit Handel tab for reports with trade findings or an opening
+question. The detail panel pairs source-linked operating information with a distinct AI assessment and
+an optional copyable question in the local language plus its Dutch translation. No messages are sent.
+The registration panel handles multiple establishments and UK filings. A Companies House number
+does not confirm VAT. Charts require like currencies. Average staff counts are distinct from VTE.
+Opening a dossier never starts paid enrichment. The Uitbreiden met AI action upgrades older reports.

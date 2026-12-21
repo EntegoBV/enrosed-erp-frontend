@@ -43,6 +43,12 @@ import { CompanyReport, CustomerSource } from '../../core/api/company-research-a
           </dl>
           <p class="note">Een ontbrekende match zegt niets over het bestaan van een kanaal. Bereik en volgers zijn niet geschat.</p>
         }
+        @if (profile?.dossier?.directory; as register) {
+          <a class="channel directory" [href]="register.url" target="_blank" rel="noopener noreferrer">
+            <span class="mark"><app-icon name="bank" [size]="16"/></span>
+            <span class="grow"><b>{{ register.label }}</b><small>Zelf controleren in het lokale register</small></span><span class="arrow">↗</span>
+          </a>
+        }
         @if (searches().length) {
           <h5>Zelf verder zoeken</h5>
           <p class="note">Opent een nieuwe zoekopdracht buiten ENROSED. Deze links zijn geen bronbevestiging.</p>
@@ -103,7 +109,7 @@ export class CompanyOnline {
   readonly categories = computed(() => [
     { label: 'Bedrijfswebsite', found: this.links().some(l => l.label === 'Website') ? 'Gevonden' : '' },
     { label: 'Webshop', found: this.links().some(l => l.label === 'Webshop') ? 'Gevonden' : '' },
-    { label: 'Sociale kanalen', found: this.links().filter(l => !['Website', 'Webshop'].includes(l.label)).map(l => l.label).join(', ') },
+    { label: 'Sociale kanalen', found: this.links().filter(l => ['Instagram','Facebook','LinkedIn','YouTube','TikTok','X','Pinterest','Sociaal profiel'].includes(l.label)).map(l => l.label).join(', ') },
   ]);
   short(label: string) { return ({ Website: 'W', Webshop: 'S', Instagram: 'IG', Facebook: 'f', LinkedIn: 'in', YouTube: 'YT' } as Record<string, string>)[label] || label.slice(0, 2); }
   readonly searches = computed(() => {

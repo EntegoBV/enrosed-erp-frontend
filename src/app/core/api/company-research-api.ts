@@ -22,7 +22,14 @@ export interface CustomerSource extends SourceFields {
   officeProposal?: CompanySuggestion | null;
 }
 export interface OnlineChannel { label: string; source: string; url: string; }
+export interface CompanyDetail { label: string; fact: Fact; }
+export interface CompanyDossier {
+  findings: CompanyDetail[]; role: string | null; testOffer: string | null; followUp: string | null;
+  localQuestion: string | null; translation: string | null; language: string;
+  references: OnlineChannel[]; sourcesRead: number; partial: boolean; directory?: OnlineChannel | null;
+}
 export interface CompanyProfile {
+  dossier?: CompanyDossier | null;
   positioning: Fact | null; audience: Fact | null; online: Fact | null; links: OnlineChannel[];
   context: string | null; consideration: string | null; nextStep: string | null; searched: boolean;
   classification: Fact | null; registration: Fact | null; legalForm: Fact | null;
@@ -42,7 +49,7 @@ export interface CompanyReport {
   registry: {
     state: 'FOUND' | 'UNAVAILABLE'; source: string; url: string | null; name: string | null;
     situation: 'ACTIVE' | 'INACTIVE' | null; activity: string | null; startDate: string | null;
-    details?: { sites: number | null; peppolInvoices: boolean; publications: {date: string; subject: string; url: string}[] } | null;
+    details?: { facts?: CompanyDetail[]; sites: number | null; peppolInvoices: boolean; publications: {date: string; subject: string; url: string}[] } | null;
     registration?: string | null; legalForm?: string | null; address?: string | null; otherActivities?: string[];
   } | null;
   aiState: 'FOUND' | 'NO_MATCH' | 'PENDING' | 'UNAVAILABLE' | 'OFF' | 'SKIPPED';
@@ -56,6 +63,8 @@ export interface CompanyReport {
   reviewAddress?: CompanySuggestion | null;
   accounts?: {
     year: number; turnover: string | null; netResult: string | null; equity: string | null; source: string; url: string;
+    balance?: { periodEnd: string; fixedAssets: string | null; currentAssets: string | null;
+      creditorsWithinYear: string | null; netCurrentAssets: string | null; averageEmployees: string | null } | null;
     staffFte?: string | null; cash?: string | null; debt?: string | null; netMargin?: string | null; equityRatio?: string | null;
     grossMargin?: string | null; operatingProfit?: string | null; assets?: string | null; turnoverChange?: string | null;
   }[];

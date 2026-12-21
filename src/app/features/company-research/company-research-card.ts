@@ -1,3 +1,4 @@
+import { CompanyTrade } from './company-trade';
 import { CustomerSources } from './customer-sources';
 import { CompanyOnline } from './company-online';
 import { VatPreviewCard } from './vat-preview';
@@ -25,7 +26,7 @@ const VAT: Record<VatState, string> = {
 @Component({
   selector: 'app-company-research',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CustomerSources, CompanyOnline, VatPreviewCard, CompanyAnalysis, CompanySuggestionPanel, CompanyFinance, CompanyRelation, Icon, DateTimeNlPipe, DateNlPipe, NgTemplateOutlet],
+  imports: [CompanyTrade, CustomerSources, CompanyOnline, VatPreviewCard, CompanyAnalysis, CompanySuggestionPanel, CompanyFinance, CompanyRelation, Icon, DateTimeNlPipe, DateNlPipe, NgTemplateOutlet],
   templateUrl: './company-research-card.html',
   styleUrl: './company-research-card.scss',
 })
@@ -35,9 +36,10 @@ export class CompanyResearchCard {
   readonly standalone = input(false);
   readonly openDossier = output<void>();
   readonly overviewLink = input(false);
-  readonly page = signal<'overview' | 'online' | 'figures' | 'registry' | 'sources'>('overview');
+  readonly page = signal<'overview' | 'trade' | 'online' | 'figures' | 'registry' | 'sources'>('overview');
   readonly sections = [
     { id: 'overview', label: 'Overzicht', icon: 'grid' },
+    { id: 'trade', label: 'Handel', icon: 'truck' },
     { id: 'online', label: 'Online', icon: 'globe' },
     { id: 'figures', label: 'Cijfers', icon: 'analytics' },
     { id: 'registry', label: 'Gegevens', icon: 'book' },
@@ -45,15 +47,33 @@ export class CompanyResearchCard {
   ] as const;
   readonly result = computed(() => this.historic() ?? this.view());
   readonly report = computed(() => this.result()?.report);
+  readonly dossier = computed(() => this.report()?.analysis?.profile?.dossier);
+  readonly hasTrade = computed(() => {
+    const d = this.dossier();
+    return !!(d?.findings.length || d?.role || d?.testOffer || d?.followUp || d?.localQuestion);
+  });
+  readonly kvk = computed(() => {
+    const item = this.dossier()?.findings.find(point => point.label === 'KVK-nummer');
+    const number = item?.fact.text.match(/^\d{8}\b/)?.[0];
+    return number && item ? { number, fact: item.fact } : null;
+  });
+  readonly mirrorsHolder = computed(() => {
+    const sources = this.report()?.analysis?.holder?.sources;
+    return !!sources?.length && this.extraSources().length > 0 && this.extraSources().every(item =>
+      item.scope === 'NUMBER' && sources.some(source => source.url === item.url));
+  });
   readonly country = computed(() => this.customer()?.countryCode || this.result()?.basis?.country || '');
   readonly countryLabel = computed(() => countryName(this.country()) || this.country());
   readonly flag = computed(() => this.country() ? countryFlag(this.country()) : '');
   readonly company = computed(() => this.customer()?.company || this.report()?.company || this.result()?.basis?.company || 'Bedrijfscheck');
   readonly submittedNumber = computed(() => this.report()?.vat.number || this.result()?.basis?.number || this.customer()?.vatNumber || '');
   readonly town = computed(() => [this.customer()?.city, this.countryLabel()].filter(Boolean).join(' · '));
+  readonly isUkRegistration = computed(() => this.report()?.registry?.source === 'Companies House'
+    && this.report()?.vat.status === 'UNSUPPORTED' && !!this.report()?.registry?.registration);
   readonly match = computed(() => {
     const data = this.report();
     if (!data) return this.result()?.basis?.issue ? VAT[this.result()!.basis!.issue!] : 'Nog niet gecontroleerd';
+    if (this.isUkRegistration() && !data.identityConflict) return 'Bedrijfsnummer gevonden · btw apart controleren';
     return data.vat.countryMismatch ? 'Btw-land wijkt af' : data.identityConflict || data.vat.nameMatch === 'DIFFERENT'
       ? (data.vat.status === 'VALID' ? 'Btw geldig · naam wijkt af' : 'Naam wijkt af') : VAT[data.vat.status];
   });
@@ -87,6 +107,8 @@ export class CompanyResearchCard {
       ['Klanten', d?.market], ['Verkoopkanalen', d?.analysis?.channels], ['Werkgebied', d?.analysis?.reach],
       ['Btw-voorstel', d?.suggestion?.foundBy]] as const) add(fact?.url, fact?.source, label);
     const profile = d?.analysis?.profile, holder = d?.analysis?.holder;
+    for (const detail of d?.registry?.details?.facts ?? []) add(detail.fact.url, detail.fact.source, detail.label);
+    for (const detail of profile?.dossier?.findings ?? []) add(detail.fact.url, detail.fact.source, detail.label);
     for (const entry of profile?.links ?? []) add(entry.url, entry.source, entry.label);
     for (const [label, fact] of [['Positionering', profile?.positioning], ['Doelgroep', profile?.audience],
       ['Online aanbod', profile?.online], ['Activiteitscode', profile?.classification], ['Inschrijving', profile?.registration],
@@ -95,7 +117,7 @@ export class CompanyResearchCard {
       ['Adres btw-houder', holder?.office], ['Omzet btw-houder', holder?.turnover], ['Oprichting btw-houder', holder?.founded],
       ['Personeel btw-houder', holder?.employees], ['Registernummer', holder?.reference]] as const) add(fact?.url, fact?.source, label);
     for (const item of holder?.sources ?? []) add(item.url, item.source, item.text);
-    for (const item of d?.registry?.details?.publications ?? []) add(item.url, 'Belgisch Staatsblad', item.subject + ' · ' + item.date);
+    for (const item of d?.registry?.details?.publications ?? []) add(item.url, this.isUkRegistration() ? 'Companies House' : 'Belgisch Staatsblad', item.subject + ' · ' + item.date);
     for (const link of this.extraSources()) add(link.url, link.source, link.scope === 'NUMBER' ? 'Btw-houder · handmatig' : 'Handmatig aangevuld');
     return [...items.values()];
   });
@@ -103,7 +125,7 @@ export class CompanyResearchCard {
     const report = this.report();
     if (!report) return '';
     const activity = report.identityConflict
-      ? this.extraSources().find(item => item.scope === 'NUMBER' && item.activity)?.activity ?? report.analysis?.holder?.activity?.text
+      ? report.analysis?.holder?.activity?.text ?? this.extraSources().find(item => item.scope === 'NUMBER' && item.activity)?.activity
       : report.activity?.text ?? report.registry?.activity ?? this.extraSources().find(item => item.scope === 'COMPANY' && item.activity)?.activity;
     if (!activity) return '';
     const first = activity.split('. ')[0] || activity;
@@ -207,7 +229,7 @@ export class CompanyResearchCard {
     if (this.expanded()) this.page.set('overview');
   }
 
-  navigate(page: 'overview' | 'online' | 'figures' | 'registry' | 'sources') {
+  navigate(page: 'overview' | 'trade' | 'online' | 'figures' | 'registry' | 'sources') {
     this.page.set(page);
     if (page === 'sources' && this.kind() === 'CUSTOMER' && !this.historic()) this.loadHistory();
     const anchor = page === 'overview' ? this.heading() : this.navigation();
@@ -252,6 +274,7 @@ export class CompanyResearchCard {
       scope.add(request.subscribe({
         next: result => {
           this.view.set(result);
+          if (this.page() === 'trade' && !this.hasTrade()) this.page.set('overview');
           if (kind === 'CUSTOMER' && mode !== 'poll') this.research.customerUpdated.next({id, from: this});
           if (result.state === 'RUNNING' && Date.now() - started < 180000) {
             const delay = Date.now() - started < 10000 ? 1100 : 2700;

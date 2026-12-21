@@ -39,8 +39,8 @@
               <h3>{{ company() }}</h3>
               <div class="meta">
                 @if (town()) { <span>{{ flag() }} {{ town() }}</span> }
-                @if (submittedNumber()) { <span class="number">{{ submittedNumber() }}</span> }
-                @if (reg?.registration) { <span class="registration-id">{{ reg?.registration }}</span> }
+                @if (submittedNumber() && !isUkRegistration()) { <span class="number">{{ submittedNumber() }}</span> }
+                @if (reg?.registration) { <span class="registration-id">{{ isUkRegistration() ? 'Companies House ' : '' }}{{ reg?.registration }}</span> }
               </div>
               @if (headline()) { <p class="activity-summary">{{ headline() }}</p> }
             </div>
@@ -54,10 +54,15 @@
               }
             } @else if (historic()) {
               <button type="button" class="primary" (click)="showPrevious(null)">Terug naar laatste controle</button>
+            } @else if (hasTrade() && !busy()) {
+              <button type="button" class="primary" (click)="navigate('trade')">
+                <app-icon name="auto" [size]="17"/>{{ dossier()?.findings?.length ? 'Handel en advies' : 'Gespreksvraag' }}
+                <app-icon name="chevron-right" [size]="14"/>
+              </button>
             } @else if (canUpdate()) {
               <button type="button" class="primary" [disabled]="cooldown()" (click)="start('refresh')">
                 <app-icon [name]="data?.analysis ? 'refresh' : 'auto'" [size]="16" />
-                {{ cooldown() ? 'Zojuist gecontroleerd' : !data?.analysis?.profile && data ? 'Uitbreiden met AI' : 'Opnieuw controleren' }}
+                {{ cooldown() ? 'Zojuist gecontroleerd' : !data?.analysis?.profile?.dossier && data ? 'Uitbreiden met AI' : 'Opnieuw controleren' }}
               </button>
             }
           </div>
@@ -73,6 +78,11 @@
             @if (data?.vat?.nameMatch === 'MATCH' && !data?.identityConflict) { <span class="tag">Naam bevestigd</span> }
             @if (addressAction() && !editing()) {
               <button type="button" class="tag offer" (click)="edit.emit()">{{ addressAction() }} <app-icon name="chevron-right" [size]="12"/></button>
+            }
+            @if (hasTrade() && canUpdate() && !historic()) {
+              <button type="button" class="tag offer" [disabled]="cooldown()" (click)="start('refresh')">
+                <app-icon name="refresh" [size]="14"/>{{ cooldown() ? 'Zojuist gecontroleerd' : 'Opnieuw controleren' }}
+              </button>
             }
             @if (historic()) { <span class="tag warn">Eerdere controle</span> }
             @if (current?.startedAt) {
@@ -100,17 +110,28 @@
                 <strong>{{ data.founded?.text || unknown() }}</strong>
                 @if (data.founded) { <a [href]="data.founded.url" target="_blank" rel="noopener noreferrer">{{ foundedAgo() || data.founded.source }} ↗</a> }
               </div>
+              @if (!data.turnover && latest()?.equity) {
+                <button type="button" (click)="navigate('figures')">
+                  <span><app-icon name="analytics" [size]="15"/>Eigen vermogen {{ latest()?.year }}</span>
+                  <strong>{{ latest()?.equity }}</strong><small>Jaaromzet niet vermeld</small>
+                </button>
+              } @else {
               <div>
                 <span><app-icon name="analytics" [size]="15"/>Jaaromzet {{ data.turnover?.year }}</span>
-                <strong [class.missing]="!data.turnover">{{ data.turnover?.amount || unknown() }}</strong>
+                <strong [class.missing]="!data.turnover">{{ data.turnover?.amount || (latest() && !busy() ? 'Niet vermeld' : unknown()) }}</strong>
+                @if (!data.turnover && latest()?.balance) { <small>Balans beschikbaar</small> }
                 @if (data.turnover) { <a [href]="data.turnover.url" target="_blank" rel="noopener noreferrer">{{ data.turnover.source }} ↗</a> }
               </div>
-              @if (latest()?.staffFte || reg?.details?.sites) {
+              }
+              @if (latest()?.staffFte || latest()?.balance?.averageEmployees || reg?.details?.sites) {
                 <div>
-                  <span><app-icon name="customers" [size]="15"/>{{ latest()?.staffFte ? 'Personeel' : 'Vestigingen' }}</span>
-                  <strong>{{ latest()?.staffFte ? latest()?.staffFte + ' VTE' : reg?.details?.sites }}</strong>
-                  <small>{{ latest()?.staffFte ? 'Eind ' + latest()?.year : 'Open volgens register' }}</small>
+                  <span><app-icon name="customers" [size]="15"/>{{ latest()?.staffFte || latest()?.balance?.averageEmployees ? 'Personeel' : 'Vestigingen' }}</span>
+                  <strong>{{ latest()?.balance?.averageEmployees ?? (latest()?.staffFte ? latest()?.staffFte + ' VTE' : reg?.details?.sites) }}</strong>
+                  <small>{{ latest()?.balance?.averageEmployees ? 'Gemiddeld in ' + latest()?.year : latest()?.staffFte ? 'Eind ' + latest()?.year : 'Open volgens register' }}</small>
                 </div>
+              } @else if (kvk(); as entry) {
+                <div><span><app-icon name="book" [size]="15"/>KVK-nummer</span>
+                <strong>{{ entry.number }}</strong><a [href]="entry.fact.url" target="_blank" rel="noopener noreferrer">{{ entry.fact.source }} ↗</a></div>
               } @else {
                 <div>
                   <span><app-icon name="book" [size]="15"/>Register</span>
@@ -126,9 +147,9 @@
             </div>
           }
           <div #navigation class="nav-start" aria-hidden="true"></div>
-          <nav aria-label="Onderdelen bedrijfscheck">
+          <nav aria-label="Onderdelen bedrijfscheck" [class.trade-nav]="hasTrade()">
             @for (tab of sections; track tab.id) {
-              @if (!data.identityConflict || tab.id !== 'figures') {
+              @if ((!data.identityConflict || tab.id !== 'figures') && (tab.id !== 'trade' || hasTrade())) {
                 <button type="button" [attr.aria-pressed]="page() === tab.id" (click)="navigate(tab.id)">
                   <app-icon [name]="tab.icon" [size]="16"/>{{ tab.label }}
                 </button>
@@ -163,7 +184,7 @@
           @if (page() === 'overview') {
             <div class="columns overview">
               <div class="stack">
-                @if (extraSources().length) {
+                @if (extraSources().length && !mirrorsHolder()) {
                   <app-customer-sources [customerId]="requestId()" [items]="extraSources()" [report]="data" />
                 }
                 <app-company-analysis [report]="data" [supplemental]="extraSources()" />
@@ -197,12 +218,15 @@
                 }
               </div>
             </div>
+          } @else if (page() === 'trade') {
+            <app-company-trade [report]="data" [standalone]="true"/>
+            @if (account?.id; as id) { <app-company-relation [customerId]="id" /> }
           } @else if (page() === 'online') {
             <div class="columns">
               <app-company-online [report]="data" [supplemental]="extraSources()" [pending]="busy()" [detail]="true" [country]="countryLabel()" />
               <div class="stack">
                 <app-company-analysis [report]="data" [supplemental]="extraSources()" />
-                @if (extraSources().length) { <app-customer-sources [customerId]="requestId()" [items]="extraSources()" [report]="data" /> }
+                @if (extraSources().length && !mirrorsHolder()) { <app-customer-sources [customerId]="requestId()" [items]="extraSources()" [report]="data" /> }
               </div>
             </div>
           } @else if (page() === 'figures' && !data.identityConflict) {
@@ -283,12 +307,12 @@
     <dl>
       <div><dt>{{ referenceLabel() }}</dt><dd>{{ data?.company || 'Naam ontbreekt' }}</dd></div>
       <div><dt>Officiële naam</dt><dd>{{ publicIdentity() || 'Niet bevestigd' }}</dd></div>
-      @if (submittedNumber()) { <div><dt>Btw-nummer</dt><dd>{{ submittedNumber() }}</dd></div> }
+      @if (submittedNumber()) { <div><dt>{{ isUkRegistration() ? 'Nummer op fiche' : 'Btw-nummer' }}</dt><dd>{{ isUkRegistration() ? reg?.registration : submittedNumber() }}</dd></div> }
       @if (data) { <div><dt>Btw-status</dt><dd>{{ vatLabels[data.vat.status] }}</dd></div> }
       @if (data?.vat?.checkedAt) {
         <div><dt>EU VIES</dt><dd><a href="https://ec.europa.eu/taxation_customs/vies/?locale=nl" target="_blank" rel="noopener noreferrer">{{ data?.vat?.checkedAt | dateTimeNl }} ↗</a></dd></div>
       }
-      @if (reg?.registration) { <div><dt>Registratie</dt><dd>{{ reg?.registration }}</dd></div> }
+      @if (reg?.registration && !isUkRegistration()) { <div><dt>Registratie</dt><dd>{{ reg?.registration }}</dd></div> }
       @if (reg?.legalForm) { <div><dt>Rechtsvorm</dt><dd>{{ reg?.legalForm }}</dd></div> }
       @if (reg?.startDate) { <div><dt>Startdatum</dt><dd>{{ reg?.startDate | dateNl }}</dd></div> }
       @if (officialAddress()) { <div><dt>{{ data?.identityConflict ? 'VIES-adres' : 'Zetel' }}</dt><dd>{{ officialAddress() }}</dd></div> }
@@ -297,6 +321,11 @@
       }
       @if (reg?.details?.peppolInvoices) { <div><dt>Peppol</dt><dd>Facturen ontvangen</dd></div> }
       @if (reg?.details?.sites != null) { <div><dt>Open vestigingen</dt><dd>{{ reg?.details?.sites }}</dd></div> }
+      @for (detail of reg?.details?.facts; track detail.label) {
+        <div><dt>{{ detail.label }}</dt>
+          <dd><a [href]="detail.fact.url" target="_blank" rel="noopener noreferrer">{{ detail.fact.text }} ↗</a></dd>
+        </div>
+      }
     </dl>
     @if (reg?.activity && (page() === 'registry' || data?.activity || reg?.activity?.startsWith('NAF '))) {
       <div class="official"><small>Geregistreerde hoofdactiviteit</small><p>{{ reg?.activity }}</p></div>
@@ -325,7 +354,7 @@
         @if (account.email) { <div><dt>E-mail</dt><dd><a [href]="'mailto:' + account.email">{{ account.email }}</a></dd></div> }
         @if (account.phone) { <div><dt>Telefoon</dt><dd><a [href]="'tel:' + account.phone">{{ account.phone }}</a></dd></div> }
         @if (fullAddress()) { <div><dt>Adres</dt><dd>{{ fullAddress() }}</dd></div> }
-        <div><dt>Btw-nummer</dt><dd>{{ account.vatNumber || 'Niet ingevuld' }}</dd></div>
+        <div><dt>{{ isUkRegistration() ? 'Ingevuld nummer' : 'Btw-nummer' }}</dt><dd>{{ account.vatNumber || 'Niet ingevuld' }}</dd></div>
         @if (account.createdAt) { <div><dt>Klant sinds</dt><dd>{{ account.createdAt | dateNl }}</dd></div> }
         @if (account.crmStatus) { <div><dt>Relatie</dt><dd>{{ crm(account.crmStatus) }}</dd></div> }
         @if (account.incoterm) { <div><dt>Levering</dt><dd>{{ account.incoterm }}</dd></div> }
@@ -345,13 +374,19 @@
         <span class="grow"><b>{{ item.label }}</b><small>{{ item.roles.join(' · ') }}</small></span><app-icon name="external" [size]="16"/>
       </a>
     } @empty { <p>Nog geen bevestigde bron gevonden.</p> }
+    @if (data?.analysis?.profile?.dossier; as dossier) {
+      @if (dossier.sourcesRead) {
+        <p class="credit">{{ dossier.sourcesRead }} {{ dossier.sourcesRead === 1 ? 'webpagina leverde' : 'webpagina’s leverden' }} bruikbare fragmenten. Alleen onderbouwde gegevens zijn als feit opgenomen.</p>
+      }
+      @if (dossier.partial) { <p class="credit">Een deel van het webonderzoek bleef onvolledig. De beschikbare resultaten zijn bewaard.</p> }
+    }
     @if (data?.analysis?.accountsSearched) { <p class="credit">Ook gericht gezocht naar ontbrekende jaarcijfers en oprichting.</p> }
   </section>
 </ng-template>
 <ng-template #events>
   <section class="panel">
-    <h4><app-icon name="document" [size]="18"/>Belgisch Staatsblad</h4>
-    @for (event of reg?.details?.publications; track event.url) {
+    <h4><app-icon name="document" [size]="18"/>{{ isUkRegistration() ? 'Jaarrekeningen bij Companies House' : 'Belgisch Staatsblad' }}</h4>
+    @for (event of reg?.details?.publications; track $index) {
       <a class="source" [href]="event.url" rel="noopener noreferrer" target="_blank">
         <span class="grow"><small>{{ event.date | dateNl }}</small><b>{{ event.subject }}</b></span><app-icon name="pdf" [size]="17"/>
       </a>

@@ -9,10 +9,10 @@ const plots = [
 ] as const;
 type Metric = typeof plots[number]['key'];
 
-// Only the register's unscaled Belgian money format can enter the graph. The original amount is always readable.
-function euros(value?: string | null): number | null {
-  if (!value || !/^-?[\d.]+,\d{2} EUR$/.test(value)) return null;
-  const amount = Number(value.replaceAll('.', '').replace(',', '.').replace(' EUR', ''));
+// Only unscaled, like-for-like amounts enter the graph. The original amount stays readable.
+function absoluteAmount(value?: string | null): number | null {
+  if (!value || !/^-?[\d.]+,\d{2} (?:EUR|GBP)$/.test(value)) return null;
+  const amount = Number(value.replaceAll('.', '').replace(',', '.').slice(0, -4));
   return Number.isFinite(amount) ? amount : null;
 }
 
@@ -153,11 +153,12 @@ export class CompanyFinance {
   readonly metricLabel = computed(() => plots.find(p => p.key === this.metric())!.label);
   readonly chosen = computed(() => this.books().find(book => book.year === this.year()) ?? this.books()[0]);
   readonly bars = computed(() => {
-    const rows = [...this.books()].reverse().map(b => ({ year: b.year, label: b[this.metric()] || 'Niet vermeld', raw: euros(b[this.metric()]) }));
+    const rows = [...this.books()].reverse().map(b => ({ year: b.year, label: b[this.metric()] || 'Niet vermeld', raw: absoluteAmount(b[this.metric()]) }));
+    const currencies = new Set(rows.filter(row => row.raw != null).map(row => row.label.slice(-3)));
     const present = rows.flatMap(b => b.raw !== null ? [b.raw] : []);
     const low = Math.min(0, ...present), high = Math.max(0, ...present);
     const units = 100 / (high - low || 1);
-    return { zero: -low * units, someValue: present.length >= 2,
+    return { zero: -low * units, someValue: present.length >= 2 && currencies.size === 1,
       values: rows.map(b => ({ ...b, bottom: (Math.min(0, b.raw ?? 0) - low) * units,
         height: b.raw == null ? null : Math.abs(b.raw) * units, loss: (b.raw ?? 0) < 0 })) };
   });
@@ -167,7 +168,11 @@ export class CompanyFinance {
   lines(book: Book) {
     const rows = [
       ['Jaaromzet', book.turnover], ['Nettoresultaat', book.netResult], ['Eigen vermogen', book.equity],
-      ['Personeel aan het einde van het boekjaar', book.staffFte ? book.staffFte + ' VTE' : null],
+      [book.balance?.averageEmployees ? 'Gemiddeld aantal werknemers' : 'Personeel aan het einde van het boekjaar',
+        book.balance?.averageEmployees ?? (book.staffFte ? book.staffFte + ' VTE' : null)],
+      ['Einde boekjaar', book.balance?.periodEnd?.split('-').reverse().join('-')],
+      ['Vaste activa', book.balance?.fixedAssets], ['Vlottende activa', book.balance?.currentAssets],
+      ['Schulden binnen één jaar', book.balance?.creditorsWithinYear], ['Netto vlottende activa', book.balance?.netCurrentAssets],
       ['Brutomarge', book.grossMargin], ['Bedrijfsresultaat', book.operatingProfit], ['Nettomarge', book.netMargin],
       ['Balanstotaal', book.assets], ['Aandeel eigen vermogen', book.equityRatio], ['Schulden', book.debt], ['Geldmiddelen', book.cash],
     ];
