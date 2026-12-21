@@ -151,10 +151,10 @@ import { CustomerInsightStore } from './customer-insight-store';
   `,
   styles: `
     :host { display:block; min-width:0; container-type:inline-size; color:var(--ink); font-size:13px; line-height:1.45; }
-    button, summary { cursor:pointer; font:inherit; font-weight:650; color:var(--action); }
+    button, summary { cursor:pointer; font:inherit; font-weight:650; color:var(--rose-dark); }
     button { border:0; background:transparent; min-height:36px; padding:0; }
     button:disabled { opacity:.62; cursor:default; }
-    button:focus-visible, summary:focus-visible { outline:2px solid var(--action); outline-offset:2px; }
+    button:focus-visible, summary:focus-visible { outline:2px solid var(--rose-dark); outline-offset:2px; }
     button.ci-toggle, .stamp, .ai-title { display:flex; align-items:center; gap:8px; }
     button.ci-toggle { width:100%; min-height:36px; color:var(--ink); text-align:left; }
     .ci-toggle small { flex:1; min-width:0; color:var(--ink-2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; font-weight:450; }

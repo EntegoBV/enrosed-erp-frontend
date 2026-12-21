@@ -8658,3 +8658,26 @@ identity guards. Overzicht, Cijfers, Gegevens and Bronnen work on narrow screens
 The annual graph uses original EUR account values only. Changing a metric or year never starts research.
 The Bij ENROSED panel reuses CustomerInsightStore. Its ERP figures and order details are never inputs to
 the external company check. Only staff can see public reports and internal figures.
+
+## Website login clipboard action (2026-12-21)
+
+Staff can copy from the customer form, grant a new login and copy, or approve and copy from Login-aanvragen.
+The action always asks for confirmation. It has a dedicated endpoint and never falls back to the mail action.
+ClipboardItem receives the data promise during the gesture to support WebKit. When the browser blocks it,
+offer direct selection of the same short-lived link just within that sheet. Do not retain response bodies
+or include URLs in logs, notifications, analytics, local storage, the customer object or navigation.
+
+## New customers and online presence (2026-12-21)
+
+A new customer starts with company, VAT and country. On an explicit AI lookup, prefill only empty fields from
+the current verified result. An edited identity invalidates worker replies. Keep user edits on undo. A duplicate
+VAT warning in the customer register links to /customers?bedrijfscheck={id}. The existing free VIES action
+remains available separately. No form patch persists until Save. A mismatch requires a separate checkbox and
+only offers address components. A prior or expired proposal cannot be adopted. Existing invitation approvals
+have the same manual check with no implicit grant. Online presence uses actual provider links and explicitly
+labelled manual searches. Supplemental sources are scoped to one saved customer and never shown as historic
+evidence. The customer form and check use theme-aware text in desktop and compact views.
+
+If the VAT holder name differs and a staff reference states a second full office for this same
+number, show both sources in the customer form. Switching address clears confirmation. The selection
+can change only street, postcode and town. No reference can change legal identity or VAT status.

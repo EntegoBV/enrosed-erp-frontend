@@ -107,6 +107,8 @@ export interface ChatRow {
    * pinned for the team; the scope chosen by hand for an address without a relation.
    */
   previewKind?: ChatPreviewKind;
+  /** A confirmed Cc, kept apart from the direct conversation's own subject and reply target. */
+  ccActivity?: { sourceKey: ChatKey; messageId: number; threadId: number; sentAt: string; email: string; subject: string } | null;
   pending?: ChatPending | null;
   changedAt?: string;
   pinned?: boolean;
@@ -139,7 +141,7 @@ export function seenAt(row: ChatRow, mails: readonly { direction: InboxDirection
 }
 
 /** Round 9: what a row's `preview` holds (be-contract 3.7). Unknown: TEXT. */
-export type ChatPreviewKind = 'TEXT' | 'SUMMARY' | 'FILES' | 'SUBJECT' | 'EMPTY';
+export type ChatPreviewKind = 'TEXT' | 'SUMMARY' | 'FILES' | 'SUBJECT' | 'EMPTY' | 'CC';
 
 /** Round 9: the newest open send of a chat, as its row carries it (be-contract 4.6). */
 export interface ChatPending {
@@ -568,6 +570,7 @@ export function errorCodeOf(failure: unknown): string | null {
 /** Someone a new chat can start with. */
 export interface ChatRecipient {
   key: ChatKey;
+  source?: 'THREAD' | 'RELATED' | 'ERP' | 'SENT' | 'RECENT';
   name: string;
   /** The address a first mail goes to; null for a relation without one. */
   email: string | null;
@@ -826,8 +829,11 @@ export class ChatApi {
   }
 
   /** People a new chat can start with: relations, contacts and addresses seen in mail. Empty `q`: the newest chats. */
-  recipients(q: string): Promise<ChatRecipient[]> {
-    const params = new HttpParams().set('q', q.trim());
+  recipients(q: string, byAddress = false, threadId?: number, to?: string): Promise<ChatRecipient[]> {
+    let params = new HttpParams().set('q', q.trim());
+    if (byAddress) params = params.set('addresses', 'true');
+    if (byAddress && threadId != null) params = params.set('threadId', threadId);
+    if (byAddress && to) params = params.set('to', to);
     return firstValueFrom(this.http.get<ChatRecipient[]>(api('/api/inbox/recipients'), { params }));
   }
 

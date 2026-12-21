@@ -311,3 +311,15 @@ app-inbox-chat .mt-who__address {
   > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   strong { flex: none; font-weight: 620; color: var(--em-c-accent); }
 }
+
+app-inbox-chat .mt-cc-link {
+  display: flex; align-items: center; gap: 10px; text-align: left; width: min(100%, 520px); margin: 14px auto 4px;
+  padding: 11px 12px; border: 1px solid var(--em-c-hairline); border-radius: 14px; cursor: pointer;
+  background: var(--em-c-accent-soft); color: var(--em-c-ink); font: var(--em-fs-sub)/1.35 var(--em-font);
+}
+app-inbox-chat .mt-cc-link:is(:hover, :focus-visible) { outline: 2px solid var(--em-c-accent); outline-offset: -2px; }
+app-inbox-chat .mt-cc-label { font-weight: 650; color: var(--em-c-accent-deep); }
+app-inbox-chat .mt-cc-text { display: grid; flex: 1; min-width: 0; gap: 2px; }
+app-inbox-chat .mt-cc-text > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+app-inbox-chat .mt-cc-text span { color: var(--em-c-ink2); font-size: var(--em-fs-caption); white-space: normal; overflow-wrap: anywhere; }
+app-inbox-chat .mt-cc-action { display: flex; align-items: center; gap: 4px; color: var(--em-c-accent-deep); font-size: var(--em-fs-caption); }

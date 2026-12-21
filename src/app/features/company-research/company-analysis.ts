@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { Icon } from '../../shared/icon';
-import { CompanyReport, Fact } from '../../core/api/company-research-api';
+import { CompanyReport, CustomerSource, Fact } from '../../core/api/company-research-api';
 
 /** Separate statements attributed to a public page from interpretation and unsupported model recollection. */
 @Component({
@@ -10,6 +10,29 @@ import { CompanyReport, Fact } from '../../core/api/company-research-api';
   template: `
     @let data = report();
     @let info = data.analysis;
+    @let holder = info?.holder;
+    @let profile = info?.profile;
+    @if (data.identityConflict && !data.vat.countryMismatch) {
+      <section class="profile holder">
+        <h4><b><app-icon name="bank" [size]="16"/></b>Activiteiten bij het btw-nummer</h4>
+        <p>{{ data.vat.name }} · {{ data.vat.number }}</p>
+        <p class="notice">Een handelsnaam kan verschillen van de officiële naam. Controleer of beide namen bij dezelfde onderneming horen.</p>
+        @for (item of holderRows(); track item.label) {
+          <div class="finding">
+            <div class="headline"><strong>{{ item.label }}</strong>
+              <a [href]="item.fact.url" target="_blank" rel="noopener noreferrer">{{ item.fact.source }} ↗</a></div>
+            <p>{{ item.fact.text }}</p>
+          </div>
+        }
+        @if (!holder?.activity && !hasActivity()) { <p class="notice">VIES vermeldt geen activiteit. Er is nog geen betrouwbare bedrijfsbeschrijving bij dit nummer.</p> }
+        @if (!holder?.turnover) { <p class="notice">Geen onderbouwde jaaromzet voor dit nummer.</p> }
+        @if (holder?.context) {
+          <div class="finding"><strong>AI · Sectorkennis over de nummerhouder</strong><p>{{ holder?.context }}</p>
+            @if (holder?.question) { <p>{{ holder?.question }}</p> }
+          </div>
+        }
+      </section>
+    }
     @if (registeredActivity(); as registered) {
       <section class="profile">
         <h4><b><app-icon name="bank" [size]="16"/></b>Geregistreerde activiteit</h4>
@@ -43,10 +66,14 @@ import { CompanyReport, Fact } from '../../core/api/company-research-api';
     } @else if (data.aiState === 'PENDING') {
       <p class="notice">AI doorzoekt bedrijfswebsites, registers en publicaties…</p>
     }
-    @if (info?.opportunity && !data.identityConflict) {
+    @if (info?.opportunity || profile?.context || profile?.consideration || profile?.nextStep) {
       <section class="interpretation">
         <h4>Betekenis voor ENROSED <small>AI-inschatting</small></h4>
-        <p>{{ info?.opportunity }}</p>
+        @if (info?.byName) { <p class="notice">Deze duiding gaat alleen over de gevonden handelsnaam.</p> }
+        @if (profile?.context) { <strong>Sectorkennis</strong><p>{{ profile?.context }}</p> }
+        @if (info?.opportunity) { <strong>Mogelijke aansluiting</strong><p>{{ info?.opportunity }}</p> }
+        @if (profile?.consideration) { <strong>Nog te toetsen</strong><p>{{ profile?.consideration }}</p> }
+        @if (profile?.nextStep) { <strong>Volgende stap</strong><p>{{ profile?.nextStep }}</p> }
         @if (info?.question) {
           <strong>Vraag voor het eerste gesprek</strong>
           <p>{{ info?.question }}</p>
@@ -59,6 +86,7 @@ import { CompanyReport, Fact } from '../../core/api/company-research-api';
     :host:empty { display: none; }
     section, .hypothesis { padding: 13px 15px; border-radius: 13px; overflow-wrap: anywhere; }
     .profile { background: var(--surface); border: 1px solid var(--line); padding: 17px; border-radius: 17px; box-shadow: 0 3px 8px #2c192007; }
+    .holder .notice { margin-top: 8px; line-height: 1.5; color: var(--ink-2); }
     .profile h4 { align-items: center; color: var(--ink); font-size: 15px; }
     .profile h4 small { color: var(--ai-ink); background: var(--ai-soft); padding: 3px 7px; border-radius: 7px; margin-left: auto; font-size: 11px; font-weight: 720; }
     .profile h4 b { width: 31px; height: 31px; border-radius: 10px; display: grid; place-items: center; color: var(--ai-ink); background: var(--ai-soft); }
@@ -74,7 +102,7 @@ import { CompanyReport, Fact } from '../../core/api/company-research-api';
     small, .notice { font-size: 12.5px; font-weight: 480; color: var(--muted); }
     .interpretation { background: linear-gradient(120deg,var(--ai-soft),color-mix(in srgb,var(--ai-soft) 55%,var(--surface))); border: 1px solid color-mix(in srgb,var(--ai-ink) 12%,transparent); border-radius: 17px; padding: 16px; }
     .interpretation h4 { color: var(--ink); justify-content: space-between; }
-    .interpretation strong { display: block; margin-top: 10px; color: var(--action); }
+    .interpretation strong { display: block; margin-top: 10px; color: var(--rose-dark); }
     .hypothesis { background: var(--warn-soft); color: var(--warn); }
     .hypothesis small { display: block; margin-top: 6px; color: var(--warn); }
     @container (max-width: 355px) { section, .hypothesis { padding: 11px; } p { font-size: 13px; } }
@@ -82,6 +110,19 @@ import { CompanyReport, Fact } from '../../core/api/company-research-api';
 })
 export class CompanyAnalysis {
   readonly report = input.required<CompanyReport>();
+  readonly supplemental = input<CustomerSource[]>([]);
+  readonly hasActivity = computed(() => this.supplemental().some(item => item.scope === 'NUMBER' && item.activity));
+  readonly holderRows = computed(() => {
+    const h = this.report().analysis?.holder;
+    if (!h) return [];
+    const items: [string, Fact | null][] = [
+      ['Activiteit', h.activity], ['Activiteitscode', h.classification], ['Rechtsvorm', h.legalForm],
+      ['Ingeschreven', h.registration], ['Register', h.reference], ['Personeel', h.employees],
+      ['Opgericht', h.founded], ['Adres in bedrijfsbron', h.office],
+      ['Jaaromzet', h.turnover ? {text: h.turnover.amount + ' · ' + h.turnover.year, source: h.turnover.source, url: h.turnover.url} : null],
+    ];
+    return items.flatMap(([label, fact]) => fact ? [{label, fact}] : []);
+  });
   readonly registeredActivity = computed(() => {
     const data = this.report(), reg = data.registry;
     if (data.identityConflict || data.activity || !reg?.activity || !reg.url || /^NAF [\d.]+\w?$/.test(reg.activity)) return null;
@@ -91,7 +132,10 @@ export class CompanyAnalysis {
     const data = this.report(), info = data.analysis;
     const entries: [string, Fact | null | undefined][] = [
       ['Activiteit', info?.byName ? info.nameActivity : data.activity],
-      ['Aanbod', info?.products], ['Klanten', data.market],
+      ['Activiteitscode', info?.profile?.classification], ['Ingeschreven', info?.profile?.registration],
+      ['Rechtsvorm', data.registry?.legalForm ? null : info?.profile?.legalForm],
+      ['Aanbod', info?.products], ['Klanten', data.market ?? info?.profile?.audience],
+      ['Positionering', info?.profile?.positioning],
       ['Verkoopkanalen', info?.channels], ['Werkgebied', info?.reach],
     ];
     return entries.flatMap(([label, fact]) => fact ? [{ label, fact }] : []);

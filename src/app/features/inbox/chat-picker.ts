@@ -233,7 +233,7 @@ export class ChatPicker {
     const add = (id: string, label: string | null, options: PickOption[]): void => {
       if (options.length) groups.push({ id, label, entries: options.map((option) => ({ option, index: index++ })) });
     };
-    const lines = (people: ChatRecipient[]): PickOption[] => people.map((person) => ({ kind: 'person', id: `p:${person.key}`, person }));
+    const lines = (people: ChatRecipient[]): PickOption[] => people.map((person) => ({ kind: 'person', id: `p:${person.key}:${person.email ?? ''}`, person }));
     const address = this.newAddress();
     if (address) add('address', null, [{ kind: 'address', id: 'address', address }]);
     const people = this.people();
@@ -332,11 +332,19 @@ export class ChatPicker {
     this.asking = words;
     this.loading.set(true);
     try {
-      const found = await this.api.recipients(words);
+      let found = await this.api.recipients(words, !!words);
       if (version !== this.version || this.destroyed) return;
-      const seen = new Set<ChatKey>();
+      // Preserve the option of opening an address-less relation by name.
+      if (words && !found.length) found = await this.api.recipients(words);
+      if (version !== this.version || this.destroyed) return;
+      const seen = new Set<string>();
       this.settled.set(true);
-      this.people.set(found.filter((person) => !seen.has(person.key) && !!seen.add(person.key)));
+      this.people.set(found.filter((person) => {
+        const id = person.email?.toLowerCase() || person.key;
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+      }));
       this.asked.set(words);
       this.failed.set(false);
     } catch {
@@ -402,7 +410,7 @@ export class ChatPicker {
     if (option.kind === 'person') {
       /* An address was typed and this relation is its owner: the mail goes to that address, not to whoever the chat last wrote with. */
       const person = option.person;
-      const to = this.asked().includes('@') && person.party && person.email ? person.email.toLocaleLowerCase('en') : null;
+      const to = (person.source || this.asked().includes('@')) && person.party && person.email ? person.email.toLocaleLowerCase('en') : null;
       this.picked.emit({ key: person.key, name: person.name, to });
     } else if (option.kind === 'address') {
       this.picked.emit({ key: chatKeyOfAddress(option.address), name: option.address });

@@ -2,6 +2,7 @@
 @let account = customer();
 @let data = report();
 @let reg = data?.registry;
+@let offer = proposal();
 @if (kind() === 'CUSTOMER' || (current?.state !== 'SKIPPED' && current?.state !== 'OFF')) {
   <section class="research" [class.standalone]="standalone()" aria-label="Bedrijfscheck" #heading>
     @if (!expanded()) {
@@ -16,7 +17,7 @@
           @else if (data) {
             <small>{{ match() }} @if (data.founded) { · Sinds {{ data.founded.text }} }</small>
             @if (data.turnover) { <small>Omzet {{ data.turnover.year }} · {{ data.turnover.amount }}</small> }
-          } @else { <small>Btw, adres, activiteiten en jaarcijfers</small> }
+          } @else { <small>Btw, adres, activiteiten, online kanalen en jaarcijfers</small> }
         </span>
         <app-icon [name]="overviewLink() ? 'chevron-right' : 'chevron-down'" [size]="17"/>
       </button>
@@ -41,6 +42,7 @@
                 @if (submittedNumber()) { <span class="number">{{ submittedNumber() }}</span> }
                 @if (reg?.registration) { <span class="registration-id">{{ reg?.registration }}</span> }
               </div>
+              @if (headline()) { <p class="activity-summary">{{ headline() }}</p> }
             </div>
             @if (current?.state === 'NONE') {
               @if (noAction()) {
@@ -55,7 +57,7 @@
             } @else if (canUpdate()) {
               <button type="button" class="primary" [disabled]="cooldown()" (click)="start('refresh')">
                 <app-icon [name]="data?.analysis ? 'refresh' : 'auto'" [size]="16" />
-                {{ cooldown() ? 'Zojuist gecontroleerd' : !data?.analysis && data ? 'Uitgebreid onderzoeken' : 'Opnieuw controleren' }}
+                {{ cooldown() ? 'Zojuist gecontroleerd' : !data?.analysis?.profile && data ? 'Uitbreiden met AI' : 'Opnieuw controleren' }}
               </button>
             }
           </div>
@@ -70,7 +72,7 @@
             }
             @if (data?.vat?.nameMatch === 'MATCH' && !data?.identityConflict) { <span class="tag">Naam bevestigd</span> }
             @if (addressAction() && !editing()) {
-              <button type="button" class="tag offer" (click)="navigate('registry')">{{ addressAction() }} <app-icon name="chevron-right" [size]="12"/></button>
+              <button type="button" class="tag offer" (click)="edit.emit()">{{ addressAction() }} <app-icon name="chevron-right" [size]="12"/></button>
             }
             @if (historic()) { <span class="tag warn">Eerdere controle</span> }
             @if (current?.startedAt) {
@@ -144,17 +146,30 @@
               @for (item of data.retained; track item.field) { <div>{{ item.field }} <span>{{ item.checkedAt | dateTimeNl }}</span></div> }
             </details>
           }
-          @if (account && editing() && data.suggestion && canAdopt()) {
-            <app-company-suggestion [customer]="account" [suggestion]="data.suggestion" [editing]="true" (apply)="apply.emit($event)" />
+          @if (account && editing() && offer && canAdopt()) {
+            <app-company-suggestion [customer]="account" [suggestion]="offer" [holder]="holder()" [otherOffice]="alternateOffice()" [supplemental]="extraSources()" [editing]="true" (apply)="apply.emit($event)" />
+          }
+          @if (account && offer && !fresh() && !historic() && !showingPrior()) {
+            <div class="notice guidance">
+              <app-icon name="calendar" [size]="17"/>
+              <div><b>Adres opnieuw bevestigen</b><p>De adrescontrole is ouder dan één dag. Je kunt VIES apart raadplegen.</p>
+              @if (editing()) {
+                <app-vat-preview [customer]="account" [supplemental]="extraSources()" (apply)="apply.emit($event)" />
+              } @else {
+                <button class="text-btn" type="button" (click)="edit.emit()">Adres controleren in klantfiche</button>
+              }</div>
+            </div>
           }
           @if (page() === 'overview') {
             <div class="columns overview">
               <div class="stack">
-                @if (data.identityConflict) { <ng-container *ngTemplateOutlet="registry" /> }
-                <app-company-analysis [report]="data" />
+                @if (extraSources().length) {
+                  <app-customer-sources [customerId]="requestId()" [items]="extraSources()" [report]="data" />
+                }
+                <app-company-analysis [report]="data" [supplemental]="extraSources()" />
                 @if (account?.id; as id) { <app-company-relation [customerId]="id" /> }
-                @if (account && data.suggestion && !editing() && canAdopt()) {
-                  <app-company-suggestion [customer]="account" [suggestion]="data.suggestion" (edit)="edit.emit()" />
+                @if (account && offer && !editing() && canAdopt()) {
+                  <app-company-suggestion [customer]="account" [suggestion]="offer" [holder]="holder()" [otherOffice]="alternateOffice()" [supplemental]="extraSources()" (edit)="edit.emit()" />
                 }
                 @if (!account && data.suggestion; as suggestion) {
                   @if (suggestion.address || suggestion.alternative) {
@@ -173,11 +188,21 @@
                 }
               </div>
               <div class="stack">
+                @if (data.identityConflict) { <ng-container *ngTemplateOutlet="registry" /> }
+                <app-company-online [report]="data" [supplemental]="extraSources()" [pending]="busy()" (more)="navigate('online')" />
                 @if (data.identityConflict && account?.id) { <ng-container *ngTemplateOutlet="customerInfo" /> }
                 @if (!data.identityConflict) {
                   <app-company-finance [report]="data" [pending]="busy()" (more)="navigate('figures')" />
                   <ng-container *ngTemplateOutlet="registry" />
                 }
+              </div>
+            </div>
+          } @else if (page() === 'online') {
+            <div class="columns">
+              <app-company-online [report]="data" [supplemental]="extraSources()" [pending]="busy()" [detail]="true" [country]="countryLabel()" />
+              <div class="stack">
+                <app-company-analysis [report]="data" [supplemental]="extraSources()" />
+                @if (extraSources().length) { <app-customer-sources [customerId]="requestId()" [items]="extraSources()" [report]="data" /> }
               </div>
             </div>
           } @else if (page() === 'figures' && !data.identityConflict) {
@@ -191,10 +216,11 @@
           } @else if (page() === 'registry') {
             <div class="columns">
               <div class="stack">
-                @if (account && data.suggestion && !editing() && canAdopt()) {
-                  <app-company-suggestion [customer]="account" [suggestion]="data.suggestion" (edit)="edit.emit()" />
+                @if (account && offer && !editing() && canAdopt()) {
+                  <app-company-suggestion [customer]="account" [suggestion]="offer" [holder]="holder()" [otherOffice]="alternateOffice()" [supplemental]="extraSources()" (edit)="edit.emit()" />
                 }
                 <ng-container *ngTemplateOutlet="registry" />
+                @if (extraSources().length) { <app-customer-sources [customerId]="requestId()" [items]="extraSources()" [report]="data" /> }
               </div>
               <div class="stack">
                 @if (account) { <ng-container *ngTemplateOutlet="customerInfo" /> }
@@ -204,7 +230,16 @@
             </div>
           } @else {
             <div class="columns">
-              <ng-container *ngTemplateOutlet="references" />
+              <div class="stack">
+                @if (kind() === 'CUSTOMER' && !historic()) {
+                  @if (sourceError()) { <p class="notice warning">De aangevulde bronnen konden niet geladen worden.</p> }
+                  @else {
+                    <app-customer-sources [customerId]="requestId()" [items]="extraSources()" [report]="data"
+                      [manage]="true" (updated)="supplemental.set($event)" />
+                  }
+                }
+                <ng-container *ngTemplateOutlet="references" />
+              </div>
               <div class="stack">
                 @if (kind() === 'CUSTOMER' && !historic()) { <ng-container *ngTemplateOutlet="past"/> }
                 @if (reg?.details?.publications?.length) { <ng-container *ngTemplateOutlet="events" /> }
@@ -228,7 +263,7 @@
                 <div><b>{{ current?.basis?.issue ? 'Onderzoek op bedrijfsnaam' : 'Nog geen rapport voor deze klant' }}</b>
                   <p>{{ current?.basis?.issue ? 'Zonder bruikbaar EU-nummer onderzoeken we de bedrijfsnaam en het land.' :
                     'Vergelijk de naam en het adres met VIES en de beschikbare registers.' }}
-                    AI zoekt naar activiteiten, oprichting en gepubliceerde omzet. Je rapport blijft bewaard.</p>
+                    AI onderzoekt activiteiten, website, sociale kanalen, oprichting en gepubliceerde omzet. Je rapport blijft bewaard.</p>
                 </div>
               </div>
             }
@@ -249,13 +284,14 @@
       <div><dt>{{ referenceLabel() }}</dt><dd>{{ data?.company || 'Naam ontbreekt' }}</dd></div>
       <div><dt>Officiële naam</dt><dd>{{ publicIdentity() || 'Niet bevestigd' }}</dd></div>
       @if (submittedNumber()) { <div><dt>Btw-nummer</dt><dd>{{ submittedNumber() }}</dd></div> }
+      @if (data) { <div><dt>Btw-status</dt><dd>{{ vatLabels[data.vat.status] }}</dd></div> }
       @if (data?.vat?.checkedAt) {
         <div><dt>EU VIES</dt><dd><a href="https://ec.europa.eu/taxation_customs/vies/?locale=nl" target="_blank" rel="noopener noreferrer">{{ data?.vat?.checkedAt | dateTimeNl }} ↗</a></dd></div>
       }
       @if (reg?.registration) { <div><dt>Registratie</dt><dd>{{ reg?.registration }}</dd></div> }
       @if (reg?.legalForm) { <div><dt>Rechtsvorm</dt><dd>{{ reg?.legalForm }}</dd></div> }
       @if (reg?.startDate) { <div><dt>Startdatum</dt><dd>{{ reg?.startDate | dateNl }}</dd></div> }
-      @if (officialAddress()) { <div><dt>Zetel</dt><dd>{{ officialAddress() }}</dd></div> }
+      @if (officialAddress()) { <div><dt>{{ data?.identityConflict ? 'VIES-adres' : 'Zetel' }}</dt><dd>{{ officialAddress() }}</dd></div> }
       @if (data?.vat?.address && reg?.address && reg?.address !== data?.vat?.address) {
         <div><dt>VIES-adres</dt><dd>{{ data?.vat?.address }}</dd></div>
       }

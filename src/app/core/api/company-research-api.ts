@@ -12,6 +12,26 @@ export interface CompanySuggestion {
   address: string | null; postalCode: string | null; city: string | null;
   source: string; url: string; checkedAt: string | null; alternative: boolean; foundBy: Fact | null;
 }
+export interface SourceFields {
+  scope: 'NUMBER' | 'COMPANY' | 'WEBSITE' | 'SHOP' | 'SOCIAL'; url: string;
+  activity: string | null; classification: string | null; registered: string | null;
+  legalForm: string | null; office: string | null; note: string | null;
+}
+export interface CustomerSource extends SourceFields {
+  source: string; checkedAt: string; id: number;
+  officeProposal?: CompanySuggestion | null;
+}
+export interface OnlineChannel { label: string; source: string; url: string; }
+export interface CompanyProfile {
+  positioning: Fact | null; audience: Fact | null; online: Fact | null; links: OnlineChannel[];
+  context: string | null; consideration: string | null; nextStep: string | null; searched: boolean;
+  classification: Fact | null; registration: Fact | null; legalForm: Fact | null;
+}
+export interface NumberProfile {
+  number: string; activity: Fact | null; classification: Fact | null; registration: Fact | null; legalForm: Fact | null;
+  founded: Fact | null; turnover: CompanyReport['turnover']; office: Fact | null; reference: Fact | null;
+  employees: Fact | null; context: string | null; question: string | null; sources: Fact[];
+}
 export interface CompanyReport {
   company: string;
   vat: {
@@ -33,6 +53,7 @@ export interface CompanyReport {
   identityConflict?: boolean;
   market?: Fact | null;
   suggestion?: CompanySuggestion | null;
+  reviewAddress?: CompanySuggestion | null;
   accounts?: {
     year: number; turnover: string | null; netResult: string | null; equity: string | null; source: string; url: string;
     staffFte?: string | null; cash?: string | null; debt?: string | null; netMargin?: string | null; equityRatio?: string | null;
@@ -42,6 +63,7 @@ export interface CompanyReport {
     products: Fact | null; channels: Fact | null; reach: Fact | null; nameActivity: Fact | null;
     modelActivity: string | null; opportunity: string | null; question: string | null;
     byName: boolean; accountsSearched: boolean;
+    profile?: CompanyProfile | null; holder?: NumberProfile | null;
   } | null;
   retained?: {field: string; checkedAt: string}[];
 }
@@ -56,9 +78,9 @@ export interface ResearchView {
 }
 
 export interface ResearchStatus { customerId: number; checkedAt: string | null; running: boolean; }
-export interface VatPreview { vat: CompanyReport['vat']; suggestion: CompanySuggestion | null; }
+export interface VatPreview { vat: CompanyReport['vat']; suggestion: CompanySuggestion | null; reviewAddress?: CompanySuggestion | null; }
 
-/** Paid research always uses a stored record. A draft can check its number without a paid web search. */
+/** Only explicit staff actions can start research from a draft. Lookup and polling send business identifiers alone. */
 @Injectable({ providedIn: 'root' })
 export class CompanyResearchApi {
   private readonly http = inject(HttpClient);
@@ -68,6 +90,25 @@ export class CompanyResearchApi {
   preview(company: string, countryCode: string, vatNumber: string) {
     return this.http.post<VatPreview>(api('/api/company-research/vat-preview'),
       { company, countryCode, vatNumber }, { timeout: 35000 });
+  }
+
+  draft(company: string, countryCode: string, vatNumber: string, mode: 'open' | 'poll' | 'refresh') {
+    const query = mode === 'poll' ? '?poll=true' : mode === 'refresh' ? '?refresh=true' : '';
+    return this.http.post<ResearchView>(api('/api/company-research/draft' + query),
+      { company, countryCode, vatNumber }, { timeout: 18000 });
+  }
+
+  sources(id: number) {
+    return this.http.get<CustomerSource[]>(api('/api/company-research/CUSTOMER/' + id + '/sources'), { timeout: 15000 });
+  }
+
+  addSource(id: number, company: string, number: string | null, fields: SourceFields) {
+    return this.http.post<CustomerSource[]>(api('/api/company-research/CUSTOMER/' + id + '/sources'),
+      { ...fields, company, number }, { timeout: 15000 });
+  }
+
+  removeSource(id: number, sourceId: number) {
+    return this.http.delete<CustomerSource[]>(api('/api/company-research/CUSTOMER/' + id + '/sources/' + sourceId), { timeout: 15000 });
   }
 
   statuses() {

@@ -577,8 +577,9 @@ export class ChatComposer implements ClaudeWriter {
       list.length > most ? `${list.slice(0, most).map((email) => this.firstName(email)).join(', ')} +${list.length - most}` : list.map((email) => this.firstName(email)).join(', ');
     const to = this.to();
     const parts = [to.length ? `Aan ${names(to, 2)}` : `Aan ${this.toOverride() ? '(niemand)' : 'de relatie'}`];
-    if (this.cc().length) parts.push(`cc ${names(this.cc(), 1)}`);
-    if (this.bcc().length) parts.push(`bcc ${names(this.bcc(), 1)}`);
+    if (this.cc().length) parts.push(`Cc ${names(this.cc(), 1)}`);
+    if (this.bcc().length) parts.push(`Bcc ${names(this.bcc(), 1)}`);
+    if (!this.cc().length && !this.bcc().length) parts.push(this.canBcc() ? 'Cc / Bcc' : 'Cc');
     return parts.join(' · ');
   });
   /** The conversation's subject as the details show it. */
@@ -788,7 +789,7 @@ export class ChatComposer implements ClaudeWriter {
     const all: Accessory[] = [];
     if (this.reply() || this.forwarding()) all.push('reply');
     // Desktop and the wide reply expose these same live recipients in their header.
-    if (!this.desk() && !this.wideWriter() && this.rcptShown()) all.push('rcpt');
+    if (!this.desk() && !this.wideWriter()) all.push('rcpt');
     if (this.files().length || this.lost().length || this.showReminder()) all.push('files');
     if (this.trLine()) all.push('tr');
     if (all.length === 0) return { shown: all, hidden: 0, foldFiles: false, height: 0 };
@@ -1336,16 +1337,19 @@ export class ChatComposer implements ClaudeWriter {
     const field = this.field()?.nativeElement;
     const typing = !!field && document.activeElement === field;
     this.anchorEl = anchor ?? this.shape()?.nativeElement ?? null;
-    const ref = this.overlay.sheet(this.detailsSheet(), { mode: this.sheetMode(), pick: () => ({ mode: this.sheetMode() }), anchor: this.anchorEl, title: 'Details', width: 360 });
+    const ref = this.overlay.sheet(this.detailsSheet(), { mode: this.sheetMode(), pick: () => ({ mode: this.sheetMode() }), anchor: this.anchorEl, title: 'Ontvangers', width: 430 });
     this.detailsRef = ref;
     if (typing && !this.layout.pointer()) requestAnimationFrame(() => requestAnimationFrame(() => field?.focus({ preventScroll: true })));
     void ref.closed.then(() => {
       if (this.detailsRef === ref) this.detailsRef = null;
       for (const kind of ['to', 'cc', 'bcc'] as const) {
         this.commit(kind);
-        this.textOf(kind).set('');
       }
-      if (this.toOverride()?.length === 0) this.toOverride.set(null);
+      if (this.toWrong() || this.ccWrong() || this.bccWrong()) {
+        this.ui.toast('Vul het adres aan of kies een ontvanger uit de lijst.', 'err');
+      } else if (this.toOverride()?.length === 0) {
+        this.ui.toast('Kies minstens één ontvanger bij Aan.', 'err');
+      }
     });
   }
 
@@ -1419,7 +1423,8 @@ export class ChatComposer implements ClaudeWriter {
     if (/[,;\s]$/.test(value)) {
       const parsed = parseAddresses(value);
       if (parsed.addresses.length) this.add(field, parsed.addresses);
-      this.textOf(field).set(parsed.rest);
+      // A space can also be the middle of a company or contact name.
+      this.textOf(field).set(!parsed.addresses.length && value.endsWith(' ') ? value : parsed.rest);
       return;
     }
     this.textOf(field).set(value);
@@ -1456,8 +1461,21 @@ export class ChatComposer implements ClaudeWriter {
     this.set(field, this.listOf(field).filter((entry) => entry !== address));
   }
 
+  chooseAddress(field: 'to' | 'cc' | 'bcc', address: string): void {
+    if (!validAddress(address)) return;
+    this.add(field, [address]);
+    this.textOf(field).set('');
+  }
+
   private add(field: 'to' | 'cc' | 'bcc', addresses: string[]): void {
-    this.set(field, [...new Set([...this.listOf(field), ...addresses])]);
+    const used = new Set([...this.to(), ...this.cc(), ...this.bcc()].map((item) => item.toLowerCase()));
+    const fresh = addresses.map((item) => item.trim().toLowerCase()).filter((item) => {
+      if (used.has(item)) return false;
+      used.add(item);
+      return true;
+    });
+    if (fresh.length) this.set(field, [...this.listOf(field), ...fresh]);
+    if (fresh.length < addresses.length) this.ui.toast('Dit adres staat al bij de ontvangers.');
   }
 
   /** From the first change on the recipients are the writer's own: they no longer follow the conversation (nor the start). */
@@ -1662,7 +1680,7 @@ export class ChatComposer implements ClaudeWriter {
     const items: MailMenuItem[] = [{ id: 'file', label: 'Bestanden', iconName: 'clip' }];
     if (this.templates().length) items.push({ id: 'template', label: 'Sjabloon', iconName: 'file', children: this.templateItems() });
     items.push({ id: 'new', label: 'Nieuw onderwerp', iconName: 'compose', disabled: this.isNew() && this.target() === 'new' });
-    items.push({ id: 'details', label: 'Details', iconName: 'person' });
+    items.push({ id: 'details', label: 'Ontvangers en afzender', iconName: 'person' });
     if (this.asides()) {
       items.push({ id: 'note', label: 'Notitie', iconName: 'note', divider: true });
       items.push({ id: 'task', label: 'Taak', iconName: 'task' });

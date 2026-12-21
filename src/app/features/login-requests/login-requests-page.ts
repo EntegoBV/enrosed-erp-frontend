@@ -1,3 +1,4 @@
+import { CustomerLoginCopy, CopyApproval } from '../customers/customer-login-copy';
 import { CompanySuggestionPanel } from '../company-research/company-suggestion';
 import { VatPreviewCard } from '../company-research/vat-preview';
 import { CompanyResearchCard } from '../company-research/company-research-card';
@@ -47,7 +48,7 @@ const EMPTY_DRAFT: NewCustomerDraft = { address: '', postalCode: '', city: '', c
 @Component({
   selector: 'app-login-requests-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CompanySuggestionPanel, VatPreviewCard, CompanyResearchCard, FormsModule, RouterLink, PageHeader, Segmented, Skeleton, Sheet, DateNlPipe, DateTimeNlPipe],
+  imports: [CustomerLoginCopy, CompanySuggestionPanel, VatPreviewCard, CompanyResearchCard, FormsModule, RouterLink, PageHeader, Segmented, Skeleton, Sheet, DateNlPipe, DateTimeNlPipe],
   template: `
     <app-page-header title="Login-aanvragen" [subtitle]="subtitle()" />
 
@@ -325,10 +326,10 @@ const EMPTY_DRAFT: NewCustomerDraft = { address: '', postalCode: '', city: '', c
                             }
                           </select></div>
                         @if (proposal(); as suggestion) {
-                          <app-company-suggestion class="span-2" [suggestion]="suggestion" [customer]="draft()" [editing]="true"
+                          <app-company-suggestion class="span-2" [suggestion]="suggestion" [holder]="proposalHolder()" [customer]="draft()" [editing]="true"
                                                   [application]="true" (apply)="patch($event)" />
                         } @else if (draft().vatNumber) {
-                          <app-vat-preview class="span-2" [customer]="draft()" [application]="true" (apply)="patch($event)" />
+                          <app-vat-preview class="span-2" [ai]="true" [customer]="draft()" [application]="true" (apply)="patch($event)" />
                         }
                         <div class="field span-2"><label for="lr-address">Straat en huisnummer</label>
                           <input class="input" id="lr-address" maxlength="255" [ngModel]="draft().address"
@@ -373,12 +374,20 @@ const EMPTY_DRAFT: NewCustomerDraft = { address: '', postalCode: '', city: '', c
                   </div>
                 }
                 <p class="hint lr-hint">
-                  Na goedkeuren krijgt {{ d.request.email }} een mail in het {{ language(d.request.language) }} met een
-                  link om zelf een wachtwoord te kiezen. De link werkt één keer en is beperkt geldig; na het
-                  versturen zie je tot wanneer. Jullie zien of typen nooit een wachtwoord.
+                  Bij ‘Goedkeuren en link sturen’ krijgt {{ d.request.email }} een e-mail in het {{ language(d.request.language) }}.
+                  De klant kiest zelf een wachtwoord.
                 </p>
               }
 
+              @if (approvalToCopy(); as approval) {
+                <div class="lr-copy">
+                  <div><b>Zelf de link delen</b><span>Eenmalige toegang voor één uur. Er vertrekt geen mail.</span></div>
+                  <app-customer-login-copy [customerId]="approval.body.customerId ?? (d.request.source === 'NEW_LINK' ? d.existingAccount?.customerId ?? 0 : 0)"
+                    [accountId]="d.existingAccount?.status === 'DISABLED' ? null : d.existingAccount?.id ?? null"
+                    [email]="d.request.email" [disabled]="busy()" [approval]="approval"
+                    (working)="copying(d, $event)" (changed)="approvedCopy(d)" />
+                </div>
+              }
               <div class="field lr-note">
                 <label for="lr-note">Notitie bij afwijzen <span class="opt"></span></label>
                 <input class="input" id="lr-note" type="text" autocomplete="off" [maxLength]="noteMax"
@@ -454,6 +463,12 @@ const EMPTY_DRAFT: NewCustomerDraft = { address: '', postalCode: '', city: '', c
               <span class="spacer"></span>
               <button class="btn" type="button" (click)="close()">Sluiten</button>
               @if (resendable(d)) {
+                @if (d.existingAccount; as login) {
+                  @if (login.id === d.request.accountId && login.customerId === d.request.customerId) {
+                    <app-customer-login-copy [customerId]="login.customerId" [accountId]="login.id" [email]="login.email"
+                       [disabled]="busy()" (working)="copying(d, $event)" (changed)="reloadDetail()" />
+                  }
+                }
                 <button class="btn btn--primary" type="button" [disabled]="busy()" (click)="sendLink(d)">
                   {{ busyHere() ? 'Bezig…' : 'Nieuwe link sturen' }}
                 </button>
@@ -495,6 +510,10 @@ const EMPTY_DRAFT: NewCustomerDraft = { address: '', postalCode: '', city: '', c
     .lr-login > span:first-child { min-width: 0; }
     .lr-message { white-space: pre-line; }
     .lr-line { flex-basis: 100%; color: var(--ink-2); font-size: 12.5px; }
+    .lr-copy { border-radius: 12px; border: 1px solid var(--rose-line); padding: 12px; display: flex; flex-wrap: wrap;
+      gap: 10px; align-items: center; margin: 14px 0; background: var(--rose-soft); font-size: 13px; }
+    .lr-copy > div { flex: 1 1 165px; }
+    .lr-copy span { display: block; color: var(--ink-2); font-size: 12px; line-height: 1.4; margin-top: 3px; }
     .lr-later { display: grid; gap: 8px; justify-items: start; margin-top: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
     .lr-later h3 { font-size: 13.5px; font-weight: 650; }
     .lr-later .lr-facts { width: 100%; }
@@ -569,12 +588,13 @@ export class LoginRequestsPage {
   readonly query = signal('');
   readonly draft = signal<NewCustomerDraft>(EMPTY_DRAFT);
   private readonly research = viewChild(CompanyResearchCard);
+  readonly proposalHolder = computed(() => this.research()?.holder() ?? null);
   readonly proposal = computed(() => {
     const record = this.detail()?.request, check = this.research(), draft = this.draft();
     if (!record || !check || check.requestId() !== record.id || !check.fresh() || check.showingPrior()) return null;
     const initial = draftFromRequest(record);
     if (draft.company !== initial.company || draft.vatNumber !== initial.vatNumber || draft.countryCode !== initial.countryCode) return null;
-    return check.view()?.report?.suggestion ?? null;
+    return check.proposal() ?? null;
   });
   /** The optional internal note for a rejection. */
   readonly note = signal('');
@@ -596,6 +616,21 @@ export class LoginRequestsPage {
   readonly locked = computed(() => { const detail = this.detail(); return !!detail && choiceLocked(detail); });
   readonly accountAlert = computed(() => existingAccountAlert(this.detail()?.existingAccount));
   readonly linkAlert = computed(() => newLinkAlert(this.detail()?.existingAccount?.status ?? null));
+  readonly approvalToCopy = computed<CopyApproval | null>(() => {
+    const detail = this.detail(), choice = this.choice();
+    if (!detail || detail.request.status !== 'PENDING') return null;
+    const id = detail.request.id;
+    if (detail.request.source === 'NEW_LINK') {
+      const account = detail.existingAccount;
+      if (!this.linkAlert().canSend || !account || account.id !== detail.request.accountId
+        || account.customerId !== detail.request.customerId) return null;
+      return {id, company: account.customerCompany, body: {customerId: null, newCustomer: null, confirmEmailMismatch: false}};
+    }
+    if (!choice || !this.approvable()) return null;
+    return choice.kind === 'new'
+      ? {id, company: this.draft().company, body: {customerId: null, newCustomer: { ...this.draft() }, confirmEmailMismatch: false}}
+      : {id, company: choice.company, body: {customerId: choice.customerId, newCustomer: null, confirmEmailMismatch: needsMismatchConfirm(detail, choice)}};
+  });
   readonly approvable = computed(() => canApprove(this.choice(), this.draft()));
 
   /** The matches, with the holder of the login in front even when the server left it out. */
@@ -727,6 +762,10 @@ export class LoginRequestsPage {
   }
 
   close(): void {
+    if (this.clipboardId !== null) {
+      if (this.busyId() === this.clipboardId) this.busyId.set(null);
+      this.clipboardId = null;
+    }
     this.detailVersion++;
     this.openId.set(null);
     this.openRow.set(null);
@@ -920,6 +959,18 @@ export class LoginRequestsPage {
       await this.afterAction();
       if (closed) this.focusList(index);
     }
+  }
+
+  async approvedCopy(detail: LoginRequestDetail) {
+    await this.reloadIfOpen(detail.request.id);
+    await this.afterAction();
+  }
+
+  private clipboardId: number | null = null;
+
+  copying(detail: LoginRequestDetail, working: boolean) {
+    this.clipboardId = working ? detail.request.id : null;
+    if (working || this.busyId() === detail.request.id) this.busyId.set(working ? detail.request.id : null);
   }
 
   /** A decided request: send the link of its login again, for instance after a failed mail. */
