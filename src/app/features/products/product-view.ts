@@ -242,7 +242,7 @@ export type { ReceivedContainer } from './received-containers';
         <!-- 1 · what customers see for this colour -->
         <section class="ios-section" aria-labelledby="pph-places-title">
           <div class="ios-section__head"><h2 id="pph-places-title">{{ placeLine()?.heading || 'Foto’s' }}</h2></div>
-          <app-studio-photo-shortcut [product]="product" />
+          <app-studio-photo-shortcut [product]="product" (saved)="reload()" />
           <div class="ios-group pph-group pph-places">
             @if (galleryPhotos().length) {
               @if (placeLine(); as line) { <app-product-places-line class="pph-places__line" [line]="line" /> }

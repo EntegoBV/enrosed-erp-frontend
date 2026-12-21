@@ -200,7 +200,7 @@ export interface PhotoPlaceChange {
           <p class="sr-only" role="status">Foto’s laden…</p>
         }
       } @else {
-        <app-studio-photo-shortcut [product]="product()" />
+        <app-studio-photo-shortcut [product]="product()" [disabled]="interactionDisabled()" (saved)="acceptChoices($event)" />
         <div class="pp-channels">
         <section class="pl" aria-labelledby="pp-places-title">
           <header class="pl-head">
@@ -1108,6 +1108,15 @@ export class ProductPhotosPanel {
 
   async reload(): Promise<void> {
     await this.load(this.productId());
+  }
+
+  acceptChoices(overview: ProductPhotoOverview): void {
+    if (overview.productId !== this.productId()) return;
+    const before = this.places();
+    this.dropActionToasts();
+    this.lastChange.set(null);
+    this.apply(overview);
+    this.afterSave(before);
   }
 
   /* ------------------------------------------------------------ choices */

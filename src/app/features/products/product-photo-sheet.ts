@@ -54,7 +54,7 @@ export interface ProductPhotoPromoteRequest {
 const EXTRA_SWITCHES: ReadonlyArray<{ channel: CatalogChannel; label: string; help: string }> = [
   { channel: 'WEBSITE', label: 'In de fotogalerij op de website', help: 'Op de productpagina van deze reeks, tussen de andere foto’s.' },
   { channel: 'CATALOGUE', label: 'Mag in de catalogus', help: 'Een pdf met meer foto’s per reeks kan hem dan gebruiken.' },
-  { channel: 'ORDER_APP', label: 'Bestelapp', help: 'Nog niet in gebruik: er is geen app die deze instelling leest. Aan of uit verandert voor klanten niets. De bestelpagina op de website volgt Website.' },
+  { channel: 'ORDER_APP', label: 'Bestelapp', help: 'Toestaan in de fotogalerij van de bestelapp. De bestelpagina op de website heeft een eigen fotokeuze.' },
 ];
 
 /**

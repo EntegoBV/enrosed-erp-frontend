@@ -5,6 +5,7 @@ import { Icon } from '../../shared/icon';
 import { PageHeader } from '../../shared/page-header';
 import { matchesWords } from '../../shared/search-words';
 import { roles, StudioPhotos, type StudioPhoto, type StudioRole } from './studio-photos';
+import { PhotoDestinations } from './photo-destinations';
 
 const words = (value: string): string => value.normalize('NFD').toLowerCase()
   .replace(/[\u0300-\u036f]/gu, '').replace(/[^a-z0-9]+/gu, ' ').trim();
@@ -12,7 +13,7 @@ const words = (value: string): string => value.normalize('NFD').toLowerCase()
 @Component({
   selector: 'app-studio-photo-library',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, PageHeader, RouterLink],
+  imports: [Icon, PageHeader, RouterLink, PhotoDestinations],
   template: `
     <app-page-header title="4K-foto’s" [parent]="{ label: 'Producten', url: '/products' }" [showBell]="false">
       <a class="btn btn--sm" [href]="studio.review" target="_blank" rel="noopener">
@@ -23,7 +24,7 @@ const words = (value: string): string => value.normalize('NFD').toLowerCase()
       <header class="studio-head">
         <div>
           <b>TEST · 4096 × 4096 px</b>
-          <p>De ruitjes tonen transparantie. Ze staan niet in het bestand. De bestaande ERP-foto’s blijven bewaard.</p>
+          <p>Kies een foto voor de website, bestelapp of catalogus. De ruitjes tonen transparantie en staan buiten het bestand.</p>
         </div>
         @if (batch(); as job) {
           <button type="button" class="btn btn--sm" (click)="cancelZip()">Stoppen · {{ job.done }}/{{ job.total }}</button>
@@ -100,6 +101,10 @@ const words = (value: string): string => value.normalize('NFD').toLowerCase()
                       <a [routerLink]="['/products', row.id]">Artikel ›</a>
                     } @else { <small>Fotovoorbeeld</small> }
                   </div>
+                  @if (row.testSku) {
+                    <app-photo-destinations [productId]="row.id" [sku]="row.sku" [name]="row.name" [preset]="role()"
+                      [disabled]="!!saving() || !!batch()" />
+                  }
                 </div>
               </article>
             }

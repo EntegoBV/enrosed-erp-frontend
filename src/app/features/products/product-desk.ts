@@ -468,7 +468,7 @@ interface IssueGroup { key: string; label: string; action: string; link: unknown
                   <a class="btn btn--sm" [routerLink]="['/products', product.id, 'edit']" [queryParams]="{ tab: 'media' }">Foto’s toevoegen</a>
                 </div>
               }
-              <app-studio-photo-shortcut [product]="product" />
+              <app-studio-photo-shortcut [product]="product" (saved)="reload()" />
               <!-- What customers see for this colour, as the server resolved it; the two links open that picker in the editor. -->
               @if (placeLine(); as line) { <app-product-places-line class="pd-gallery__places" [line]="line" /> }
             </div>

@@ -1,17 +1,21 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { Product } from '../../core/api/models';
+import type { Product, ProductPhotoOverview } from '../../core/api/models';
 import { Icon } from '../../shared/icon';
-import { StudioPhotos } from './studio-photos';
+import { StudioPhotos, studioEnabled } from './studio-photos';
+import { PhotoDestinations } from './photo-destinations';
 
 /** A separate shortcut: downloading a trial never changes the ERP's saved photo choices. */
 @Component({
   selector: 'app-studio-photo-shortcut',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, Icon],
+  imports: [RouterLink, Icon, PhotoDestinations],
   template: `
-    @if (row(); as item) {
+    @if (canChoose && product().familyId && product().id) {
       <div class="shortcut">
+        <app-photo-destinations [productId]="product().id!" [sku]="product().sku ?? ''" [name]="product().name"
+          [disabled]="disabled()" (saved)="saved.emit($event)" />
+        @if (row(); as item) {
         <a routerLink="/products/fotos-4k" [queryParams]="{ sku: item.sku, foto: 'transparant' }"
            [attr.aria-label]="'Alle 4K-foto’s van ' + item.sku">
           <img alt="" width="44" height="44" loading="lazy" [src]="studio.url(item, 'transparant', 160)" />
@@ -21,10 +25,11 @@ import { StudioPhotos } from './studio-photos';
           [attr.aria-label]="'Transparante PNG downloaden van ' + item.sku">
           <app-icon name="download" [size]="15" />{{ saving() ? 'Bezig…' : 'PNG' }}
         </button>
-      </div>
-      @if (failed()) {
+        @if (failed()) {
         <small role="alert">PNG niet beschikbaar. <a [href]="studio.url(item, 'transparant', 4096)" target="_blank" rel="noopener">Open WebP</a></small>
-      }
+        }
+        }
+      </div>
     } @else if (studio.error()) {
       <a class="retry" routerLink="/products/fotos-4k">4K-foto’s op TEST openen ›</a>
     }
@@ -46,6 +51,9 @@ import { StudioPhotos } from './studio-photos';
 export class StudioPhotoShortcut {
   readonly studio = inject(StudioPhotos);
   readonly product = input.required<Product>();
+  readonly canChoose = studioEnabled;
+  readonly disabled = input(false);
+  readonly saved = output<ProductPhotoOverview>();
   readonly row = computed(() => this.studio.forProduct(this.product()));
   readonly saving = signal(false);
   readonly failedSku = signal('');

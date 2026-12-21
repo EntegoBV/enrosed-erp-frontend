@@ -1,0 +1,113 @@
+<button class="choose-button btn btn--sm" type="button" aria-haspopup="dialog"
+    [attr.aria-label]="'Foto’s kiezen voor ' + sku()" (click)="show()" [disabled]="disabled() || saving()">
+  <app-icon name="image" [size]="15" />{{ preset() ? 'Gebruik foto' : 'Foto’s kiezen' }}
+</button>
+@if (success()) { <small class="saved" role="status">{{ success() }}</small> }
+<dialog #chooser class="chooser" aria-label="Foto’s kiezen" (cancel)="cancel($event)">
+  @if (opened()) {
+    <div class="frame" [attr.aria-busy]="loading() || saving()">
+      <header>
+        <div>
+          <div class="eyebrow">{{ sku() }} @if (studioRow()) { · TEST }</div>
+          <h2>Foto’s kiezen</h2>
+          <div class="sub">{{ name() || data()?.familyName }} @if (data()?.variantLabel) { · {{ data()?.variantLabel }} }</div>
+        </div>
+        <button type="button" aria-label="Sluiten" class="round" [disabled]="saving()" (click)="close()" autofocus><app-icon name="close" [size]="18" /></button>
+      </header>
+      @if (loading()) { <p class="loading" role="status">Foto’s laden…</p> }
+      @if (data(); as info) {
+        <div class="body">
+          <section class="source" aria-label="Kies een foto">
+            @if (selection(); as photo) {
+              <button type="button" class="preview" aria-label="Grote foto bekijken" (click)="zoom.set(true)">
+                @if (photo.studio) { <img [src]="photo.mediumUrl" [alt]="photo.title" /> }
+                @else { <img [appAuthSrc]="photo.mediumUrl" appAuthSize="medium" [alt]="photo.title" /> }
+                <span class="zoom"><app-icon name="expand" [size]="15" /></span>
+              </button>
+            }
+            <div class="sources" role="group" aria-label="Bron van de foto’s">
+              @if (studioItems().length) {
+                <button type="button" [attr.aria-pressed]="group() === 'studio'" (click)="group.set('studio')">4K-foto’s · {{ studioItems().length }}</button>
+              }
+              <button type="button" [attr.aria-pressed]="group() === 'erp'" (click)="group.set('erp')">Artikel · {{ erpItems().length }}</button>
+            </div>
+            <div class="rail" role="group" aria-label="Beschikbare foto’s">
+              @for (item of group() === 'studio' ? studioItems() : erpItems(); track item.key) {
+                <button type="button" class="thumb" [attr.aria-pressed]="item.key === selected()" (click)="select(item.key)" [disabled]="saving()">
+                  @if (item.studio) { <img [src]="item.smallUrl" alt="" /> }
+                  @else { <img [appAuthSrc]="item.smallUrl" alt="" /> }
+                  <span>{{ item.title }}</span>
+                </button>
+              } @empty { <p class="empty">Nog geen foto’s in deze selectie.</p> }
+            </div>
+          </section>
+          <section class="places" aria-label="Plaatsen voor deze foto">
+            <h3>{{ selection()?.title || 'Foto' }} <span>gebruiken voor</span></h3>
+            <p class="explain">Kies een of meer plaatsen. Je kunt tussendoor van foto wisselen.</p>
+            @for (line of current(); track line.dest.role) {
+              <article [class.draft]="line.next !== undefined">
+                <div class="topline">
+                  <div class="mini">
+                    @if (line.nextSource; as pic) {
+                      @if (pic.studio) { <img [src]="pic.smallUrl" [alt]="pic.title" /> }
+                      @else { <img [appAuthSrc]="pic.smallUrl" [alt]="pic.title" /> }
+                    } @else if (line.next !== null && line.previous) {
+                      <img [appAuthSrc]="line.previous.smallUrl" alt="Huidige foto" />
+                    } @else { <app-icon name="image" [size]="16" /> }
+                  </div>
+                  <div class="where">
+                    <b>{{ line.dest.title }}</b>
+                    <small>@if (line.dest.series) { Hele reeks · }{{ line.state }}</small>
+                  </div>
+                  <button type="button" class="use" [class.selected]="line.picked" [attr.aria-pressed]="line.picked"
+                      [attr.aria-label]="line.dest.title + ' · ' + (selection()?.title ?? 'foto') + (line.dest.series ? ' voor de hele reeks' : '')"
+                      [disabled]="saving() || !!line.reason || (line.picked && line.next === undefined)"
+                      (click)="choose(line.dest, selected())">
+                    @if (line.picked) { <app-icon name="check" [size]="14" /> }{{ line.picked ? (line.next ? 'Gekozen' : 'In gebruik') : 'Gebruik' }}
+                  </button>
+                </div>
+                @if (line.reason || line.next !== undefined || line.dest.place.chosenKey) {
+                  <div class="tools">
+                    @if (line.reason) { <small>{{ line.reason }}</small> }
+                    @if (line.next !== undefined) {
+                      <button type="button" [disabled]="saving()" (click)="undo(line.dest.role)">Herstel</button>
+                    } @else if (line.dest.place.chosenKey) {
+                      <button type="button" [disabled]="saving()" (click)="choose(line.dest, null)">Automatisch kiezen</button>
+                    }
+                  </div>
+                }
+              </article>
+            }
+          </section>
+        </div>
+      }
+      @if (problem()) {
+        <div class="notice" role="alert">{{ problem() }}
+          <button type="button" [disabled]="saving()" (click)="load()">Vernieuwen</button>
+        </div>
+      }
+      <footer>
+        <div class="status" role="status" aria-live="polite">
+          @if (feedback()) { {{ feedback() }} }
+          @else if (edits().length) {
+            <b>{{ affected() }}</b>
+            @if (uploads().length) { <small>Gekozen 4K-foto’s worden toegevoegd aan het artikel.</small> }
+          } @else { <small>Alleen je keuze bij Opslaan wordt bewaard.</small> }
+        </div>
+        <div class="actions">
+          <button type="button" class="btn" [disabled]="saving()" (click)="close()">Annuleer</button>
+          <button type="button" class="btn btn--primary" [disabled]="saving() || !edits().length || disabled()" (click)="save()">
+            Opslaan @if (edits().length) { · {{ edits().length }} }
+          </button>
+        </div>
+      </footer>
+    </div>
+    @if (zoom() && selection(); as pic) {
+      <button type="button" class="enlarged" aria-label="Grote foto sluiten" (click)="zoom.set(false)">
+        @if (pic.studio) { <img [src]="pic.largeUrl" [alt]="pic.title" /> }
+        @else { <img [appAuthSrc]="pic.largeUrl" appAuthSize="original" [alt]="pic.title" /> }
+        <span>{{ pic.title }} · Sluiten</span>
+      </button>
+    }
+  }
+</dialog>

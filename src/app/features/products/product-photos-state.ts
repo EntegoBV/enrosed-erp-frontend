@@ -2,6 +2,7 @@ import type {
   CatalogChannel,
   OtherPhoto,
   PhotoDto,
+  PhotoChoiceRole,
   PhotoPlace,
   PhotoPlaces,
   PhotoPlaceState,
@@ -97,8 +98,9 @@ export function publishTargetForRole(
  * An own photo needs no publication step: the lead itself makes it public.
  * A quote or invoice prints any photo of the colour, published or not.
  */
-export function canUseForRole(photo: ProductPhotoOverviewPhoto, role: ProductPhotoRoleKey): boolean {
+export function canUseForRole(photo: ProductPhotoOverviewPhoto, role: PhotoChoiceRole): boolean {
   const shownHere = photo.kind === 'OWN' || photo.scope !== 'OTHER_VARIANT';
+  if (role === 'ORDER_APP') return shownHere && (photo.kind === 'OWN' || photo.visibility.orderApp || photo.publishable);
   let allowed: boolean;
   switch (role) {
     case 'MAIN':
@@ -304,7 +306,7 @@ export type PhotoTone = 'accent' | 'neutral' | 'warn';
 /** A photo a place can show: one of photos[] or another colour's own photo from otherPhotos[]. */
 export type PlacePhoto = ProductPhotoOverviewPhoto | OtherPhoto;
 /** `legacy` = built from the old fields because the server sent no places. */
-export type ResolvedPlaces = PhotoPlaces & { legacy?: boolean };
+export type ResolvedPlaces = PhotoPlaces & { orderApp?: PhotoPlace; legacy?: boolean };
 /** A sentence whose opening is bold on screen; `strong` is empty when nothing is. */
 export interface PhotoSentence {
   strong: string;
@@ -1605,7 +1607,7 @@ export function channelSavedMessage(before: readonly CatalogChannel[], after: re
   const moved = (channel: CatalogChannel) => before.includes(channel) !== after.includes(channel);
   if (moved('WEBSITE')) return after.includes('WEBSITE') ? 'Foto staat nu als extra foto op de website' : 'Foto staat niet meer als extra foto op de website';
   if (moved('CATALOGUE')) return after.includes('CATALOGUE') ? 'Foto mag nu in de catalogus' : 'Foto mag niet meer in de catalogus';
-  return 'Bestelapp aangepast (verandert voor klanten niets)';
+  return after.includes('ORDER_APP') ? 'Foto beschikbaar voor de bestelapp' : 'Foto verwijderd uit de galerij van de bestelapp';
 }
 
 export function scopeSavedMessage(allColours: boolean, colour: string): string {
@@ -1722,7 +1724,19 @@ export function switchLock(
   channel: CatalogChannel,
   colour: string,
 ): { locked: boolean; help: string } | null {
-  if (!places || channel === 'ORDER_APP') return null;
+  if (!places) return null;
+  if (channel === 'ORDER_APP') {
+    const assigned = photo.chosenFor?.find(item => item.role === 'ORDER_APP');
+    const chosen = assigned || places.orderApp?.chosenKey === photo.key;
+    if (chosen && selectedChannels(photo).includes(channel)) return {
+      locked: true,
+      help: `Gekozen voor ${assigned?.variantLabel || colour} in de bestelapp. Kies daar eerst een andere foto.`,
+    };
+    if (places.orderApp?.shownKey === photo.key) return {
+      locked: false, help: 'Als je deze foto uitzet, kiest de bestelapp automatisch een andere foto.',
+    };
+    return null;
+  }
   const website = channel === 'WEBSITE';
   const noun = website ? 'websitefoto' : 'catalogusfoto';
   const role = website ? 'MAIN' : 'CATALOGUE_VARIANT';
@@ -1758,6 +1772,7 @@ export function seenSentence(photo: ProductPhotoOverviewPhoto, places: ResolvedP
   const uses = tileUses(photo, places);
   const where = [
     ...(uses.website ? ['op de website'] : []),
+    ...(places?.orderApp?.shownKey === photo.key ? ['in de catalogus van de bestelapp'] : []),
     ...(uses.catalogue ? ['in de catalogus'] : []),
     ...(uses.onDocuments ? ['op offertes en facturen'] : []),
     ...uses.series.map((key) => SERIES_SPOKEN[key]),
@@ -1768,6 +1783,7 @@ export function seenSentence(photo: ProductPhotoOverviewPhoto, places: ResolvedP
     const roles = (photo.chosenFor ?? []).map((item) => item.role);
     const chosen = [
       ...(roles.includes('MAIN') ? ['websitefoto'] : []),
+      ...(roles.includes('ORDER_APP') ? ['foto voor de bestelapp'] : []),
       ...(roles.includes('CATALOGUE_VARIANT') ? ['catalogusfoto'] : []),
       ...(roles.includes('DOCUMENTS') ? ['foto op offertes en facturen'] : []),
     ];
@@ -1808,11 +1824,13 @@ export function usedPlacesText(
   const add = (text: string) => { if (!parts.includes(text)) parts.push(text); };
   if (!othersOnly) {
     if (uses.website || chosen.some((item) => item.role === 'MAIN' && mine(item))) add(`de websitefoto van ${colour}`);
+    if (places?.orderApp?.shownKey === photo.key || chosen.some(item => item.role === 'ORDER_APP' && mine(item))) add(`de foto van ${colour} in de bestelapp`);
     if (uses.catalogue || chosen.some((item) => item.role === 'CATALOGUE_VARIANT' && mine(item))) add(`de catalogusfoto van ${colour}`);
   }
   for (const item of chosen) {
     if (mine(item)) continue;
-    add(item.role === 'DOCUMENTS' ? `de foto van ${item.variantLabel} op offertes en facturen`
+    add(item.role === 'ORDER_APP' ? `de foto van ${item.variantLabel} in de bestelapp`
+      : item.role === 'DOCUMENTS' ? `de foto van ${item.variantLabel} op offertes en facturen`
       : `de ${item.role === 'MAIN' ? 'websitefoto' : 'catalogusfoto'} van ${item.variantLabel}`);
   }
   if (!othersOnly) {

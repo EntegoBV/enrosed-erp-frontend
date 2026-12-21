@@ -254,7 +254,7 @@ export interface PhotoDto {
 }
 
 /** DOCUMENT = chosen by hand for quotes and invoices; it publishes nothing. */
-export type PhotoRole = 'WEBSITE' | 'CATALOGUE' | 'DOCUMENT';
+export type PhotoRole = 'WEBSITE' | 'CATALOGUE' | 'DOCUMENT' | 'ORDER_APP';
 
 export interface PhotoRendition {
   url: string;
@@ -298,6 +298,7 @@ export type ProductPhotoScope = 'THIS_VARIANT' | 'ALL_VARIANTS' | 'OTHER_VARIANT
  * DOCUMENTS: there MAIN was also the photo on quotes and invoices.
  */
 export type ProductPhotoRoleKey = 'MAIN' | 'QUOTE' | 'CATALOGUE_VARIANT' | 'CATALOGUE_OVERVIEW' | 'CATALOGUE_DETAIL' | 'DOCUMENTS';
+export type PhotoChoiceRole = ProductPhotoRoleKey | 'ORDER_APP';
 
 /** Effective public visibility after the projection rules, not merely the selected channels. */
 export interface ProductPhotoVisibility {
@@ -337,7 +338,7 @@ export interface ProductPhotoOverviewPhoto {
   /** SERIES: the channels can be toggled; OWN: always false. */
   publishable: boolean;
   /** Effective roles, explicit or automatic. */
-  roles: ProductPhotoRoleKey[];
+  roles: PhotoChoiceRole[];
   /** OWN only: the series photo with the same file size, dimensions and type ("Dubbel"). */
   duplicateOfKey: string | null;
   familyPosition: number | null;
@@ -353,7 +354,7 @@ export interface ProductPhotoOverviewPhoto {
 export interface PhotoChosenFor {
   productId: number;
   variantLabel: string;
-  role: 'MAIN' | 'CATALOGUE_VARIANT' | 'DOCUMENTS';
+  role: 'MAIN' | 'CATALOGUE_VARIANT' | 'DOCUMENTS' | 'ORDER_APP';
 }
 
 /**
@@ -370,7 +371,7 @@ export type PhotoPlaceReason =
   | 'FIRST_COLOUR_WEBSITE_PHOTO' | 'OWN_PHOTO_FIRST'
   | 'THIS_COLOUR_LEAD' | 'OTHER_COLOUR_LEAD_OVERRIDES' | 'OWN_PHOTO_FILLER'
   | 'SAME_AS_LARGE_PHOTO'
-  | 'NOT_PUBLISHED_FOR_WEBSITE' | 'NOT_PUBLISHED_FOR_CATALOGUE' | 'NOT_PUBLISHABLE'
+  | 'NOT_PUBLISHED_FOR_WEBSITE' | 'NOT_PUBLISHED_FOR_CATALOGUE' | 'NOT_PUBLISHED_FOR_ORDER_APP' | 'NOT_PUBLISHABLE'
   | 'ALL_COLOURS_PHOTO_NOT_USED_PER_COLOUR' | 'SINGLE_COLOUR_SERIES'
   | 'CHOICE_NOT_AVAILABLE' | 'PHOTO_UNREADABLE'
   /* Documents only: the colour's catalogue choice, or its website choice, decides. */
@@ -386,7 +387,7 @@ export interface PhotoPlace {
   /** Null only for CHOSEN. A newer server may send a reason this list does not know yet. */
   reason: PhotoPlaceReason | null;
   /** Role to send to PUT /photo-roles to change this place; null = not choosable here. */
-  role: ProductPhotoRoleKey | null;
+  role: PhotoChoiceRole | null;
   /** COLOUR = the choice is for this colour only, SERIES = for every colour of the series. */
   scope: 'COLOUR' | 'SERIES';
   /** The colour the shown photo belongs to, or whose choice decides; null = all colours or not applicable. */
@@ -457,7 +458,7 @@ export interface ProductPhotoOverview {
    * product-photos-state.ts then builds the places from the fields above.
    */
   /** What each of the eight places shows now. */
-  places?: PhotoPlaces;
+  places?: PhotoPlaces & { orderApp?: PhotoPlace };
   /** Photos of other colours that a place refers to and photos[] does not hold. */
   otherPhotos?: OtherPhoto[];
   /** The website feed carries this series; says nothing about the last rebuild. */

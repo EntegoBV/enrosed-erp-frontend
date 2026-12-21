@@ -5,7 +5,7 @@ import { cachedOnce } from './request-cache';
 import { api } from './api.config';
 import {
   CatalogChannel, CatalogImportResult, Category, ContentTranslationCreate, ContentTranslationGroup, ContentTranslationOverview, ContentTranslationScope, ContentTranslationWrite, HsCode, LanguageCode, Product, ProductFamily, ProductFamilyIdentityFinalization, ProductPublicTranslationsSnapshot, ProductPublicTranslationsWrite, ProductSharedFieldsApplyRequest, ProductSharedFieldsApplyResult, ProductSupplierAgreementPhoto, PublicWebsiteLayout, WebsiteBuilderHomepage, WebsiteBuilderSection, WebsiteRebuildStatus, StockMovement, StockLocation, StockLevel, ProductStock,
-  PhotoRole, ProductCostHistoryEntry,
+  PhotoRole, PhotoChoiceRole, ProductCostHistoryEntry,
   CataloguePhotoSelection, PhotoRenditions,
   ProductPhotoOverview, ProductPhotoRoleKey, ProductPhotoScope, UnitName,
   ProductPhotoExportRequest, ProductPhotoExportResult,
@@ -601,6 +601,13 @@ export class CatalogApi {
   ): Promise<ProductPhotoOverview> {
     return firstValueFrom(this.http.put<ProductPhotoOverview>(
       api(`/api/products/${productId}/photo-roles`), { role, photoKey }));
+  }
+
+  setPhotoChoices(productId: number, familyId: number,
+      choices: { role: PhotoChoiceRole; photoKey: string | null; expectedKey: string | null; automatic: boolean }[],
+  ): Promise<ProductPhotoOverview> {
+    return firstValueFrom(this.http.put<ProductPhotoOverview>(
+      api(`/api/products/${productId}/photo-choices`), { familyId, choices }));
   }
 
   /** Turns an own photo into a series photo; an identical series photo is reused, the copy removed. */
