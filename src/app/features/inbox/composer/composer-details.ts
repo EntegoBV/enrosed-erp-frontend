@@ -70,7 +70,7 @@ export interface ComposerDetailsHost {
                  [attr.aria-activedescendant]="shown() === row.kind && active() >= 0 ? 'mcd-choice-' + active() : null"
                  [class.is-spare]="row.list.length && !row.text && field() !== row.kind"
                  [class.is-wrong]="row.wrong && field() !== row.kind" [attr.aria-invalid]="row.wrong && field() !== row.kind"
-                 [placeholder]="row.list.length && field() !== row.kind ? '+' : row.hint || 'Naam of e-mailadres'" [value]="row.text"
+                 [placeholder]="row.list.length ? (field() === row.kind ? 'Nog een adres' : '+') : row.hint || 'Naam of e-mailadres'" [value]="row.text"
                  (focus)="begin(row.kind)" (input)="typed(row.kind, $any($event.target))" (keydown)="key(row.kind, $event)" (blur)="leave(row.kind)"
                  (paste)="bar().pasted(row.kind, $event)" />
         </span>
