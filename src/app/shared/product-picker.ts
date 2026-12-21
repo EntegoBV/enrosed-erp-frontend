@@ -1,14 +1,18 @@
 import type { salesStockGuide } from '../core/api/sales-stock-guide';
-import { ChangeDetectionStrategy, Component, OnDestroy, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, OnDestroy, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { CartonQuantity } from './carton-quantity';
 import { FormsModule } from '@angular/forms';
 import { AuthImage } from '../core/api/auth-image';
+import { ErpLists } from '../core/api/erp-lists';
 import { Category, Currency, ExpectedStock, Product, ProductFamily } from '../core/api/models';
 import { Sheet } from './ui';
 import { CurPipe, NumPipe } from './pipes';
 import { orderPickerBatch, orderPickerProducts } from './product-picker-order';
 import { cartonQuantityNotice } from './carton-quantity-notice';
-import { productSalesUnit } from '../features/products/product-sales-unit';
+import { Icon } from './icon';
+import { PickerDetails } from './product-picker-details';
+import { PickerStock, cartonBreakdown } from './product-picker-stock';
+import { productSalesUnit, unitCount } from '../features/products/product-sales-unit';
 import { orderStepOf, orderStepSentence, unitsPerOrderStep } from '../features/products/product-order-step';
 import { COLOUR_SWATCHES, STANDARD_COLOURS } from '../core/api/geo';
 import {
@@ -79,27 +83,40 @@ function storedScope(): 'temporary' | 'all' {
 @Component({
   selector: 'app-product-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, AuthImage, Sheet, CurPipe, NumPipe, PickerPriceHold, IncomingPill, Segmented],
+  imports: [FormsModule, AuthImage, Sheet, CurPipe, NumPipe, PickerPriceHold, IncomingPill, Segmented, Icon, PickerStock, PickerDetails],
   template: `
     <app-sheet class="studio-product-dialog" [class.studio-order-dialog]="groupByFamily()" [title]="heading()" [wide]="groupByFamily()" [variant]="variant()" (closed)="cancelled.emit()">
       <div body>
         @if (!createMode()) {
-        <div class="search-bar studio-picker-search">
+        <div class="search-bar studio-picker-search" [class.sales-entry-bar]="salesStep()">
           <input
             class="input"
             type="search"
             inputmode="search"
             aria-label="Zoek producten"
             autocomplete="off"
-            placeholder="Zoek op naam, kleur, maat, leverancier, SKU of barcode…"
+            [placeholder]="salesStep() ? 'Nog een product zoeken…' : 'Zoek op naam, kleur, maat, leverancier, SKU of barcode…'"
             [ngModel]="query()"
             (ngModelChange)="searchAgain($event)"
           />
+          @if (salesStep() && cartonEntry()) {
+            <app-segmented label="Aantal invoeren in" [variant]="desktop.active() ? 'desk' : 'ios'" [options]="quantityUnits"
+                           [value]="quantityEntry.unit()" (changed)="setQuantityEntry($event)" />
+          }
         </div>
-        @if (guide()?.failed()) { <p role="alert">Tijdelijke voorraad niet geladen. Je ziet de gewone voorraad.</p> }
+        @if (guide()?.failed()) {
+          <p role="alert" class="picker-failure">Tijdelijke voorraad niet geladen. Je ziet de werkelijke voorraad.
+            <button type="button" class="btn btn--sm" (click)="guide()?.refresh()">Opnieuw laden</button>
+          </p>
+        }
         @else if (stockChoice() && !chosen() && !quantityStep()) {
           <!-- The temporary stock is the short list people sell from: it opens first, with its colours already in view. -->
           <app-segmented class="picker-scope" label="Welke producten" [variant]="desktop.active() ? 'desk' : 'ios'" [options]="scopeOptions()" [value]="scope()" (changed)="setScope($event)" />
+        }
+        @if (warehouseFailed()) {
+          <p role="alert" class="picker-failure">Werkelijke voorraad niet vernieuwd. Je ziet de laatst bekende aantallen.
+            <button type="button" class="btn btn--sm" (click)="refreshWarehouse()">Opnieuw laden</button>
+          </p>
         }
         <!-- What is coming could not be read: said once, here, so an empty colour is not taken for "nothing is coming". -->
         @if (stockAware() && incomingState() !== 'ready') {
@@ -301,11 +318,11 @@ function storedScope(): 'temporary' | 'all' {
         } @else if (quantityStep()) {
           <!-- Several products at once: every chosen product gets its
                number here, then the whole batch lands on the order. -->
-          @if (cartonEntry()) {
+          @if (cartonEntry() && !salesStep()) {
             <app-segmented class="picker-entry" label="Aantal invoeren in" [variant]="desktop.active() ? 'desk' : 'ios'" [options]="quantityUnits" [value]="quantityEntry.unit()" (changed)="setQuantityEntry($event)" />
           }
           @if (groupByFamily()) {
-          <div class="picker-grouped picker-grouped--batch">
+          <div class="picker-grouped picker-grouped--batch" [class.sales-batch]="salesStep()">
             @for (section of batchFamilySections(); track section.key) {
               <section class="picker-category" [attr.aria-labelledby]="'picker-batch-' + section.key">
                 <header class="picker-category__head">
@@ -314,13 +331,45 @@ function storedScope(): 'temporary' | 'all' {
                 </header>
                 @for (group of section.groups; track group.key) {
                   <section class="picker-family picker-family--batch">
-                    <header class="picker-family__batch-head">
-                      <strong>{{ group.name }}</strong>
-                      <span>{{ selectedCount(group) }} gekozen</span>
-                    </header>
+                    @if (!salesStep()) {
+                      <header class="picker-family__batch-head">
+                        <strong>{{ group.name }}</strong>
+                        <span>{{ selectedCount(group) }} gekozen</span>
+                      </header>
+                    }
                     @for (product of group.products; track product.id) {
                       @if (batchEntry(product.id); as entry) {
                       <div class="picker-batch__row picker-batch__row--nested">
+                        @if (salesStep()) {
+                          <button type="button" class="sales-item" aria-haspopup="dialog"
+                                  [attr.aria-label]="detailsLabel(product, group.name)" (click)="inspect(product, group.name)">
+                            @if (salesPhotoUrl(product); as photo) {
+                              <img class="thumb" [appAuthSrc]="photo" alt="" />
+                            } @else {
+                              <span class="thumb thumb--placeholder"><app-icon name="image" [size]="22" /></span>
+                            }
+                            <span class="sales-copy">
+                              <strong>{{ group.name }} <app-icon name="chevron-right" [size]="14" /></strong>
+                              @if (variantLabel(product) !== group.name || product.sku) {
+                                <span class="sales-variant">
+                                  @if (variantLabel(product) !== group.name) {
+                                    <b>@if (product.colour) { <i class="picker-colour-dot" [style.background]="variantColourHex(product) || 'var(--surface-2)'"></i> }{{ variantLabel(product) }}</b>
+                                  }
+                                  @if (product.sku) { <span>{{ product.sku }}</span> }
+                                </span>
+                              }
+                              <span class="sales-price">
+                                @if (showPrice()) {
+                                  <b [attr.title]="priceMark(product)">@if (priceMark(product)) { <span class="picker-price__mark">K</span> } {{ price(product) | cur: priceCurrency(product) }} / {{ salesUnit(product).singular }}</b>
+                                }
+                                @if (product.carton.piecesPerCarton; as per) { <span>{{ per | num }} per omdoos</span> }
+                              </span>
+                            </span>
+                          </button>
+                          <app-picker-stock [product]="product" [count]="confirmed(product) ? stock(product) : null"
+                            [temporary]="temporary(product) != null" [loading]="stockLoading()" [requested]="entry.quantity"
+                            [cartons]="byCarton()" [incoming]="comingShort(entry)" />
+                        } @else {
                         @if (salesPhotoUrl(entry.product); as photo) {
                           <img class="thumb thumb--variant" [appAuthSrc]="photo" [alt]="entry.product.name" />
                         } @else {
@@ -350,16 +399,9 @@ function storedScope(): 'temporary' | 'all' {
                           @if (cartonNotice(entry.quantity, entry.product); as cartonNote) {
                             <div class="carton-quantity-note" role="status">{{ cartonNote }}</div>
                           }
-                          <!-- More asked than there is: what is coming answers the delivery term. -->
-                          @if (temporary(entry.product) != null) {
-                            <div class="small" [class.danger-text]="entry.quantity > stock(entry.product)">{{ stockLabel(entry.product) }}
-                              @if (entry.quantity > stock(entry.product)) { · {{ entry.quantity - stock(entry.product) | num }} tekort }
-                            </div>
-                          }
-                          @if (comingShort(entry); as inc) {
-                            <div class="small picker-coming">@if (temporary(entry.product) == null) { <span class="muted">{{ stockShort(entry.product) }}</span> } <app-incoming-pill variant="inline" [value]="inc" /></div>
-                          }
                         </div>
+                        }
+                        <div class="picker-count">
                         <div class="studio-qty studio-qty--batch">
                           <button type="button" [attr.aria-label]="'Verlaag aantal ' + entry.product.name"
                                   [disabled]="entry.quantity <= startQuantity(entry.product)"
@@ -370,9 +412,18 @@ function storedScope(): 'temporary' | 'all' {
                           <button type="button" [attr.aria-label]="'Verhoog aantal ' + entry.product.name"
                                   (click)="stepBatchQuantity(entry, 1)">+</button>
                         </div>
+                        @if (salesStep()) {
+                          <span class="sales-equivalent">{{ quantityEquivalent(entry) }}</span>
+                        }
+                        </div>
                         <button class="picker-batch__remove" type="button"
                                 [attr.aria-label]="variantLabel(entry.product) + ' van ' + group.name + ' weglaten'"
-                                (click)="toggle(entry.product)">×</button>
+                                (click)="toggle(entry.product)">
+                          @if (salesStep()) { <app-icon name="trash" [size]="18" /> } @else { × }
+                        </button>
+                        @if (salesStep() && cartonNotice(entry.quantity, product); as note) {
+                          <div class="carton-quantity-note" role="status">{{ note }}</div>
+                        }
                       </div>
                       }
                     }
@@ -419,7 +470,7 @@ function storedScope(): 'temporary' | 'all' {
             }
           </div>
           }
-          <span class="hint">{{ batchHint() }}</span>
+          @if (!salesStep() || !byCarton()) { <span class="hint" [class.sales-hint]="salesStep()">{{ batchHint() }}</span> }
         } @else {
           @if (groupByFamily()) {
           <div class="picker-grouped">
@@ -488,6 +539,18 @@ function storedScope(): 'temporary' | 'all' {
                       <div class="picker-family__variants" [id]="'picker-family-' + group.key"
                            role="group" [attr.aria-label]="'Varianten van ' + group.name">
                         @for (product of group.products; track product.id) {
+                          <div class="picker-choice" [class.sales-choice]="salesPicker()">
+                          @if (salesPicker()) {
+                            <button class="sales-inspect" type="button" aria-haspopup="dialog" [attr.aria-label]="detailsLabel(product, group.name)"
+                                    title="Productdetails bekijken" (click)="inspect(product, group.name)">
+                              @if (salesPhotoUrl(product); as photo) {
+                                <img class="thumb thumb--variant" [appAuthSrc]="photo" alt="" />
+                              } @else {
+                                <span class="thumb thumb--variant thumb--placeholder"><app-icon name="image" [size]="18" /></span>
+                              }
+                              <app-icon name="expand" [size]="12" />
+                            </button>
+                          }
                           <button class="picker-item picker-item--nested" type="button"
                                   [class.picker-item--selected]="isSelected(product)"
                                   [attr.aria-pressed]="mode() === 'multi' ? isSelected(product) : null"
@@ -496,10 +559,12 @@ function storedScope(): 'temporary' | 'all' {
                             @if (mode() === 'multi') {
                               <span class="picker-item__check" aria-hidden="true">{{ isSelected(product) ? '✓' : '' }}</span>
                             }
-                            @if (salesPhotoUrl(product); as photo) {
-                              <img class="thumb thumb--variant" [appAuthSrc]="photo" [alt]="product.name" />
-                            } @else {
-                              <span class="thumb thumb--variant thumb--placeholder" aria-hidden="true">◈</span>
+                            @if (!salesPicker()) {
+                              @if (salesPhotoUrl(product); as photo) {
+                                <img class="thumb thumb--variant" [appAuthSrc]="photo" [alt]="product.name" />
+                              } @else {
+                                <span class="thumb thumb--variant thumb--placeholder" aria-hidden="true">◈</span>
+                              }
                             }
                             <span class="picker-item__body">
                               <span class="picker-item__title picker-variant-name">
@@ -536,6 +601,7 @@ function storedScope(): 'temporary' | 'all' {
                               </span>
                             }
                           </button>
+                          </div>
                         }
                       </div>
                     }
@@ -684,8 +750,88 @@ function storedScope(): 'temporary' | 'all' {
         }
       </div>
     </app-sheet>
+    @if (inspected(); as view) {
+      @let product = view.product;
+      @let entry = batchEntry(product.id);
+      <app-picker-details [product]="product" [name]="view.name"
+        [count]="confirmed(product) ? stock(product) : null" [temporary]="temporary(product) != null" [loading]="stockLoading()"
+        [quantity]="entry?.quantity ?? 0" [quantityStep]="quantityStep()" [cartons]="byCarton()"
+        [incoming]="entry ? comingShort(entry) : coming(product)" [price]="showPrice() ? price(product) : null"
+        [priceMark]="priceMark(product)" [currency]="priceCurrency(product)" (closed)="inspection.set(null)" />
+    }
   `,
   styles: `
+    .picker-count { display:contents }
+    .picker-failure { color:var(--warn); font-size:13px }
+    .picker-choice:not(.sales-choice) { display:contents }
+    .picker-choice:not(.sales-choice):not(:last-child) .picker-item--nested { border-bottom:1px solid var(--line) }
+    .sales-choice { display:flex; align-items:stretch; min-width:0; border-bottom:1px solid var(--line) }
+    .sales-choice:last-child { border-bottom:none }
+    .sales-choice .picker-item { min-width:0; flex:1; padding-inline-start:8px!important; border:0 }
+    .sales-choice .picker-item__body { overflow-wrap:anywhere }
+    .sales-choice .picker-item__check { flex:none }
+    .sales-inspect { position:relative; flex:none; width:54px; padding:0; display:grid; place-items:center;
+      border:0; background:transparent; color:var(--ink-2); cursor:pointer }
+    .sales-inspect>app-icon { position:absolute; top:calc(50% + 6px); right:2px; padding:3px; border-radius:50%;
+      background:var(--surface); box-shadow:0 1px 5px #0002; display:grid; place-items:center }
+    .sales-entry-bar { display:flex; align-items:center; gap:14px }
+    .sales-entry-bar .input { min-width:0; flex:1 }
+    .sales-entry-bar app-segmented { flex:none; margin:0 }
+    .sales-hint { display:block; font-size:12px; line-height:1.45; color:var(--muted); margin:10px 0 0 }
+    .sales-batch .picker-category { padding:0; container-type:inline-size }
+    .sales-batch .picker-category__head { margin:0; padding:8px 14px }
+    .sales-batch .picker-family { margin:0; border:0; border-radius:0; box-shadow:none }
+    .sales-batch .picker-family:last-child .picker-batch__row:last-child { border-bottom:0 }
+    .sales-batch .picker-batch__row { display:grid; grid-template-columns:minmax(0,1.8fr) minmax(154px,1fr) 146px 36px;
+      gap:10px 14px; align-items:center; padding:14px; background:var(--surface) }
+    .sales-item { display:flex; align-items:center; gap:13px; font:inherit; text-align:left; color:inherit; background:none;
+      padding:0; min-width:0; border:none; cursor:pointer; border-radius:10px }
+    .sales-item .thumb { width:64px; height:64px; flex:none; border-radius:11px; object-fit:cover; border:1px solid var(--line) }
+    .sales-copy { display:grid; min-width:0; gap:4px; font-size:12px; line-height:1.38; overflow-wrap:anywhere }
+    .sales-copy strong { font-size:14.5px; font-weight:680; color:var(--ink); line-height:1.25 }
+    .sales-copy strong app-icon { vertical-align:middle; color:var(--rose-dark) }
+    .sales-variant,.sales-price { display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 10px; color:var(--muted) }
+    .sales-variant b,.sales-price b { font-weight:570; color:var(--ink-2) }
+    .sales-price b { font-variant-numeric:tabular-nums }
+    .sales-variant .picker-colour-dot { display:inline-block; margin-right:5px; vertical-align:-1px }
+    .sales-batch .picker-count { display:grid; min-width:0; gap:5px; justify-items:stretch }
+    .sales-batch .studio-qty { width:100%; grid-template-columns:40px minmax(0,1fr) 40px; grid-area:auto }
+    .sales-batch .studio-qty button,.sales-batch .studio-qty .input { min-height:40px; height:40px }
+    .sales-batch .studio-qty .input { text-align:center; font-variant-numeric:tabular-nums; padding-inline:2px }
+    .sales-equivalent { color:var(--muted); text-align:center; font-size:12px; font-variant-numeric:tabular-nums; line-height:1.35 }
+    .sales-batch .picker-batch__remove { display:grid; place-items:center; min-width:36px; width:36px; height:40px; grid-area:auto }
+    .sales-batch .carton-quantity-note { grid-column:1/-1; margin:0 }
+    .sales-item:focus-visible, .sales-inspect:focus-visible, .sales-batch .picker-batch__remove:focus-visible {
+      outline:2px solid var(--rose); outline-offset:-2px }
+    @media (hover:hover) {
+      .sales-item:hover strong { color:var(--rose-dark); text-decoration:underline; text-underline-offset:3px }
+      .sales-item:hover .thumb, .sales-inspect:hover .thumb { border-color:var(--rose) }
+      .sales-batch .picker-batch__remove:hover { color:var(--danger); background:color-mix(in srgb,var(--danger) 9%,transparent) }
+    }
+    @container (max-width:620px) {
+      .sales-batch .picker-batch__row { grid-template-columns:minmax(0,1fr) 144px; gap:12px 8px; padding:14px 16px }
+      .sales-batch .sales-item { grid-area:1/1/2/-1; margin-right:43px; gap:11px }
+      .sales-item .thumb { width:54px; height:54px }
+      .sales-batch .picker-batch__remove { grid-area:1/2; justify-self:end; width:44px; height:44px }
+      .sales-batch app-picker-stock { grid-area:2/1 }
+      .sales-batch .picker-count { grid-area:2/2 }
+      .sales-batch .studio-qty { grid-template-columns:44px minmax(0,1fr) 44px }
+      .sales-batch .studio-qty button,.sales-batch .studio-qty .input { min-height:44px; height:44px }
+    }
+    @container (max-width:340px) {
+      .sales-batch .picker-batch__row { padding:12px 10px; grid-template-columns:minmax(0,1fr) 132px }
+      .sales-item .thumb { width:46px; height:46px }
+      .sales-copy strong { font-size:14px }
+    }
+    @media (max-width:679.98px), (hover:none) and (max-width:1023.98px) {
+      .sales-entry-bar { flex-wrap:wrap; gap:9px }
+      .sales-entry-bar .input { flex:1 0 100% }
+      .sales-entry-bar app-segmented { width:100% }
+      .sales-batch.picker-grouped { margin:0 -16px }
+      .sales-hint { margin-bottom:5px }
+      .sales-choice .picker-item { gap:7px; padding-right:10px }
+      .sales-inspect { width:48px }
+    }
     .dims-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
     .picker-scope, .picker-entry { margin: 10px 0 0; }
     .picker-entry { margin-bottom: 10px; max-width: 260px; }
@@ -869,7 +1015,7 @@ function storedScope(): 'temporary' | 'all' {
     }
   `,
 })
-export class ProductPicker implements OnDestroy {
+export class ProductPicker implements OnInit, OnDestroy {
   /** 'ios' on the phone (the bottom sheet with the iOS look); the desk keeps the dialog. */
   readonly variant = input<'default' | 'ios'>('default');
   readonly salesPhotoUrl = salesPhotoUrl;
@@ -936,7 +1082,41 @@ export class ProductPicker implements OnDestroy {
   temporary(product: Product) {
     return product.id == null ? undefined : this.guide()?.active()[product.id];
   }
-  stock(product: Product) { return this.temporary(product) ?? product.stockQuantity; }
+  private readonly lists = inject(ErpLists);
+  private readonly warehouse = signal<ReadonlyMap<number, Pick<Product, 'stockQuantity' | 'inventoryKnown'>>>(new Map());
+  readonly warehouseFailed = signal(false);
+  private warehouseRequest = 0;
+
+  /** A long-open draft may predate the latest receipt. Refresh only inventory, never prices or selected quantities. */
+  async refreshWarehouse(maxAgeMs = 0): Promise<void> {
+    if (!this.salesPicker()) return;
+    const request = ++this.warehouseRequest;
+    try {
+      const products = await this.lists.fresh('products', maxAgeMs);
+      if (request !== this.warehouseRequest) return;
+      this.warehouse.set(new Map(products.flatMap(({ id, stockQuantity, inventoryKnown }) =>
+        id == null ? [] : [[id, { stockQuantity, inventoryKnown }] as const])));
+      this.warehouseFailed.set(false);
+    } catch {
+      if (request === this.warehouseRequest) this.warehouseFailed.set(true);
+    }
+  }
+
+  ngOnInit(): void { void this.refreshWarehouse(15_000); }
+
+  @HostListener('document:visibilitychange')
+  onVisibilityChange(): void {
+    if (!document.hidden) void this.refreshWarehouse();
+  }
+
+  private physical(product: Product) {
+    return product.id == null ? product : this.warehouse().get(product.id) ?? product;
+  }
+
+  stock(product: Product) { return this.temporary(product) ?? this.physical(product).stockQuantity; }
+  confirmed(product: Product) {
+    return this.temporary(product) != null || (this.physical(product).inventoryKnown && Number.isFinite(this.stock(product)));
+  }
 
   /* ---- the temporary stock as a list of its own (2026-12-15) ---- */
 
@@ -994,7 +1174,6 @@ export class ProductPicker implements OnDestroy {
       return [id, { ...entry, quantity: Math.ceil(entry.quantity / units) * units }] as const;
     })));
   }
-  confirmed(product: Product) { return this.temporary(product) != null || product.inventoryKnown; }
   /**
    * What is coming per product id (GET expected-stock?arrived=true), from a host that sells from stock. A product
    * that is empty or tight then says so in its stock line, summed on its folded series; empty for every other host.
@@ -1006,6 +1185,32 @@ export class ProductPicker implements OnDestroy {
   readonly incomingRetry = output<void>();
   /** Purchasing opts in because its source is already in canonical catalogue order. */
   readonly preserveSourceOrder = input(false);
+
+  /** Only the grouped multi-pick for sales. Purchasing and single selection keep their own controls. */
+  readonly salesPicker = computed(() => this.mode() === 'multi' && this.groupByFamily() && this.stockAware());
+  readonly salesStep = computed(() => this.salesPicker() && this.quantityStep());
+  readonly stockLoading = computed(() => !!this.guide() && !this.guide()?.snapshot() && !this.guide()?.failed());
+  readonly inspection = signal<{ id: number; name: string } | null>(null);
+  readonly inspected = computed(() => {
+    const picked = this.inspection();
+    const product = picked && this.products().find(p => p.id === picked.id);
+    return product ? { product, name: picked.name } : null;
+  });
+
+  inspect(product: Product, name: string): void {
+    if (product.id != null) this.inspection.set({ id: product.id, name });
+  }
+
+  detailsLabel(product: Product, name: string): string {
+    const variant = this.variantLabel(product);
+    return ['Bekijk', name, variant !== name ? variant : '', product.sku].filter(Boolean).join(' ');
+  }
+
+  quantityEquivalent(entry: { product: Product; quantity: number }): string {
+    const { product, quantity } = entry;
+    return this.byCarton() ? unitCount(productSalesUnit(product), quantity)
+      : cartonBreakdown(quantity, product) ?? productSalesUnit(product).plural;
+  }
 
   /* ---- multi mode ---- */
   readonly selected = signal(new Map<number, { product: Product; quantity: number }>());
@@ -1025,7 +1230,8 @@ export class ProductPicker implements OnDestroy {
     [...this.selected().values()], this.products(), this.preserveSourceOrder()));
   readonly batchFamilySections = computed(() => productPickerFamilySections(
     this.batch().map((entry) => entry.product), this.families(), this.categories(), {
-      query: '', category: null,
+      // Search caps the number of families. Every picked row must remain editable, also across searches.
+      query: '', category: null, limit: this.batch().length,
     }));
   readonly batchReady = computed(() => this.batch().length > 0 && this.batch().every((entry) => entry.quantity > 0));
 
@@ -1059,9 +1265,9 @@ export class ProductPicker implements OnDestroy {
     ? 'Aantal stuks per product; start op één doos. Een halve doos mag bij inkoop.'
     : this.batch().every((entry) => orderStepOf(entry.product) === 'CARTON')
       ? this.perPieceOnLine() && this.batch().some((entry) => unitsPerOrderStep(entry.product) > 1)
-        ? 'Aantal stuks per product; start op één doos. Per stuk kies je daarna op de regel.'
-        : 'Aantal stuks per product; start op één doos.'
-      : 'Aantal per product; elk product start op zijn eigen bestelveelvoud (volle doos, display of stuk).');
+        ? 'Start met één omdoos per product. Per stuk kies je daarna op de regel.'
+        : 'Je begint met één omdoos per product.'
+      : 'Je begint per product met de besteleenheid die is ingesteld.');
 
   isSelected(product: Product): boolean {
     return this.selected().has(product.id!);
@@ -1117,7 +1323,9 @@ export class ProductPicker implements OnDestroy {
   }
 
   toQuantities(): void {
-    if (this.selected().size) this.quantityStep.set(true);
+    if (!this.selected().size) return;
+    this.quantityStep.set(true);
+    void this.refreshWarehouse(15_000);
   }
 
   stepChosenQuantity(product: Product, direction: -1 | 1): void {
@@ -1233,6 +1441,7 @@ export class ProductPicker implements OnDestroy {
 
   groupSummary(group: ProductPickerFamilyGroup): string {
     const summary = productPickerGroupSummary(group);
+    if (this.salesPicker() && group.products.length === 1 && !this.isGroupOpen(group)) return this.stockLabel(group.lead);
     if (!this.guide()?.snapshot()?.enabled || this.scope() === 'temporary') return summary;
     const marked = group.products.filter(product => this.temporary(product) != null);
     if (!marked.length) return summary;
@@ -1268,6 +1477,7 @@ export class ProductPicker implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.warehouseRequest++;
     this.carton.destroy();
     if (this.heldPriceTimer !== null) clearTimeout(this.heldPriceTimer);
     for (const type of ['pointerdown', 'pointerup', 'pointercancel']) document.removeEventListener(type, this.trackPointer, true);
@@ -1281,7 +1491,7 @@ export class ProductPicker implements OnDestroy {
 
   /** Grof niveau voor de stip: leeg, krap of ruim. */
   stockLevel(product: Product): 'none' | 'low' | 'ok' | 'unknown' {
-    if (!this.confirmed(product)) return 'unknown';
+    if (this.stockLoading() || !this.confirmed(product)) return 'unknown';
     if (this.stock(product) <= 0) return 'none';
     /* Under ten cartons we call tight; below that you run out fast. */
     return this.stock(product) < (product.carton.piecesPerCarton ?? 1) * 10 ? 'low' : 'ok';
@@ -1327,14 +1537,16 @@ export class ProductPicker implements OnDestroy {
     return this.comingByProduct().get(product.id) ?? null;
   }
 
-  /** "40 op voorraad" beside what is coming: stockLabel's words, without the unit (the quantity field beside it shows none either). */
-  stockShort(product: Product): string {
-    if (this.temporary(product) != null) return this.stockLabel(product);
-    if (!this.confirmed(product)) return 'voorraad nog niet bevestigd';
-    return this.stock(product) > 0 ? `${this.stock(product).toLocaleString('nl-BE')} op voorraad` : 'geen voorraad';
-  }
-
   stockLabel(product: Product): string {
+    if (this.stockLoading()) return 'voorraad laden…';
+    if (this.salesPicker() && this.confirmed(product)) {
+      const count = this.stock(product);
+      const text = unitCount(productSalesUnit(product), count);
+      const cartons = this.byCarton() && count > 0 ? cartonBreakdown(count, product) : null;
+      const label = this.temporary(product) != null ? 'Tijdelijk ' + text
+        : count > 0 ? text + ' op voorraad' : this.coming(product) ? 'geen voorraad' : 'geen voorraad — op bestelling';
+      return cartons ? label + ' · ' + cartons : label;
+    }
     if (this.temporary(product) != null) {
       const full = Math.floor(this.stock(product) / cartonUnits(product));
       return 'Tijdelijk ' + this.stock(product).toLocaleString('nl-BE') + ' ' + productSalesUnit(product).short
@@ -1343,7 +1555,7 @@ export class ProductPicker implements OnDestroy {
     if (!this.confirmed(product)) return 'voorraad nog niet bevestigd';
     /* What is coming says more than "op bestelling". */
     if (this.stock(product) <= 0) return this.coming(product) ? 'geen voorraad' : 'geen voorraad — op bestelling';
-    return `${this.stock(product).toLocaleString('nl-BE')} ${productSalesUnit(product).plural} op voorraad`;
+    return unitCount(productSalesUnit(product), this.stock(product)) + ' op voorraad';
   }
 
   readonly cartons = computed(() => {

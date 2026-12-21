@@ -8217,6 +8217,18 @@ Emre: "Ik moet ook zonder pallet kunnen 1 pagina" and "Creditnota moet ook op tr
   that is capped while typing and written back on blur. `creditRequestFrom` sends `creditFreight` + `freightEur`.
 - `.cn-sheet--ios` has the side inset of the other phone sheets (its content stood against the screen's edge).
 
+## Stock while adding sales products (2026-12-21)
+
+- In the grouped multi-pick on quotes and invoices, every quantity row and its product preview show
+  the active temporary count when present (including zero). A blank entry or the disabled switch uses
+  the product's confirmed stock. An unknown count remains unknown. Arrivals are separate from stock.
+- `ProductPicker` refreshes the stock fields via the shared product list when opening, moving to
+  quantities and returning to the tab. `PickerStock` compares sales units and shows full outer cartons
+  plus any remainder. Shortages are advisory. The picker never reserves stock or changes the guide.
+- A variant photo in the search results, or the product and photo in the quantity step, opens
+  `PickerDetails` above the current selection. The full product opens in a separate tab.
+  Purchasing retains its own quantity inputs and does not consult the sales stock guide.
+
 ## Verkoop per omdoos invoeren + kiezen uit de tijdelijke voorraad (2026-12-15)
 
 Emre: "Factuur / offerte invoeren ook mogelijkheid om per omdoos in te voeren. Die tijdelijke voorraad producten selecteren kan ook beter".
