@@ -99,6 +99,16 @@ export class CompanyResearchCard {
     for (const link of this.extraSources()) add(link.url, link.source, link.scope === 'NUMBER' ? 'Btw-houder · handmatig' : 'Handmatig aangevuld');
     return [...items.values()];
   });
+  readonly headline = computed(() => {
+    const report = this.report();
+    if (!report) return '';
+    const activity = report.identityConflict
+      ? this.extraSources().find(item => item.scope === 'NUMBER' && item.activity)?.activity ?? report.analysis?.holder?.activity?.text
+      : report.activity?.text ?? report.registry?.activity ?? this.extraSources().find(item => item.scope === 'COMPANY' && item.activity)?.activity;
+    if (!activity) return '';
+    const first = activity.split('. ')[0] || activity;
+    return (report.identityConflict ? 'Activiteit btw-houder' : 'Activiteit') + ' · ' + (first.length >= 20 ? first : activity);
+  });
   readonly crm = crmStatusLabel;
   readonly point = touchpointLabel;
   readonly noAction = computed(() => !!this.result()?.basis?.issue && !this.result()?.basis?.canSearchName);
@@ -116,6 +126,7 @@ export class CompanyResearchCard {
   readonly addressAction = computed(() => {
     const saved = this.customer(), suggestion = this.proposal();
     if (!saved || !suggestion || !this.canAdopt()) return '';
+    if (this.holder() && this.extraSources().some(item => item.officeProposal?.address)) return 'Adres kiezen';
     if (suggestion.alternative) return 'Btw-voorstel';
     if (!suggestion.address) return '';
     const same = (left: string | null, right: string | null) =>

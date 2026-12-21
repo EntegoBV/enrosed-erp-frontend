@@ -42,6 +42,7 @@
                 @if (submittedNumber()) { <span class="number">{{ submittedNumber() }}</span> }
                 @if (reg?.registration) { <span class="registration-id">{{ reg?.registration }}</span> }
               </div>
+              @if (headline()) { <p class="activity-summary">{{ headline() }}</p> }
             </div>
             @if (current?.state === 'NONE') {
               @if (noAction()) {
@@ -146,14 +147,14 @@
             </details>
           }
           @if (account && editing() && offer && canAdopt()) {
-            <app-company-suggestion [customer]="account" [suggestion]="offer" [holder]="holder()" [otherOffice]="alternateOffice()" [editing]="true" (apply)="apply.emit($event)" />
+            <app-company-suggestion [customer]="account" [suggestion]="offer" [holder]="holder()" [otherOffice]="alternateOffice()" [supplemental]="extraSources()" [editing]="true" (apply)="apply.emit($event)" />
           }
           @if (account && offer && !fresh() && !historic() && !showingPrior()) {
             <div class="notice guidance">
               <app-icon name="calendar" [size]="17"/>
               <div><b>Adres opnieuw bevestigen</b><p>De adrescontrole is ouder dan één dag. Je kunt VIES apart raadplegen.</p>
               @if (editing()) {
-                <app-vat-preview [customer]="account" (apply)="apply.emit($event)" />
+                <app-vat-preview [customer]="account" [supplemental]="extraSources()" (apply)="apply.emit($event)" />
               } @else {
                 <button class="text-btn" type="button" (click)="edit.emit()">Adres controleren in klantfiche</button>
               }</div>
@@ -168,7 +169,7 @@
                 <app-company-analysis [report]="data" [supplemental]="extraSources()" />
                 @if (account?.id; as id) { <app-company-relation [customerId]="id" /> }
                 @if (account && offer && !editing() && canAdopt()) {
-                  <app-company-suggestion [customer]="account" [suggestion]="offer" [holder]="holder()" [otherOffice]="alternateOffice()" (edit)="edit.emit()" />
+                  <app-company-suggestion [customer]="account" [suggestion]="offer" [holder]="holder()" [otherOffice]="alternateOffice()" [supplemental]="extraSources()" (edit)="edit.emit()" />
                 }
                 @if (!account && data.suggestion; as suggestion) {
                   @if (suggestion.address || suggestion.alternative) {
@@ -216,7 +217,7 @@
             <div class="columns">
               <div class="stack">
                 @if (account && offer && !editing() && canAdopt()) {
-                  <app-company-suggestion [customer]="account" [suggestion]="offer" [holder]="holder()" [otherOffice]="alternateOffice()" (edit)="edit.emit()" />
+                  <app-company-suggestion [customer]="account" [suggestion]="offer" [holder]="holder()" [otherOffice]="alternateOffice()" [supplemental]="extraSources()" (edit)="edit.emit()" />
                 }
                 <ng-container *ngTemplateOutlet="registry" />
                 @if (extraSources().length) { <app-customer-sources [customerId]="requestId()" [items]="extraSources()" [report]="data" /> }

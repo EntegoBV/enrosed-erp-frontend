@@ -17,7 +17,10 @@ export interface SourceFields {
   activity: string | null; classification: string | null; registered: string | null;
   legalForm: string | null; office: string | null; note: string | null;
 }
-export interface CustomerSource extends SourceFields { source: string; checkedAt: string; id: number; }
+export interface CustomerSource extends SourceFields {
+  source: string; checkedAt: string; id: number;
+  officeProposal?: CompanySuggestion | null;
+}
 export interface OnlineChannel { label: string; source: string; url: string; }
 export interface CompanyProfile {
   positioning: Fact | null; audience: Fact | null; online: Fact | null; links: OnlineChannel[];

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { Auth } from '../../core/api/auth';
-import { CompanyResearchApi, ResearchView, VatPreview } from '../../core/api/company-research-api';
+import { CompanyResearchApi, CustomerSource, ResearchView, VatPreview } from '../../core/api/company-research-api';
 import { Icon } from '../../shared/icon';
 import { CompanyFields, CompanyPatch, CompanySuggestionPanel } from './company-suggestion';
 
@@ -67,12 +67,12 @@ function key(customer: CompanyFields) {
             <details>
               <summary>Vergelijk met de officiële gegevens</summary>
               <app-company-suggestion [customer]="customer()" [suggestion]="offer" [editing]="true"
-                [holder]="result.reviewAddress ? result.vat.name : null" [otherOffice]="info?.analysis?.holder?.office?.text ?? null"
+                [holder]="result.reviewAddress ? result.vat.name : null" [supplemental]="supplemental()" [otherOffice]="info?.analysis?.holder?.office?.text ?? null"
                 (apply)="use($event)" />
             </details>
           } @else if (offer && fresh()) {
             <app-company-suggestion [customer]="customer()" [suggestion]="offer" [editing]="true"
-              [holder]="result.reviewAddress ? result.vat.name : null" [otherOffice]="info?.analysis?.holder?.office?.text ?? null"
+              [holder]="result.reviewAddress ? result.vat.name : null" [supplemental]="supplemental()" [otherOffice]="info?.analysis?.holder?.office?.text ?? null"
               [application]="application()" (apply)="use($event)" />
           } @else if (offer && !busy()) {
             <p>Dit voorstel is ouder dan één dag. Controleer het nummer opnieuw.</p>
@@ -108,6 +108,7 @@ function key(customer: CompanyFields) {
 export class VatPreviewCard {
   readonly customer = input.required<CompanyFields>();
   readonly application = input(false);
+  readonly supplemental = input<CustomerSource[]>([]);
   readonly ai = input(false);
   readonly autoFill = input(false);
   readonly apply = output<CompanyPatch>();

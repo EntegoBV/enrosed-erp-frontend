@@ -8677,3 +8677,7 @@ only offers address components. A prior or expired proposal cannot be adopted. E
 have the same manual check with no implicit grant. Online presence uses actual provider links and explicitly
 labelled manual searches. Supplemental sources are scoped to one saved customer and never shown as historic
 evidence. The customer form and check use theme-aware text in desktop and compact views.
+
+If the VAT holder name differs and a staff reference states a second full office for this same
+number, show both sources in the customer form. Switching address clears confirmation. The selection
+can change only street, postcode and town. No reference can change legal identity or VAT status.

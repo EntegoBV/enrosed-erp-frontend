@@ -170,3 +170,6 @@ nav button:hover { color: var(--rose-dark); }
   nav { display: flex; flex-wrap: wrap; }
   nav button { padding: 4px 5px; font-size: 12px; min-height: 38px; flex: 1 1 auto; }
 }
+
+.hero .activity-summary { color: #fff; max-width: 62ch; font-size: 14px; line-height: 1.4; font-weight: 610; margin: 9px 0 0; text-wrap: pretty; }
+@container (max-width: 425px) { .hero .activity-summary { font-size: 13px; } }

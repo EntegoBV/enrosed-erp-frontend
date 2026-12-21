@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, input, output, signal } from '@angular/core';
-import { CompanySuggestion } from '../../core/api/company-research-api';
+import { CompanySuggestion, CustomerSource } from '../../core/api/company-research-api';
+import { DateNlPipe } from '../../shared/pipes';
 import { Customer } from '../../core/api/models';
 
 const labels = {
@@ -18,15 +19,32 @@ function comparable(field: Field, value: string) {
 /** Never writes a customer. The user selects individual differences and reviews them in the normal edit form. */
 @Component({
   selector: 'app-company-suggestion',
+  imports: [DateNlPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @let data = suggestion();
+    @let data = current();
+    @if (choices().length > 1 && editing()) {
+      <fieldset class="offices">
+        <legend>Welk factuuradres heeft de klant bevestigd?</legend>
+        <p>De bronnen vermelden verschillende adressen. Kies het juiste adres en controleer de velden hieronder.</p>
+        <div class="office-options">
+          @for (option of choices(); track option.url) {
+            <button type="button" class="office" [attr.aria-pressed]="option.url === data.url" (click)="pick(option)">
+              <span><i aria-hidden="true"></i>{{ option.source }}</span>
+              <b>{{ option.address }}</b>
+              <span>{{ option.postalCode }} {{ option.city }}</span>
+              <small>{{ option === suggestion() ? 'VIES-controle' : 'Handmatig aangevuld' }} · {{ option.checkedAt | dateNl }}</small>
+            </button>
+          }
+        </div>
+      </fieldset>
+    }
     @if (changes().length) {
       <section aria-label="Voorstellen voor de klantfiche">
         <strong>{{ holder() ? 'Adres van de btw-houder' : data.alternative ? 'Ander btw-nummer gevonden' : data.address ? 'Adres en bedrijfsgegevens' : 'Bedrijfsgegevens' }}</strong>
         @if (holder()) {
           <p>VIES vermeldt <b>{{ holder() }}</b>. De naam op de fiche is <b>{{ customer().company }}</b>.</p>
-          @if (otherOffice()) { <p class="attention">Een andere bron vermeldt {{ otherOffice() }}. Vraag welk adres geldt voor de factuur.</p> }
+          @if (otherOffice() && (!editing() || choices().length < 2)) { <p class="attention">Een andere bron vermeldt {{ otherOffice() }}. Vraag welk adres geldt voor de factuur.</p> }
         }
         @if (data.alternative) {
           <p>VIES bevestigt dit voorstel op naam van {{ data.company }}. Controleer of dit de juiste onderneming is.</p>
@@ -73,6 +91,9 @@ function comparable(field: Field, value: string) {
         }
       </section>
     } @else if (data.address) {
+      @if (choices().length > 1 && !editing()) {
+        <button type="button" class="btn btn--sm" (click)="edit.emit()">Adressen vergelijken in klantfiche</button>
+      }
       <p class="same">Het adres komt overeen met <a [href]="data.url" rel="noopener noreferrer" target="_blank">{{ data.source }} ↗</a></p>
     }
   `,
@@ -84,6 +105,17 @@ function comparable(field: Field, value: string) {
     p { margin: 4px 0 6px; color: var(--ink-2); }
     .same { font-size: 13px; margin: 0; color: var(--ok); }
     a { font-size: 12.5px; color: var(--rose-dark); text-underline-offset: 3px; }
+    .offices { margin: 8px 0; min-width: 0; border: 1px solid var(--rose-line); padding: 10px 12px 12px;
+      background: var(--surface); border-radius: 14px; font-size: 13px; overflow-wrap: anywhere; }
+    legend { color: var(--ink); font-size: 14px; font-weight: 700; padding-inline: 5px; }
+    .office-options { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(224px,100%),1fr)); gap: 8px; }
+    .office { border: 1px solid var(--line); display: grid; grid-template-columns: minmax(0,1fr); align-content: start; gap: 2px; min-width: 0;
+      padding: 12px; color: var(--ink-2); background: var(--surface); text-align: left; cursor: pointer; border-radius: 11px; font: inherit; }
+    .office[aria-pressed=true] { border-color: var(--rose-dark); background: var(--rose-soft); }
+    .office span:first-child { display: flex; align-items: center; gap: 7px; color: var(--rose-dark); font-weight: 660; margin-bottom: 5px; }
+    .office i { border-radius: 50%; width: 15px; flex: none; height: 15px; border: 1px solid currentColor; }
+    .office[aria-pressed=true] i { border-width: 5px; }
+    .office small { margin-top: 5px; color: var(--ink-2); }
     .changes { display: grid; margin: 8px 0; border-top: 1px solid var(--line); }
     label { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--line); min-height: 46px; }
     label:has(input) { cursor: pointer; }
@@ -103,14 +135,34 @@ export class CompanySuggestionPanel {
   readonly application = input(false);
   readonly holder = input<string | null>(null);
   readonly otherOffice = input<string | null>(null);
+  readonly supplemental = input<CustomerSource[]>([]);
   readonly confirmed = signal(false);
+  private readonly chosen = signal<string | null>(null);
+  readonly choices = computed(() => {
+    const first = this.suggestion(), proposals = [first];
+    if (!this.holder() || !this.customer().id || !first.address) return proposals;
+    const identity = (s: CompanySuggestion) => [s.address, s.postalCode, s.city].join('').toLowerCase().replace(/[.,\s]+/g,'');
+    for (const item of this.supplemental()) {
+      const offer = item.officeProposal;
+      if (item.scope === 'NUMBER' && offer?.url === item.url && offer?.checkedAt && offer.address && offer.postalCode
+        && offer.city && offer.countryCode === first.countryCode && !offer.vatNumber && !offer.company
+        && !proposals.some(entry => entry.url === offer.url || identity(entry) === identity(offer))) proposals.push(offer);
+    }
+    return proposals;
+  });
+  readonly current = computed(() => this.choices().find(option => option.url === this.chosen()) ?? this.suggestion());
+  pick(option: CompanySuggestion) {
+    if (this.current().url === option.url) return;
+    this.confirmed.set(false);
+    this.chosen.set(option.url);
+  }
   readonly editing = input(false);
   readonly edit = output<void>();
   readonly apply = output<CompanyPatch>();
   readonly selected = signal<Set<Field>>(new Set());
 
   readonly changes = computed(() => {
-    const data = this.suggestion(), customer = this.customer();
+    const data = this.current(), customer = this.customer();
     return (Object.keys(labels) as Field[]).flatMap(key => {
       if (this.holder() && !['address', 'city', 'postalCode'].includes(key)) return [];
       const after = data[key]?.trim();
@@ -121,7 +173,7 @@ export class CompanySuggestionPanel {
   });
   readonly addressKeys = computed(() => this.changes().map(row => row.key)
     .filter(key => key === 'address' || key === 'city' || key === 'postalCode' || key === 'countryCode'));
-  private readonly basis = computed(() => JSON.stringify([this.customer().id, this.suggestion().checkedAt, this.holder(), this.otherOffice(), this.customer().company, this.customer().vatNumber, this.customer().countryCode, this.changes()]));
+  private readonly basis = computed(() => JSON.stringify([this.customer().id, this.suggestion().checkedAt, this.current().url, this.current().checkedAt, this.holder(), this.otherOffice(), this.customer().company, this.customer().vatNumber, this.customer().countryCode, this.changes()]));
 
   constructor() {
     effect(() => {
