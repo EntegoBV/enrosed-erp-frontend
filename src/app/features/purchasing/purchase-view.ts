@@ -1,4 +1,3 @@
-import type { LandedCostLine } from '../../core/api/models';
 import { PurchaseSalesLinks } from './purchase-sales-links';
 import { PurchaseTracking } from './purchase-tracking';
 import { arrivalSavedRow, billAppliedRow, purchaseTrackedOrder } from './purchase-tracking-model';
@@ -33,8 +32,8 @@ import { saveBlob } from '../../core/api/download';
 import { Sharing } from '../../shared/sharing';
 import { Sheet, Ui } from '../../shared/ui';
 import { messageOf } from '../../core/api/errors';
-import { AmountPipe, CbmPipe, EurPipe, NumPipe, PctPipe, shownRest } from '../../shared/pipes';
-import { SignedEurPipe } from '../../shared/signed-eur';
+import { AmountPipe, CbmPipe, EurPipe, NumPipe, PctPipe } from '../../shared/pipes';
+import { PurchaseRoundingNote } from './purchase-rounding-note';
 import {
   Category, OtherCost, PartnerFinancing, Payee, Product, ProductFamily, PurchaseOrder, PurchaseOrderLine, PurchaseOrderView, ReceiptVarianceTotals, Supplier, StockLocation, PurchasePayment, PurchasePaymentRow, PurchaseDocument, SalesOrderView, Customer, PAYMENT_TERMS,
 } from '../../core/api/models';
@@ -103,7 +102,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
 @Component({
   selector: 'app-purchase-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SignedEurPipe, PurchaseTracking, PurchaseSalesLinks, PurchaseQuoteSheet, PurchasePartnerSheet, AuctionSettlementSheet, SalesCreditNoteSheet, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentOverview, PurchaseNacalcOverview, PurchaseNacalcFooter, RouterLink, AuthImage, Skeleton, LoadError, CbmPipe, DateNlPipe,
+  imports: [PurchaseRoundingNote, PurchaseTracking, PurchaseSalesLinks, PurchaseQuoteSheet, PurchasePartnerSheet, AuctionSettlementSheet, SalesCreditNoteSheet, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentOverview, PurchaseNacalcOverview, PurchaseNacalcFooter, RouterLink, AuthImage, Skeleton, LoadError, CbmPipe, DateNlPipe,
             AmountPipe, EurPipe, NumPipe, PctPipe, Diary, PurchasePdfSheet, PurchaseActivity, Sheet,
             IosNav, Icon, Segmented, PurchaseNavigation, ContextMenu, HybridActions, PurchaseNacalcGlance, PurchaseStepConfirmSheet, PurchasePayeeSheet, NgTemplateOutlet, PurchaseBatchesCard, PurchaseArrivalSheet, PurchaseBillSheet],
   template: `
@@ -837,14 +836,13 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                   <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title mpo-wrap">Inspectie en andere kosten</span></span>
                     <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(entry.line.separateEur, entry.line) | eur }}</span></span></div>
                 }
-                @if (landedRest(entry.line); as rest) {
-                  <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Afronding</span></span>
-                    <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ rest | signedEur }}</span></span></div>
-                }
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title ios-cell__title--strong">{{ perPiece() ? (display ? 'Geland per display' : 'Geland per stuk') : 'Geland totaal' }}</span></span>
                   <span class="ios-cell__trail"><span class="ios-cell__value ios-cell__value--strong mpo-accent">{{ perPiece() ? (entry.line.landedUnitEur | eur) : (entry.line.totalEur | eur) }}</span>
                     @if (perPiece() && display) { <span class="ios-cell__meta">{{ entry.line.landedUnitEur / display | eur }} /stuk</span> }</span></div>
               </div>
+              @if (perPiece()) {
+                <app-purchase-rounding-note class="ios-section__foot" [line]="entry.line" />
+              }
             </section>
             <div class="ios-group">
               <a class="ios-cell" [routerLink]="['/products', entry.line.productId]">
@@ -1682,17 +1680,6 @@ export class PurchaseView {
 
   amt(value: number, line: { quantity: number }): number {
     return this.perPiece() && line.quantity > 0 ? value / line.quantity : value;
-  }
-
-  /**
-   * Per piece every part of the build-up reads rounded up, so together they can miss Geland by a few cents:
-   * the quiet "Afronding" row closes the list with what is left (0 = no row). The line totals add up as they are.
-   */
-  landedRest(line: LandedCostLine): number {
-    if (!this.perPiece() || !(line.quantity > 0)) return 0;
-    const parts = [line.goodsEur, line.originEur, line.freightEur, line.dutyEur, line.destinationEur, line.extraRevenueEur,
-      line.separateEur && line.separateEur > 0 ? line.separateEur : 0];
-    return shownRest(line.landedUnitEur, parts.map((part) => this.amt(part ?? 0, line)));
   }
 
   /** Every line priced delivered duty paid: the road and the customs are in the price. */

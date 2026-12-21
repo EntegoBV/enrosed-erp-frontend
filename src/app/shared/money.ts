@@ -93,10 +93,7 @@ export function costPlusMarkup(costEur: number | null | undefined, markupPct: nu
   return Math.ceil(cents) / 100;
 }
 
-/**
- * What is left between a total and its parts when each is read as shown (rounded up to the cent): the figure of the
- * quiet "Afronding" row that closes a per-piece build-up, so the list adds up on screen. 0 when it already does.
- */
+/** Displayed total minus the sum of its separately rounded parts, in euros. */
 export function shownRest(total: number | null | undefined, parts: readonly (number | null | undefined)[]): number {
   let cents = Math.round(centUp(total) * 100);
   for (const part of parts) cents -= Math.round(centUp(part) * 100);

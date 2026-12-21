@@ -1,4 +1,3 @@
-import type { LandedCostLine } from '../../core/api/models';
 import { bankAmountsMatch } from '../../shared/bank-transaction-options';
 import { TEMPORARY_DELETION_NOTICE } from '../../shared/deleted-item-notice';
 import { PurchaseSalesLinks } from './purchase-sales-links';
@@ -92,8 +91,8 @@ import { Sheet, Ui, escapeHtml } from '../../shared/ui';
 import { PAYMENT_TOLERANCE_EUR, instalmentsOf, paymentPlanLabel, splitTotal, paymentPlanError, type PaymentPlanFields } from './payment-plan';
 import { purchaseGroupSettled, purchaseInstalmentState } from './purchase-instalment-state';
 import { preservePurchaseDraft } from './purchase-payment-refresh';
-import { AmountPipe, CbmPipe, CurPipe, DateNlPipe, EurPipe, NumPipe, PctPipe, centUp, formatAmount, hasSubCents, shownRest } from '../../shared/pipes';
-import { SignedEurPipe } from '../../shared/signed-eur';
+import { AmountPipe, CbmPipe, CurPipe, DateNlPipe, EurPipe, NumPipe, PctPipe, centUp, formatAmount, hasSubCents } from '../../shared/pipes';
+import { PurchaseRoundingNote } from './purchase-rounding-note';
 import { SupplierAddress } from '../../shared/supplier-address';
 import { AuthImage } from '../../core/api/auth-image';
 import {
@@ -190,7 +189,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
 @Component({
   selector: 'app-purchase-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [SignedEurPipe, PurchaseSalesLinks, Skeleton, LoadError, PurchaseQuoteSheet, PurchaseExtraSplit, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentOverview, PurchaseNacalcOverview, PurchasePaymentSheet, PurchaseBankLinkSheet, PurchaseInvoiceSheet, PurchaseSettleSheet, PurchaseSupplierCreditSheet, PurchaseFirstInstalmentSheet, PurchaseArrivalSheet, ContextMenu, PurchasePaymentPlanSheet, PaymentProofPicker, PurchasePartnerSheet, AuctionSettlementSheet, FormsModule, RouterLink, Diary, ProductPicker, DateField, Sheet, AuthImage,
+  imports: [PurchaseRoundingNote, PurchaseSalesLinks, Skeleton, LoadError, PurchaseQuoteSheet, PurchaseExtraSplit, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentOverview, PurchaseNacalcOverview, PurchasePaymentSheet, PurchaseBankLinkSheet, PurchaseInvoiceSheet, PurchaseSettleSheet, PurchaseSupplierCreditSheet, PurchaseFirstInstalmentSheet, PurchaseArrivalSheet, ContextMenu, PurchasePaymentPlanSheet, PaymentProofPicker, PurchasePartnerSheet, AuctionSettlementSheet, FormsModule, RouterLink, Diary, ProductPicker, DateField, Sheet, AuthImage,
             SupplierAddress, PurchaseOrderedSuccess, PurchaseStatusSuccess, PurchaseStatusBackSheet, PurchaseApplyCostsSheet,
             PurchasePdfSheet, PurchaseActivity, AmountPipe, EurPipe, CurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, FilePicker,
             IosNav, Icon, Segmented, NgTemplateOutlet, PurchaseNavigation, HybridActions, PurchaseEditTools, SwipeActions, PurchaseNacalcGlance, PurchaseStepConfirmSheet, TrackingReferenceHint],
@@ -1075,14 +1074,13 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                   <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title mpo-wrap">Inspectie en andere kosten</span></span>
                     <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ amt(line.separateEur, line) | eur }}</span></span></div>
                 }
-                @if (landedRest(line); as rest) {
-                  <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Afronding</span></span>
-                    <span class="ios-cell__trail"><span class="ios-cell__value mpo-amount">{{ rest | signedEur }}</span></span></div>
-                }
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title ios-cell__title--strong">{{ perPiece() ? (display ? 'Geland per display' : 'Geland per stuk') : 'Geland totaal' }}</span></span>
                   <span class="ios-cell__trail"><span class="ios-cell__value ios-cell__value--strong mpo-accent">{{ perPiece() ? (line.landedUnitEur | eur) : (line.totalEur | eur) }}</span>
                     @if (perPiece() && display) { <span class="ios-cell__meta">{{ line.landedUnitEur / display | eur }} /stuk</span> }</span></div>
               </div>
+              @if (perPiece()) {
+                <app-purchase-rounding-note class="ios-section__foot" [line]="line" />
+              }
             </section>
             <div class="ios-group">
               <a class="ios-cell" [routerLink]="['/products', line.productId]" [title]="line.productName + ' openen'">
@@ -1550,17 +1548,6 @@ export class PurchaseEditor {
   /** Every line amount through one gate, so the toggle cannot miss one. */
   amt(value: number, line: { quantity: number }): number {
     return this.perPiece() && line.quantity > 0 ? value / line.quantity : value;
-  }
-
-  /**
-   * Per piece every part of the build-up reads rounded up, so together they can miss Geland by a few cents:
-   * the quiet "Afronding" row closes the list with what is left (0 = no row). The line totals add up as they are.
-   */
-  landedRest(line: LandedCostLine): number {
-    if (!this.perPiece() || !(line.quantity > 0)) return 0;
-    const parts = [line.goodsEur, line.originEur, line.freightEur, line.dutyEur, line.destinationEur, line.extraRevenueEur,
-      line.separateEur && line.separateEur > 0 ? line.separateEur : 0];
-    return shownRest(line.landedUnitEur, parts.map((part) => this.amt(part ?? 0, line)));
   }
 
   /** Products and capacity lead; order setup and cost mechanics open on demand. */
