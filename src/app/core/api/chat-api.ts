@@ -878,7 +878,7 @@ export class ChatApi {
     if (login) headers['Authorization'] = login;
     let response: Response;
     try {
-      response = await fetch(api(path), { method: 'POST', headers, body: JSON.stringify(body ?? {}), signal });
+      response = await fetch(api(path), { method: 'POST', headers, body: JSON.stringify(body ?? {}), signal, redirect: 'error' });
     } catch {
       throw new HttpErrorResponse({ status: 0, error: new Error('offline') });
     }

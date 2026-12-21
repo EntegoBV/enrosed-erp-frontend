@@ -151,12 +151,17 @@ export class MailStore {
 
   constructor() {
     /* Another user (or none): nothing of the one before stays (the counts, the token, the names). */
-    let user: string | null | undefined;
+    let user = untracked(() => this.auth.workspaceSession());
     effect(() => {
-      const now = this.auth.user()?.username ?? null;
+      const now = this.auth.workspaceSession();
       untracked(() => {
-        if (user !== undefined && now !== user) {
+        if (now !== user) {
           this.summary.set(null);
+          this.connections.set(null);
+          this.templates.set(null);
+          this.pendingInsert.set(null);
+          this.picking.set(null);
+          this.writing.set(null);
           this.lastToken = null;
           this.names.clear();
         }
@@ -210,7 +215,8 @@ export class MailStore {
    * that one may have counted before the change it is asked for, so one more round follows it.
    */
   async poll(): Promise<void> {
-    if (document.visibilityState !== 'visible') {
+    const owner = this.auth.workspaceSession();
+    if (!owner || document.visibilityState !== 'visible') {
       this.schedule();
       return;
     }
@@ -223,6 +229,7 @@ export class MailStore {
       /* Round 9 (capability `fast`, be-contract 5.2): asked with the last change token, the server answers 204 when
          nothing changed (null here): the counts stand, only the clock moves. */
       const summary = this.can('fast') ? await this.api.summary({ token: this.lastToken }) : await this.api.summary();
+      if (owner !== this.auth.workspaceSession()) return;
       this.now.set(Date.now());
       if (!summary) return;
       this.summary.set(summary);
@@ -294,7 +301,10 @@ export class MailStore {
 
   async loadMailboxes(): Promise<void> {
     try {
-      this.connections.set(await this.api.mailboxes());
+      const owner = this.auth.workspaceSession();
+      if (!owner) return;
+      const boxes = await this.api.mailboxes();
+      if (owner === this.auth.workspaceSession()) this.connections.set(boxes);
     } catch { /* the settings screen reports a failure; the side list simply stays as it was */ }
   }
 
@@ -386,7 +396,10 @@ export class MailStore {
   async loadTemplates(force = false): Promise<void> {
     if (this.templates() && !force) return;
     try {
-      this.templates.set(await this.crm.templates());
+      const owner = this.auth.workspaceSession();
+      if (!owner) return;
+      const templates = await this.crm.templates();
+      if (owner === this.auth.workspaceSession()) this.templates.set(templates);
     } catch { /* the chat simply offers no quick answers */ }
   }
 }

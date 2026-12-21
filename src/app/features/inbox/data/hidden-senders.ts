@@ -19,7 +19,7 @@ export class HiddenSenders {
 
   constructor() {
     effect(() => {
-      const user = this.auth.user()?.username;
+      const user = this.auth.workspaceSession();
       this.addresses.set(new Set());
       ++this.version;
       if (user) untracked(() => this.reload());

@@ -25,7 +25,7 @@ export class ChatCategories {
 
   constructor() {
     effect(() => {
-      const account = this.auth.user()?.username;
+      const account = this.auth.workspaceSession();
       ++this.version;
       this.saving.set(false);
       this.labels.set(new Map());

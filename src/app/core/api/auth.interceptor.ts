@@ -16,13 +16,19 @@ import { InFlight } from './in-flight';
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const auth = inject(Auth);
 
-  const isOurApi = request.url.startsWith(API_BASE);
-  const isPortal = request.url.includes('/api/portal/');
+  // Only the configured origin may receive the session, including after URL normalization.
+  const target = new URL(request.url, document.baseURI);
+  const isOurApi = target.origin === new URL(API_BASE).origin && !target.username && !target.password
+    && target.pathname.startsWith('/api/');
+  const isPortal = target.pathname.startsWith('/api/portal/') || target.pathname.startsWith('/api/v1/public/');
   const header = auth.header();
 
   const outgoing =
-    isOurApi && !isPortal && header && !request.headers.has('Authorization')
-      ? request.clone({ setHeaders: { Authorization: header } })
+    isOurApi && !isPortal && (header || request.headers.has('Authorization'))
+      ? request.clone({
+          redirect: 'error',
+          headers: header && !request.headers.has('Authorization') ? request.headers.set('Authorization', header) : request.headers,
+        })
       : request;
 
   // A carton updates only the dedicated scanner. Creating or filling a draft from a pick

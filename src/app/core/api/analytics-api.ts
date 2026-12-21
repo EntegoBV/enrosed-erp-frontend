@@ -1,6 +1,7 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, untracked } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
+import { Auth } from './auth';
 import { api } from './api.config';
 
 /** Visits of the public website, as the ERP folds them for Analyses › Website. */
@@ -145,15 +146,22 @@ const WEBSITE_REPORT_KEEP_MS = 60_000;
 @Injectable({ providedIn: 'root' })
 export class AnalyticsApi {
   private readonly http = inject(HttpClient);
+  private readonly auth = inject(Auth);
+  private owner: symbol | null = null;
   /** One answer per period, kept a minute: the Overzicht's Bezoekers row and the tab ask for the same 30 days (D-W13). */
   private readonly websiteAnswers = new Map<number, { at: number; answer: Promise<WebsiteAnalyticsReport> }>();
 
   /** `force` (the tab's Vernieuwen) asks the server again; a failed answer is never kept. */
   websiteReport(days: number, force = false): Promise<WebsiteAnalyticsReport> {
+    const owner = untracked(() => this.auth.workspaceSession());
+    if (owner !== this.owner) { this.websiteAnswers.clear(); this.owner = owner; }
     const kept = this.websiteAnswers.get(days);
     if (!force && kept && Date.now() - kept.at < WEBSITE_REPORT_KEEP_MS) return kept.answer;
     const answer = firstValueFrom(this.http.get<WebsiteAnalyticsReport>(
-      api(`/api/analytics/website?days=${days}`)));
+      api(`/api/analytics/website?days=${days}`))).then(report => {
+        if (owner !== this.auth.workspaceSession()) throw new Error('De aanmelding is gewijzigd.');
+        return report;
+      });
     this.websiteAnswers.set(days, { at: Date.now(), answer });
     answer.catch(() => { if (this.websiteAnswers.get(days)?.answer === answer) this.websiteAnswers.delete(days); });
     return answer;

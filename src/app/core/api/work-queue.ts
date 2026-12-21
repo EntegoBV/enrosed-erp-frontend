@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { SalesApi } from './sales-api';
@@ -99,6 +99,30 @@ export class WorkQueue {
   /** When the last fetch started (ms), for the automatic refresh's throttle. */
   private lastRefreshAt: number | null = null;
 
+  private owner = untracked(() => this.auth.workspaceSession());
+
+  constructor() {
+    effect(() => this.resetFor(this.auth.workspaceSession()));
+  }
+
+  private resetFor(owner: symbol | null): void {
+    if (owner === this.owner) return;
+    this.owner = owner;
+    this.refreshVersion++;
+    this.refreshPromise = null;
+    this.lastRefreshAt = null;
+    this.items.set([]);
+    this.loading.set(false);
+    this.error.set(null);
+    this.loginRequestCount.set(0);
+    this.loginIntakeFull.set(false);
+    this.loginIntakeFullSources.set([]);
+    this.partnerSales.set(null);
+    this.inboxOpen.set(0);
+    this.shared.set(null);
+    this.sharedOne.set(null);
+  }
+
   /** Everything not dismissed. */
   readonly visible = computed(() =>
     this.items().filter((item) => !this.dismissed().has(key(item))));
@@ -130,7 +154,8 @@ export class WorkQueue {
   refresh(force = false): Promise<void> {
     /* A partner (Verhoeven) has no staff queue: this one choke point keeps the auto refresh, the bell, the push
        listener and the native host from calling staff endpoints for a partner session. */
-    if (this.auth.isPartner()) return Promise.resolve();
+    this.resetFor(untracked(() => this.auth.workspaceSession()));
+    if (!this.owner) return Promise.resolve();
     if (!force && this.refreshPromise) return this.refreshPromise;
     if (!force && !this.error() && reusesQueueRefresh(this.lastRefreshAt, Date.now())) return Promise.resolve();
     this.lastRefreshAt = Date.now();
@@ -149,7 +174,7 @@ export class WorkQueue {
     /* The Inbox count rides along on its own: an older backend (404) or a failure leaves the last number. */
     void firstValueFrom(this.http.get<InboxSummary>(api('/api/inbox/summary'))).then(
       (summary) => { if (version === this.refreshVersion && typeof summary?.open === 'number') this.inboxOpen.set(summary.unreadChats ?? summary.toAnswer ?? summary.open); },
-      (failure: unknown) => { if ((failure as { status?: number } | null)?.status === 404) this.inboxOpen.set(0); });
+      (failure: unknown) => { if (version === this.refreshVersion && (failure as { status?: number } | null)?.status === 404) this.inboxOpen.set(0); });
     void this.refreshShared(version);
     /* Asked beside the feed, never after it: the summary is cheap and must not wait for the feed's answer. */
     const partnerSales = firstValueFrom(this.http.get<PartnerSalesSummary>(api('/api/partner-sales/summary'))).then(
@@ -198,7 +223,7 @@ export class WorkQueue {
       const item = list.items[0];
       if (version === this.refreshVersion) this.sharedOne.set(item ? { id: item.id, title: item.title?.trim() || item.files[0]?.name || 'Bestand' } : null);
     } catch (failure: unknown) {
-      if ((failure as { status?: number } | null)?.status === 404) { this.shared.set(null); this.sharedOne.set(null); }
+      if (version === this.refreshVersion && (failure as { status?: number } | null)?.status === 404) { this.shared.set(null); this.sharedOne.set(null); }
     }
   }
 

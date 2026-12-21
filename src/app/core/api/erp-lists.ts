@@ -209,6 +209,9 @@ export class ErpLists {
     const gen = this.gen();
     if (entry.flying && entry.flyingGen === gen) return entry.flying;
     const session = this.session;
+    const assertOwner = (): void => {
+      if (session !== untracked(() => this.auth.workspaceSession())) throw new Error('De aanmelding is gewijzigd.');
+    };
     const sentTag = entry.tag && !entry.tag.startsWith('h:') ? entry.tag : null;
     const get = (tag: string | null): Promise<{ text: string | null; etag: string | null }> =>
       firstValueFrom(this.http.get(api(PATHS[name]), {
@@ -216,6 +219,7 @@ export class ErpLists {
       })).then(
         (response) => ({ text: response.body ?? '', etag: response.headers.get('ETag') }),
         (failure: unknown) => {
+          assertOwner();
           if (tag && failure instanceof HttpErrorResponse && failure.status === 304) return { text: null, etag: tag };
           /* An older server refuses If-None-Match at the CORS preflight (status 0): forget the tag, ask plainly once. */
           if (tag && failure instanceof HttpErrorResponse && failure.status === 0) {
@@ -227,8 +231,12 @@ export class ErpLists {
       );
     const flying = get(sentTag)
       /* A 304 for a copy that was dropped or replaced meanwhile: ask once more without one. */
-      .then((first) => (first.text === null && (entry.text === null || entry.tag !== sentTag) ? get(null) : first))
+      .then((first) => {
+        assertOwner();
+        return first.text === null && (entry.text === null || entry.tag !== sentTag) ? get(null) : first;
+      })
       .then(({ text, etag }): Fetched => {
+        assertOwner();
         const usable = gen === this.gen() && session === this.session && this.entries.get(name) === entry;
         if (text === null) {
           /* 304: the copy sent along is still the server's. */
