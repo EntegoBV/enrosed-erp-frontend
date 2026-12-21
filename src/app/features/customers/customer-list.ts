@@ -156,7 +156,7 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
       @if (selectedCustomer(); as customer) {
         <aside #preview class="cl-inspector" aria-label="Geselecteerde klant" [attr.tabindex]="side() ? 0 : null">
           <app-customer-inspector [customer]="customer" [choices]="side() ? filtered() : null"
-                                  (picked)="previewCustomer($event)" (edit)="open(customer)" (review)="review(customer)" />
+                                  (picked)="previewCustomer($event)" (edit)="open(customer)" (review)="review(customer)" (research)="checking.set(customer)" />
         </aside>
       }
       </div>
@@ -167,14 +167,14 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
 
     @if (phoneCustomer(); as customer) {
       <app-sheet title="Klantgegevens" variant="ios" (closed)="phoneCustomer.set(null)">
-        <app-customer-inspector body [customer]="customer" [showEdit]="false" (review)="review(customer)" />
+        <app-customer-inspector body [customer]="customer" [showEdit]="false" (review)="review(customer)" (research)="phoneCustomer.set(null); checking.set(customer)" />
         <button foot class="btn btn--primary" type="button" (click)="phoneCustomer.set(null); open(customer)">Bewerken</button>
       </app-sheet>
     }
 
     @if (checking(); as customer) {
-      <app-sheet [title]="customer.company" variant="ios" (closed)="checking.set(null)">
-        <app-company-research body kind="CUSTOMER" [requestId]="customer.id!" [customer]="customer" (edit)="review(customer)" />
+      <app-sheet title="Bedrijfscheck" class="research-sheet" [wide]="true" [backdropCloses]="true" (closed)="checking.set(null)">
+        <app-company-research body kind="CUSTOMER" [standalone]="true" [requestId]="customer.id!" [customer]="customer" (edit)="review(customer)" />
         <button foot type="button" class="btn btn--primary" (click)="review(customer)">Klantfiche bewerken</button>
       </app-sheet>
     }
@@ -207,6 +207,16 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
       .cl-workspace:has(.cl-inspector) { grid-template-columns: minmax(0, 1fr) clamp(254px, 38vw, 350px); }
       .cl-inspector { display: block; position: sticky; top: calc(var(--appbar-h, 54px) + 12px); min-width: 0; }
       .cl-active { background: var(--rose-soft); box-shadow: inset 3px 0 var(--rose); }
+    }
+    :host ::ng-deep .research-sheet .sheet__body { background: color-mix(in srgb,var(--surface-2) 85%,var(--surface)); }
+    @media (min-width: 1024px) {
+      :host ::ng-deep .research-sheet .sheet.sheet--wide { max-width: 1060px; height: min(91dvh, 970px); max-height: 91dvh; }
+      :host ::ng-deep .research-sheet .sheet .sheet__body { padding: 18px 22px 22px; }
+    }
+    @media (max-width: 680px) {
+      :host ::ng-deep .research-sheet .sheet { height: min(95dvh, calc(100dvh - var(--safe-t) - 6px)); max-height: 96dvh; }
+      :host ::ng-deep .research-sheet .sheet__body { padding: 8px 11px 16px; }
+      :host ::ng-deep .research-sheet .sheet__head { padding: 2px 9px 2px 16px; min-height: 43px; }
     }
     .cl-check { display: inline-flex; gap: 5px; align-items: center; justify-content: center; background: var(--rose-soft);
       border: 1px solid var(--rose-line); padding: 5px 9px; color: var(--action); font: inherit; font-size: 12px;

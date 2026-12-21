@@ -8638,3 +8638,11 @@ Opening a dossier reads its latest saved report and offers an explicit update fo
 A confirmed correction can reuse its report. Vorige controles shows up to three prior reports for that
 identity. The report distinguishes per-field sources, missing turnover, retained facts with original dates
 and optional AI interpretation. Neither a trade-name-only result nor a model recollection is VAT evidence.
+
+## Company dashboard (2026-12-21)
+
+The row and the customer preview open the same wide report. The edited customer keeps its existing draft
+identity guards. Overzicht, Cijfers, Gegevens and Bronnen work on narrow screens and on desktop.
+The annual graph uses original EUR account values only. Changing a metric or year never starts research.
+The Bij ENROSED panel reuses CustomerInsightStore. Its ERP figures and order details are never inputs to
+the external company check. Only staff can see public reports and internal figures.

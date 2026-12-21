@@ -40,7 +40,7 @@ import { crmStatusLabel, customerSince } from './customer-form';
       @if (account.id; as id) {
         @defer (on viewport) {
           <app-company-research kind="CUSTOMER" [requestId]="id" [customer]="account" [compact]="true"
-                                [identity]="checkIdentity()" (edit)="review.emit()" />
+                                [identity]="checkIdentity()" [overviewLink]="true" (openDossier)="research.emit()" (edit)="review.emit()" />
         } @placeholder { <div>Bedrijfscheck</div> }
       }
 
@@ -88,6 +88,7 @@ export class CustomerInspector {
   readonly showEdit = input(true);
   readonly edit = output<void>();
   readonly review = output<void>();
+  readonly research = output<void>();
   readonly checkIdentity = computed(() => {
     const {company, countryCode, vatNumber, contact} = this.customer();
     return JSON.stringify([company, countryCode, vatNumber, contact]);

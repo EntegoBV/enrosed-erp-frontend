@@ -22,6 +22,7 @@ export interface CompanyReport {
   registry: {
     state: 'FOUND' | 'UNAVAILABLE'; source: string; url: string | null; name: string | null;
     situation: 'ACTIVE' | 'INACTIVE' | null; activity: string | null; startDate: string | null;
+    details?: { sites: number | null; peppolInvoices: boolean; publications: {date: string; subject: string; url: string}[] } | null;
     registration?: string | null; legalForm?: string | null; address?: string | null; otherActivities?: string[];
   } | null;
   aiState: 'FOUND' | 'NO_MATCH' | 'PENDING' | 'UNAVAILABLE' | 'OFF' | 'SKIPPED';
@@ -34,6 +35,7 @@ export interface CompanyReport {
   suggestion?: CompanySuggestion | null;
   accounts?: {
     year: number; turnover: string | null; netResult: string | null; equity: string | null; source: string; url: string;
+    staffFte?: string | null; cash?: string | null; debt?: string | null; netMargin?: string | null; equityRatio?: string | null;
     grossMargin?: string | null; operatingProfit?: string | null; assets?: string | null; turnoverChange?: string | null;
   }[];
   analysis?: {
