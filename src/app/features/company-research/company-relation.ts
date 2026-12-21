@@ -81,7 +81,7 @@ import { CustomerInsightStore } from '../customers/customer-insight-store';
     .advice summary { cursor: pointer; color: var(--ai-ink); font-size: 13px; font-weight: 630; }
     .advice p { color: var(--ink-2); margin: 7px 0 0; }
     footer { padding-top: 9px; }
-    button { font: inherit; color: var(--action); font-weight: bold; border: 0; background: none; cursor: pointer; }
+    button { font: inherit; color: var(--rose-dark); font-weight: bold; border: 0; background: none; cursor: pointer; }
     @container (min-width: 640px) { .metrics { grid-template-columns: repeat(4, minmax(0,1fr)); } }
     @container (max-width: 370px) { section { padding: 14px; } .metrics div { padding: 9px; } .metrics b { font-size: 14px; } }
     @container (max-width: 274px) { .metrics { grid-template-columns: 1fr; } }

@@ -101,10 +101,10 @@ function euros(value?: string | null): number | null {
     header, footer, .trend, .lead, .ledger > div, footer button { display: flex; align-items: center; gap: 8px; }
     h4, p { margin: 0; }
     h4 { font-size: 15px; font-weight: 720; }
-    .glyph { display: grid; place-items: center; color: var(--action); width: 31px; height: 31px; background: var(--rose-soft); border-radius: 10px; }
+    .glyph { display: grid; place-items: center; color: var(--rose-dark); width: 31px; height: 31px; background: var(--rose-soft); border-radius: 10px; }
     header .count { margin-left: auto; font-size: 12px; color: var(--muted); }
-    button { font: inherit; background: none; color: var(--action); cursor: pointer; border: 0; }
-    :is(button,a):focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+    button { font: inherit; background: none; color: var(--rose-dark); cursor: pointer; border: 0; }
+    :is(button,a):focus-visible { outline: 2px solid var(--rose-dark); outline-offset: 2px; }
     .metrics { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 12px; }
     .metrics button { font-size: 12px; font-weight: 610; color: var(--ink-2); padding: 7px 9px;
       border-radius: 9px; background: var(--surface-2); min-height: 34px; }
@@ -120,20 +120,20 @@ function euros(value?: string | null): number | null {
       background: repeating-linear-gradient(to top, var(--line) 0 1px, transparent 1px 33.333%); }
     .plot button { flex: 1; position: relative; display: grid; justify-items: center; font-size: 12px; }
     .plot .year { position: absolute; top: calc(100% + 6px); color: var(--muted); line-height: 20px; }
-    .plot button[aria-pressed=true] .year { color: var(--action); font-weight: 750; }
+    .plot button[aria-pressed=true] .year { color: var(--rose-dark); font-weight: 750; }
     .bar { position: absolute; width: min(74%, 85px); background: #bc8e9f; border-radius: 7px 7px 2px 2px;
       background-image: linear-gradient(180deg, #ffffff15, transparent); min-height: 2px; }
     .bar.loss { background: #d7a268; border-radius: 2px 2px 7px 7px; }
     .plot button[aria-pressed=true] .bar { background: linear-gradient(180deg,#9a4064,#641632); }
     .plot button[aria-pressed=true] .bar.loss { background: #ad652f; }
-    .plot button:hover .bar { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--action); }
+    .plot button:hover .bar { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--rose-dark); }
     .baseline { position: absolute; inset-inline: 0; border-top: 1px solid var(--line-strong); }
     .dash { place-self: center; font-size: 18px; color: var(--muted); }
     .ledger > div, footer { flex-wrap: wrap; gap: 3px 9px; justify-content: space-between; padding: 8px 0; font-size: 13px;
       border-top: 1px solid var(--line); }
     .ledger span { color: var(--muted); } .ledger b { font-weight: 635; } .ledger b.loss { color: var(--warn); }
     footer { padding-bottom: 0; margin-top: 5px; } footer button { font-weight: 675; gap: 3px; min-height: 34px; padding: 0; }
-    a { color: var(--action); font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; }
+    a { color: var(--rose-dark); font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; }
     .missing, .method { color: var(--muted); font-size: 13px; line-height: 1.45; margin-top: 10px; }
     .missing { margin-bottom: 8px; } .missing strong { font-size: 14px; color: var(--ink); } .missing p { margin-top: 4px; }
     @container (max-width: 365px) { .annual { padding: 14px; } .plot { height: 84px; }

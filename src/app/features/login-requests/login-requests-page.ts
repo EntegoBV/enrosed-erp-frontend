@@ -326,10 +326,10 @@ const EMPTY_DRAFT: NewCustomerDraft = { address: '', postalCode: '', city: '', c
                             }
                           </select></div>
                         @if (proposal(); as suggestion) {
-                          <app-company-suggestion class="span-2" [suggestion]="suggestion" [customer]="draft()" [editing]="true"
+                          <app-company-suggestion class="span-2" [suggestion]="suggestion" [holder]="proposalHolder()" [customer]="draft()" [editing]="true"
                                                   [application]="true" (apply)="patch($event)" />
                         } @else if (draft().vatNumber) {
-                          <app-vat-preview class="span-2" [customer]="draft()" [application]="true" (apply)="patch($event)" />
+                          <app-vat-preview class="span-2" [ai]="true" [customer]="draft()" [application]="true" (apply)="patch($event)" />
                         }
                         <div class="field span-2"><label for="lr-address">Straat en huisnummer</label>
                           <input class="input" id="lr-address" maxlength="255" [ngModel]="draft().address"
@@ -588,12 +588,13 @@ export class LoginRequestsPage {
   readonly query = signal('');
   readonly draft = signal<NewCustomerDraft>(EMPTY_DRAFT);
   private readonly research = viewChild(CompanyResearchCard);
+  readonly proposalHolder = computed(() => this.research()?.holder() ?? null);
   readonly proposal = computed(() => {
     const record = this.detail()?.request, check = this.research(), draft = this.draft();
     if (!record || !check || check.requestId() !== record.id || !check.fresh() || check.showingPrior()) return null;
     const initial = draftFromRequest(record);
     if (draft.company !== initial.company || draft.vatNumber !== initial.vatNumber || draft.countryCode !== initial.countryCode) return null;
-    return check.view()?.report?.suggestion ?? null;
+    return check.proposal() ?? null;
   });
   /** The optional internal note for a rejection. */
   readonly note = signal('');

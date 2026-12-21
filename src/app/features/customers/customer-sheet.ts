@@ -1,3 +1,4 @@
+import { Icon } from '../../shared/icon';
 import { CompanyResearchCard } from '../company-research/company-research-card';
 import { VatPreviewCard } from '../company-research/vat-preview';
 import { CompanyPatch } from '../company-research/company-suggestion';
@@ -37,12 +38,11 @@ import {
 @Component({
   selector: 'app-customer-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CompanyResearchCard, VatPreviewCard, DossierMail, FormsModule, RouterLink, Sheet, Segmented, CountryPicker, CustomerLoginBlock, CustomerConversations, CustomerPartnerPortalRow, CustomerPartnerOriginRow, CustomerPriceBlock, CustomerAppliedPrices, CustomerInsightBlock],
+  imports: [Icon, CompanyResearchCard, VatPreviewCard, DossierMail, FormsModule, RouterLink, Sheet, Segmented, CountryPicker, CustomerLoginBlock, CustomerConversations, CustomerPartnerPortalRow, CustomerPartnerOriginRow, CustomerPriceBlock, CustomerAppliedPrices, CustomerInsightBlock],
   template: `
-    <app-sheet [title]="draft().id ? 'Klant bewerken' : 'Nieuwe klant'"
+    <app-sheet [wide]="!draft().id || checkOpen()" [title]="draft().id ? 'Klant bewerken' : 'Nieuwe klant'"
                (closed)="closed.emit()">
-      <div body>
-        <p class="legend"><b>*</b> verplicht · de rest kan later.</p>
+      <div body class="customer-body" [class.new-customer]="!draft().id">
         @if (draft().id && draft().partnerOrigin; as origin) {
           <app-customer-partner-origin [origin]="origin" [marked]="reviewOnSave()" [vatMissing]="vatMissing(draft().vatNumber)" (markChange)="reviewOnSave.set($event)" />
         }
@@ -55,89 +55,82 @@ import {
               <span>De bedrijfsgegevens zijn gewijzigd. Controleer hieronder het nummer of sla op voor een nieuwe volledige check.</span>
             </div>
           }
-        } @else {
-          <div class="partner-field check-info"><b>Bedrijfscheck</b>
-            <span>Vul een btw-nummer in om de officiële naam en het adres op te zoeken. Na het opslaan is de volledige check beschikbaar.</span>
+        }
+        @if (applied() && draft().id) {
+          <p class="check-applied" role="status"><app-icon name="check" [size]="16"/> Voorstel ingevuld. Controleer de velden en kies Opslaan.</p>
+        }
+        @if (draft().id; as customerId) {
+          <div class="login-panel">
+            <div class="field span-2 partner-field">
+              <app-customer-login-block [customerId]="customerId" [customerEmail]="draft().email || null" />
+            </div>
           </div>
         }
-        @if (applied()) {
-          <p class="check-applied" role="status">Voorstel ingevuld. Controleer de velden en kies Opslaan om de wijzigingen te bewaren.</p>
-        }
-        <div class="partner-field cl-followup">
-          <div class="cl-followup__head">
-            <b>Opvolging</b>
-            @if (draftSince(); as since) { <span class="cl-since">{{ since }}</span> }
-          </div>
-          <!-- A customer from before the statuses has none: the thumb hides instead of resting under Nieuw as if that were stored. -->
-          <app-segmented [variant]="desktop.active() ? 'desk' : 'ios'" semantics="radio" label="Status" [class.cl-seg--none]="!draft().crmStatus"
-                         [options]="statusChoices()" [value]="draft().crmStatus ?? ''" (changed)="patch({ crmStatus: $any($event) })" />
-          @if (!draft().crmStatus) { <span class="hint cl-followup__none">Nog geen status: kies er een.</span> }
-          <div class="cl-touch" role="group" aria-label="Contactmomenten">
-            @for (step of touchpointKinds; track step.kind) {
-              <button class="cl-touch__row" type="button" role="checkbox" [attr.aria-checked]="ticked(step.kind)"
-                      (click)="toggle(step.kind)">
-                <i class="cl-touch__box" aria-hidden="true">
-                  <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4"
-                       stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 10.5 3.5 3.5L15.5 6" /></svg>
-                </i>
-                <span class="cl-touch__label">{{ step.label }}
-                  @if (step.hint) { <small>{{ step.hint }}</small> }</span>
-                @if (stamp(step.kind); as when) { <span class="cl-touch__stamp">{{ when }}</span> }
-              </button>
-            }
-          </div>
-          <span class="hint">Bewaard bij Opslaan.</span>
-        </div>
-        @if (draft().id; as insightId) {
-          <div class="partner-field ci-block">
-            <app-customer-insight [customerId]="insightId" />
-          </div>
-          <app-dossier-mail class="customer-mail" kind="customer" [recordId]="insightId" />
-        }
-        <div class="form-grid">
+        <div class="form-panels">
+          <section class="company-entry">
+            <div class="company-entry-title">
+              <div class="entry-symbol"><app-icon name="bank" [size]="22"/></div>
+              <div><h3>{{ draft().id ? 'Bedrijfsgegevens' : 'Welk bedrijf voeg je toe?' }}</h3>
+                @if (!draft().id) { <p>Begin met een bedrijfsnaam of btw-nummer. Kies het juiste land.</p> }
+              </div>
+              @if (!draft().id) {
+                <svg aria-hidden="true" class="entry-art" viewBox="0 0 170 92" fill="none" stroke="currentColor">
+                  <path d="M1 94V42l37-13 30 12v52M38 29v64M66 40V18L102 5l39 15v75M102 5v88M76 28v53m8-56v53m8-56v54m20-55v55m9-52v55m10-51v54M6 57l23-8M6 68l23-8M6 79l23-8M42 45l18 6M42 57l18 6M42 69l18 6m76 10V53l25-9 10 5m-10-5v50"/>
+                  <path d="M9 16c5-1 7-3 8-8 1 5 3 7 8 8-5 1-7 3-8 8-1-5-3-7-8-8Z" fill="currentColor" opacity=".65"/>
+                </svg>
+              }
+            </div>
+            <div class="entry-body">
+              <div class="form-grid company-fields">
           <div class="field span-2"><label class="req" for="c-company">Bedrijfsnaam</label>
-            <input class="input" id="c-company" [ngModel]="draft().company"
+            <input class="input" id="c-company" autocomplete="organization" placeholder="Bedrijf of handelsnaam" [ngModel]="draft().company"
                    (ngModelChange)="patch({ company: $event })" /></div>
-          <div class="field"><label for="c-contact">Contactpersoon</label>
-            <input class="input" id="c-contact" [ngModel]="draft().contact"
-                   (ngModelChange)="patch({ contact: $event })" /></div>
-          <div class="field"><label for="c-email">E-mail <span class="opt"></span></label>
-            <input class="input" id="c-email" type="email" [ngModel]="draft().email"
-                   (ngModelChange)="patch({ email: $event })" />
-            <span class="hint">Nodig om de offerte te kunnen versturen.</span></div>
-          <div class="field"><label for="c-phone">Telefoon</label>
-            <input class="input" id="c-phone" type="tel" [ngModel]="draft().phone"
-                   (ngModelChange)="patch({ phone: $event })" /></div>
           <div class="field"><label class="req" for="c-vat">BTW-nummer</label>
-            <input class="input" id="c-vat" [ngModel]="draft().vatNumber" placeholder="bijv. BE0123456789"
-                   (ngModelChange)="patch({ vatNumber: $event })" />
+            <input class="input" id="c-vat" autocomplete="off" autocapitalize="characters" spellcheck="false" [ngModel]="draft().vatNumber" placeholder="bijv. BE0123456789"
+                   (ngModelChange)="typeVat($event)" />
             @if (vatCountryMismatch(); as mismatch) {
-              <span class="hint hint--warn">Landcode {{ mismatch.prefix }} in het BTW-nummer verschilt van het land ({{ mismatch.country }}). Opslaan mag; wij controleren het handmatig.</span>
-            } @else {
-              <span class="hint">Verplicht. Klopt het niet met het land, dan controleren we het zelf na.</span>
+              <span class="hint hint--warn">Landcode {{ mismatch.prefix }} wijkt af van {{ mismatch.country }}. Controleer het land.</span>
+            } @else if (suggestedCountry()) {
+              <span class="hint">Land herkend via het btw-nummer.</span>
             }</div>
-          @if (!draft().id || identityChanged()) {
-            <app-vat-preview class="span-2" [customer]="draft()" (apply)="useProposal($event)" />
-          }
-          <div class="field span-2"><label for="c-address">Adres</label>
-            <input class="input" id="c-address" [ngModel]="draft().address"
-                   (ngModelChange)="patch({ address: $event })" /></div>
-          <div class="field"><label for="c-zip">Postcode</label>
-            <input class="input" id="c-zip" [ngModel]="draft().postalCode"
-                   (ngModelChange)="patch({ postalCode: $event })" /></div>
-          <div class="field"><label for="c-city">Stad</label>
-            <input class="input" id="c-city" [ngModel]="draft().city"
-                   (ngModelChange)="patch({ city: $event })" /></div>
           <div class="field"><label class="req" for="c-country">Land</label>
             <app-country-picker inputId="c-country" [value]="draft().countryCode || null" [preferred]="countries()"
-                                (changed)="patch({ countryCode: $event })" />
+                                (changed)="setCountry($event)" />
             @if (countryOutsideFreight(); as land) {
               <span class="hint hint--warn">{{ land }} staat niet bij Landen &amp; vracht:
                 offertes naar dit land lukken pas als je het daar toevoegt.
                 <!-- In a new tab: routing away would destroy this sheet and the half-typed customer with it. -->
                 <a routerLink="/countries" target="_blank" rel="noopener">Landen &amp; vracht openen ›</a></span>
             }</div>
-          <div class="field"><label class="req" for="c-language">Taal van de klant</label>
+              </div>
+              @if (duplicate(); as match) {
+                <div class="duplicate">
+                  <app-icon name="info" [size]="17"/>
+                  <div><b>Dit btw-nummer staat al op de fiche van {{ match.company }}.</b>
+                    <a routerLink="/customers" [queryParams]="{bedrijfscheck: match.id}" target="_blank" rel="noopener">Bestaande bedrijfscheck openen ↗</a>
+                  </div>
+                </div>
+              }
+              @if (!draft().id || identityChanged()) {
+                <app-vat-preview [ai]="true" [autoFill]="!draft().id" [customer]="draft()" (apply)="useProposal($event)" />
+                @if (canUndo()) { <button class="btn btn--sm undo" type="button" (click)="undo()">Invullen ongedaan maken</button> }
+              }
+            </div>
+          </section>
+          <div class="pair">
+            <section class="form-panel">
+              <h3><app-icon name="globe" [size]="18"/>Factuuradres</h3>
+              <div class="form-grid">
+          <div class="field span-2"><label for="c-address">Straat en huisnummer</label>
+            <input class="input" id="c-address" autocomplete="street-address" [ngModel]="draft().address"
+                   (ngModelChange)="patch({ address: $event })" /></div>
+          <div class="field"><label for="c-zip">Postcode</label>
+            <input class="input" id="c-zip" autocomplete="postal-code" [ngModel]="draft().postalCode"
+                   (ngModelChange)="patch({ postalCode: $event })" /></div>
+          <div class="field"><label for="c-city">Stad</label>
+            <input class="input" id="c-city" autocomplete="address-level2" [ngModel]="draft().city"
+                   (ngModelChange)="patch({ city: $event })" /></div>
+          <div class="field span-2"><label class="req" for="c-language">Taal van de klant</label>
             <select class="select" id="c-language" [ngModel]="draft().language"
                     (ngModelChange)="patch({ language: $event })">
               @for (language of languages; track language.code) {
@@ -145,7 +138,28 @@ import {
               }
             </select>
             <span class="hint">Offerte, PDF en klantportaal vertrekken in deze taal.</span></div>
-          <div class="field"><label for="c-incoterm">Incoterm</label>
+              </div>
+            </section>
+            <section class="form-panel">
+              <h3><app-icon name="customers" [size]="18"/>Contact</h3>
+              <div class="form-grid contacts">
+          <div class="field span-2"><label for="c-contact">Contactpersoon</label>
+            <input class="input" id="c-contact" autocomplete="name" [ngModel]="draft().contact"
+                   (ngModelChange)="patch({ contact: $event })" /></div>
+          <div class="field"><label for="c-email">E-mail <span class="opt"></span></label>
+            <input class="input" id="c-email" autocomplete="email" type="email" [ngModel]="draft().email"
+                   (ngModelChange)="patch({ email: $event })" />
+            <span class="hint">Nodig om de offerte te kunnen versturen.</span></div>
+          <div class="field"><label for="c-phone">Telefoon</label>
+            <input class="input" id="c-phone" autocomplete="tel" type="tel" [ngModel]="draft().phone"
+                   (ngModelChange)="patch({ phone: $event })" /></div>
+              </div>
+            </section>
+          </div>
+          <details class="form-panel" [open]="!!draft().id">
+            <summary><app-icon name="truck" [size]="18"/>Levering en betaling<span>{{ draft().incoterm }}</span><app-icon name="chevron-down" [size]="16"/></summary>
+            <div class="form-grid">
+          <div class="field span-2"><label for="c-incoterm">Incoterm</label>
             <select class="select" id="c-incoterm" [ngModel]="draft().incoterm"
                     (ngModelChange)="patch({ incoterm: $event })">
               @for (term of incoterms; track term) { <option [value]="term">{{ term }}</option> }
@@ -191,10 +205,53 @@ import {
               <span><b>Inklaring in Nederland via onze fiscaal vertegenwoordiger</b><small>De btw verschuift naar deze klant (art. 12.3 Wet OB). Offerte en voorschotfactuur vermelden onze beperkt fiscaal vertegenwoordiger, de verlegging en het btw-nummer van de klant; de slotfactuur enkel de verlegging. Vraagt een btw-nummer.</small></span>
             </label>
           </div>
-          @if (draft().id; as customerId) {
-            <div class="field span-2 partner-field">
-              <app-customer-login-block [customerId]="customerId" [customerEmail]="draft().email || null" />
             </div>
+          </details>
+          <details class="form-panel" [open]="!!draft().id">
+            <summary><app-icon name="phone" [size]="18"/>Opvolging en notities<span>{{ draft().crmStatus === 'NIEUW' ? 'Nieuw' : '' }}</span><app-icon name="chevron-down" [size]="16"/></summary>
+        <div class="partner-field cl-followup">
+          <div class="cl-followup__head">
+            <b>Opvolging</b>
+            @if (draftSince(); as since) { <span class="cl-since">{{ since }}</span> }
+          </div>
+          <!-- A customer from before the statuses has none: the thumb hides instead of resting under Nieuw as if that were stored. -->
+          <app-segmented [variant]="desktop.active() ? 'desk' : 'ios'" semantics="radio" label="Status" [class.cl-seg--none]="!draft().crmStatus"
+                         [options]="statusChoices()" [value]="draft().crmStatus ?? ''" (changed)="patch({ crmStatus: $any($event) })" />
+          @if (!draft().crmStatus) { <span class="hint cl-followup__none">Nog geen status: kies er een.</span> }
+          <div class="cl-touch" role="group" aria-label="Contactmomenten">
+            @for (step of touchpointKinds; track step.kind) {
+              <button class="cl-touch__row" type="button" role="checkbox" [attr.aria-checked]="ticked(step.kind)"
+                      (click)="toggle(step.kind)">
+                <i class="cl-touch__box" aria-hidden="true">
+                  <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4"
+                       stroke-linecap="round" stroke-linejoin="round"><path d="m4.5 10.5 3.5 3.5L15.5 6" /></svg>
+                </i>
+                <span class="cl-touch__label">{{ step.label }}
+                  @if (step.hint) { <small>{{ step.hint }}</small> }</span>
+                @if (stamp(step.kind); as when) { <span class="cl-touch__stamp">{{ when }}</span> }
+              </button>
+            }
+          </div>
+          <span class="hint">Bewaard bij Opslaan.</span>
+        </div>
+            <div class="form-grid">
+          <div class="field span-2"><label for="c-invoice-note">Extra vermelding op documenten <span class="opt"></span></label>
+            <textarea class="textarea" id="c-invoice-note" [ngModel]="draft().invoiceNote ?? ''"
+                      (ngModelChange)="patch({ invoiceNote: $event })" placeholder="Komt op elke offerte en factuur voor deze klant."></textarea></div>
+          <div class="field span-2"><label for="c-notes">Notities <span class="opt"></span></label>
+            <textarea class="textarea" id="c-notes" [ngModel]="draft().notes"
+                      (ngModelChange)="patch({ notes: $event })"></textarea></div>
+            </div>
+          </details>
+        </div>
+        @if (draft().id; as insightId) {
+          <div class="partner-field ci-block">
+            <app-customer-insight [customerId]="insightId" />
+          </div>
+          <app-dossier-mail class="customer-mail" kind="customer" [recordId]="insightId" />
+        }
+        <div class="form-grid">
+          @if (draft().id; as customerId) {
             <!-- The customer's mail, read from the Inbox; hides itself while no mailbox is connected. -->
             <app-customer-conversations class="field span-2 partner-field" [customerId]="customerId" [customerEmail]="draft().email || null" />
             <!-- A klantprijs saved above changes the pills below (klantprijs / ≠ klantprijs): the rows come again. -->
@@ -205,18 +262,13 @@ import {
               <app-customer-applied-prices [customerId]="customerId" [customerName]="draft().company" />
             </div>
           }
-          <div class="field span-2"><label for="c-invoice-note">Extra vermelding op documenten <span class="opt"></span></label>
-            <textarea class="textarea" id="c-invoice-note" [ngModel]="draft().invoiceNote ?? ''"
-                      (ngModelChange)="patch({ invoiceNote: $event })" placeholder="Komt op elke offerte en factuur voor deze klant."></textarea></div>
-          <div class="field span-2"><label for="c-notes">Notities <span class="opt"></span></label>
-            <textarea class="textarea" id="c-notes" [ngModel]="draft().notes"
-                      (ngModelChange)="patch({ notes: $event })"></textarea></div>
         </div>
       </div>
       <div foot style="display:contents">
         @if (draft().id && removable()) {
           <button class="btn btn--danger" type="button" (click)="remove()">Verwijderen</button>
         }
+        @if (!draft().id) { <span class="hint field-hint">* Verplicht bij opslaan</span> }
         <span class="spacer"></span>
         <button class="btn" type="button" (click)="closed.emit()">Annuleren</button>
         <button class="btn btn--primary" type="button" [disabled]="saving()" (click)="save()">
@@ -225,6 +277,7 @@ import {
       </div>
     </app-sheet>
   `,
+  styleUrl: './customer-sheet.scss',
   styles: `
     .cl-since { color: var(--muted-2); }
     .partner-field { display: grid; gap: 10px; padding: 10px 12px; border: 1px solid var(--rose-line); border-radius: 12px; background: var(--rose-soft); }
@@ -270,6 +323,30 @@ export class CustomerSheet implements OnInit {
   /** The customer to edit, or null for a new one. */
   readonly customer = input<Customer | null>(null);
   readonly checkOpen = input(false);
+  readonly knownCustomers = input<Customer[]>([]);
+  readonly duplicate = computed(() => {
+    const current = this.draft();
+    const clean = (value: string) => (value || '').replace(/[.\s-]/g, '').toUpperCase();
+    const number = clean(current.vatNumber);
+    if (current.id || number.length < 8 || !/\d/.test(number)) return null;
+    return this.knownCustomers().find(c => c.countryCode === current.countryCode && clean(c.vatNumber) === number);
+  });
+  private readonly patchHistory = signal<{ before: CompanyPatch; inserted: CompanyPatch } | null>(null);
+  readonly canUndo = computed(() => !this.draft().id && !!this.patchHistory());
+  private restoreFields() {
+    const last = this.patchHistory();
+    const patch: CompanyPatch = {};
+    if (last) for (const field of Object.keys(last.inserted) as (keyof CompanyPatch)[]) {
+      if (this.draft()[field] === last.inserted[field]) patch[field] = last.before[field] ?? '';
+    }
+    this.patchHistory.set(null);
+    this.applied.set(false);
+    return patch;
+  }
+  undo() {
+    const patch = this.restoreFields();
+    this.draft.update(value => ({...value, ...patch}));
+  }
   readonly applied = signal(false);
   readonly identityChanged = computed(() => {
     const saved = this.customer(), draft = this.draft();
@@ -279,9 +356,21 @@ export class CustomerSheet implements OnInit {
 
   useProposal(patch: CompanyPatch) {
     if (this.saving()) return;
-    this.patch(patch);
+    if (!this.draft().id) {
+      const current = this.draft(), previous = this.patchHistory();
+      const before = {...previous?.before};
+      for (const key of Object.keys(patch) as (keyof CompanyPatch)[]) {
+        if (previous?.inserted[key] !== current[key]) before[key] = current[key];
+      }
+      this.patchHistory.set({ before, inserted: {...previous?.inserted, ...patch} });
+    }
+    this.draft.update(value => ({...value, ...patch}));
     this.applied.set(true);
-    this.ui.toast('Ingevuld in de klantfiche. Nog niet opgeslagen.');
+    if (this.draft().id) {
+      this.ui.toast('Ingevuld in de klantfiche. Nog niet opgeslagen.');
+      const field = patch.address || patch.city || patch.postalCode ? 'c-address' : 'c-vat';
+      requestAnimationFrame(() => document.getElementById(field)?.scrollIntoView({block: 'center'}));
+    }
   }
   /** What a new customer starts with (the Inbox: the name and address of the person who wrote); read once, like customer. */
   readonly prefill = input<Partial<Pick<Customer, 'company' | 'contact' | 'email' | 'phone' | 'vatNumber' | 'countryCode'>> | null>(null);
@@ -378,8 +467,34 @@ export class CustomerSheet implements OnInit {
   /** The two letters of the VAT number next to the customer's country, when they differ. */
   readonly vatCountryMismatch = computed(() => vatCountryMismatch(this.draft().vatNumber, this.draft().countryCode));
 
+  private countryChosen = false;
+  readonly suggestedCountry = signal(false);
+
+  setCountry(countryCode: string) {
+    this.countryChosen = true;
+    this.suggestedCountry.set(false);
+    this.patch({countryCode});
+  }
+
+  typeVat(value: string) {
+    const vatNumber = value ?? '';
+    const prefix = vatNumber.trim().toUpperCase().match(/^([A-Z]{2})[ .-]*[A-Z0-9]/)?.[1];
+    if (!this.draft().id && !this.countryChosen && !this.prefill()?.countryCode && prefix &&
+      /^(AT|BE|BG|CY|CZ|DE|DK|EE|EL|ES|FI|FR|HR|HU|IE|IT|LT|LU|LV|MT|NL|PL|PT|RO|SE|SI|SK|XI)$/.test(prefix)) {
+      const countryCode = prefix === 'EL' ? 'GR' : prefix === 'XI' ? 'GB' : prefix;
+      this.suggestedCountry.set(true);
+      this.patch({vatNumber, countryCode});
+      return;
+    }
+    this.suggestedCountry.set(false);
+    this.patch({vatNumber});
+  }
+
   patch(changes: Partial<Customer>): void {
-    this.draft.update((customer) => ({ ...customer, ...changes }));
+    const identityChanged = (['company','vatNumber','countryCode'] as const).some(key =>
+      changes[key] != null && changes[key] !== this.draft()[key]);
+    const reset = identityChanged && this.canUndo() ? this.restoreFields() : {};
+    this.draft.update(customer => ({...customer, ...reset, ...changes}));
   }
 
   ticked(kind: string): boolean {
@@ -400,6 +515,11 @@ export class CustomerSheet implements OnInit {
     /* A second tap while the first is under way made a second customer. */
     if (this.saving()) return;
     const customer = this.draft();
+    if (!customer.company?.trim()) {
+      this.ui.toast('Vul de bedrijfsnaam in', 'err');
+      document.getElementById('c-company')?.focus();
+      return;
+    }
     if (!(customer.countryCode ?? '').trim()) {
       this.ui.toast('Kies een land voor de klant', 'err');
       return;

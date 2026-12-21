@@ -180,7 +180,7 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
     }
 
     @if (sheet(); as open) {
-      <app-customer-sheet [customer]="open.customer" [countries]="countries()" [checkOpen]="!!open.review"
+      <app-customer-sheet [knownCustomers]="customers()" [customer]="open.customer" [countries]="countries()" [checkOpen]="!!open.review"
                           (closed)="sheet.set(null)" (saved)="sheetDone()" (removed)="sheetDone()" />
     }
   `,
@@ -219,12 +219,12 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
       :host ::ng-deep .research-sheet .sheet__head { padding: 2px 9px 2px 16px; min-height: 43px; }
     }
     .cl-check { display: inline-flex; gap: 5px; align-items: center; justify-content: center; background: var(--rose-soft);
-      border: 1px solid var(--rose-line); padding: 5px 9px; color: var(--action); font: inherit; font-size: 12px;
+      border: 1px solid var(--rose-line); padding: 5px 9px; color: var(--rose-dark); font: inherit; font-size: 12px;
       font-weight: 670; min-height: 34px; border-radius: 10px; white-space: nowrap; cursor: pointer; }
     .cl-check small { display: block; color: var(--ok); font-size: 11px; font-weight: 580; line-height: 1.35; }
     .cl-check small.pending { color: var(--muted); }
     .cl-check:hover { background: var(--rose-line); }
-    .cl-check:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+    .cl-check:focus-visible { outline: 2px solid var(--rose-dark); outline-offset: 2px; }
     .cl-side .list-item__end { margin: 6px 10px 6px 0; }
     @media (pointer: coarse) { .cl-check { min-height: 42px; } }
     .customer-open:focus-visible { outline: 2px solid var(--rose); outline-offset: -2px; }
@@ -362,8 +362,12 @@ export class CustomerList {
     /* ?klant=<id> (the bell's "Nieuwe klant via Partnerportaal", a link elsewhere): open that customer's sheet once the
        list is there, also when the link is followed while this screen is already open. */
     this.route.queryParamMap.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((params) => {
-      const id = Number(params.get('klant'));
-      if (Number.isSafeInteger(id) && id > 0) { this.wantedId = id; this.openWanted(); }
+      const id = Number(params.get('bedrijfscheck') ?? params.get('klant'));
+      if (Number.isSafeInteger(id) && id > 0) {
+        this.wantedCheck = params.has('bedrijfscheck');
+        this.wantedId = id;
+        this.openWanted();
+      }
       if (params.get('nieuw') === '1') {
         void this.router.navigate([], { queryParams: { nieuw: null }, queryParamsHandling: 'merge', replaceUrl: true, relativeTo: this.route });
         this.open(null);
@@ -392,6 +396,7 @@ export class CustomerList {
 
   /** The customer ?klant= asks for, until the list holds it. */
   private wantedId: number | null = null;
+  private wantedCheck = false;
 
   private openWanted(): void {
     const id = this.wantedId;
@@ -399,8 +404,11 @@ export class CustomerList {
     const customer = this.customers().find((candidate) => candidate.id === id);
     if (!customer && !this.customers().length) return;
     this.wantedId = null;
-    void this.router.navigate([], { queryParams: { klant: null }, queryParamsHandling: 'merge', replaceUrl: true, relativeTo: this.route });
-    if (customer) this.open(customer);
+    void this.router.navigate([], { queryParams: { klant: null, bedrijfscheck: null }, queryParamsHandling: 'merge', replaceUrl: true, relativeTo: this.route });
+    if (customer && this.wantedCheck) {
+      this.selectedId.set(id);
+      this.checking.set(customer);
+    } else if (customer) this.open(customer);
     else this.ui.toast('Deze klant bestaat niet meer', 'err');
   }
 

@@ -8666,3 +8666,14 @@ The action always asks for confirmation. It has a dedicated endpoint and never f
 ClipboardItem receives the data promise during the gesture to support WebKit. When the browser blocks it,
 offer direct selection of the same short-lived link just within that sheet. Do not retain response bodies
 or include URLs in logs, notifications, analytics, local storage, the customer object or navigation.
+
+## New customers and online presence (2026-12-21)
+
+A new customer starts with company, VAT and country. On an explicit AI lookup, prefill only empty fields from
+the current verified result. An edited identity invalidates worker replies. Keep user edits on undo. A duplicate
+VAT warning in the customer register links to /customers?bedrijfscheck={id}. The existing free VIES action
+remains available separately. No form patch persists until Save. A mismatch requires a separate checkbox and
+only offers address components. A prior or expired proposal cannot be adopted. Existing invitation approvals
+have the same manual check with no implicit grant. Online presence uses actual provider links and explicitly
+labelled manual searches. Supplemental sources are scoped to one saved customer and never shown as historic
+evidence. The customer form and check use theme-aware text in desktop and compact views.
