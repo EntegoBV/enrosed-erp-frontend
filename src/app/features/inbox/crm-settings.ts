@@ -53,7 +53,7 @@ const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator
         @if (install.installed()) { <span class="ms-pill is-on">Geïnstalleerd</span> }
         @else if (install.canAsk()) { <button class="mu-btn mu-btn--accent" type="button" (click)="askInstall()">Installeren</button> }
       </div>
-      @if (explain && !install.installed() && !install.canAsk()) {
+      @if ((explain || install.platform() === 'ios') && !install.installed() && !install.canAsk() && !push.hosted()) {
         <ol class="ms-steps">
           @switch (install.platform()) {
             @case ('ios') {
@@ -61,7 +61,8 @@ const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator
                 <app-mail-icon name="share" [size]="16" />
                 Deel.</li>
               <li>Kies “Zet op beginscherm”.</li>
-              <li>Open Enrosed Mail daarna vanaf het beginscherm.</li>
+              <li>Open Enrosed Mail vanaf het beginscherm en meld je aan.</li>
+              <li>Ga naar Instellingen, zet ‘Meldingen op dit toestel’ aan en kies ‘Sta toe’.</li>
             }
             @case ('android') {
               <li>Open het menu <b>⋮</b> van Chrome.</li>
@@ -81,9 +82,17 @@ const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator
           <input class="ios-switch" type="checkbox" role="switch" [checked]="push.enabled()" [disabled]="push.busy() || !push.supported()" aria-labelledby="ms-push"
                  aria-describedby="ms-push-words" (change)="togglePush($any($event.target))" /></label>
       </div>
+      @if (push.syncProblem() && push.enabled()) {
+        <div class="ms-sub" role="status">
+          <span>De mailserver heeft de aanmelding nog niet bevestigd.</span>
+          <button type="button" class="mu-btn" [disabled]="push.busy()" (click)="push.repair()">Opnieuw verbinden</button>
+        </div>
+      }
       @if (push.enabled()) {
         <div class="ms-sub">
           <app-segmented [variant]="desk ? 'desk' : 'ios'" label="Welke mail meldt zich" [options]="mailOptions" [value]="push.prefs().mail" (changed)="setMail($any($event))" />
+          <label class="ms-line"><span id="ms-preview">Afzender en mailtekst tonen in meldingen</span>
+            <input class="ios-switch" type="checkbox" role="switch" [checked]="push.prefs().preview" aria-labelledby="ms-preview" (change)="setPreview($any($event.target).checked)" /></label>
           <label class="ms-line"><span id="ms-tasks">Taken op hun uur</span>
             <input class="ios-switch" type="checkbox" role="switch" [checked]="push.prefs().tasks" aria-labelledby="ms-tasks" (change)="setTasks($any($event.target).checked)" /></label>
           <label class="ms-line"><span id="ms-digest">Ochtendoverzicht op werkdagen, 08:00</span>
@@ -166,7 +175,8 @@ export class CrmAppSettings {
   readonly pushState = computed(() => {
     if (this.push.hosted()) return 'Via de app';
     if (!this.push.supported()) return this.install.platform() === 'ios' && !this.install.installed() ? 'Alleen als app' : 'Niet mogelijk';
-    if (this.push.permission() === 'denied') return 'Geweigerd';
+    if (this.push.permission() === 'denied') return 'Geef toestemming in de toestelinstellingen';
+    if (this.push.syncProblem()) return 'Verbinding controleren';
     return this.push.enabled() ? 'Aan' : 'Uit';
   });
 
@@ -217,6 +227,10 @@ export class CrmAppSettings {
     void this.savePrefs({ ...this.push.prefs(), mail });
   }
 
+  setPreview(preview: boolean): void {
+    void this.savePrefs({ ...this.push.prefs(), preview });
+  }
+
   setTasks(tasks: boolean): void {
     void this.savePrefs({ ...this.push.prefs(), tasks });
   }
@@ -238,7 +252,7 @@ export class CrmAppSettings {
     this.testing.set(true);
     try {
       await this.push.test();
-      this.ui.toast('Testmelding verstuurd');
+      this.ui.toast('Testmelding aangevraagd');
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'De testmelding kon niet worden verstuurd.'), 'err');
     } finally {

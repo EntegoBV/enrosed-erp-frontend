@@ -11,6 +11,7 @@ const PREFS_KEY = 'enrosed.mail.push';
 export interface MailPushPrefs {
   /** all: every conversation; known: customers, suppliers and prospects only; off: no mail. */
   mail: 'all' | 'known' | 'off';
+  preview: boolean;
   /** Follow-up tasks whose hour has come, and tasks a colleague gives. */
   tasks: boolean;
   /** The weekday morning overview: what waits today. */
@@ -19,6 +20,7 @@ export interface MailPushPrefs {
 
 /** What the service worker tells the open app: news that came in (shown by the app itself), or a banner that was tapped. */
 export interface MailPushNews {
+  banner?: boolean;
   kind: string;
   title: string;
   body: string;
@@ -46,6 +48,8 @@ export class MailPush {
   /** The browser's own answer: 'denied' can only be undone in the phone's settings. */
   readonly permission = signal<NotificationPermission>('default');
   readonly busy = signal(false);
+  readonly syncProblem = signal(false);
+  private serverKey: ArrayBuffer | null = null;
   readonly prefs = signal<MailPushPrefs>(restore());
   /** The newest news the worker passed on while the app was in view; the shell shows it. */
   readonly news = signal<MailPushNews | null>(null);
@@ -69,12 +73,21 @@ export class MailPush {
       const subscription = await this.registration.pushManager.getSubscription();
       this.enabled.set(subscription !== null && Notification.permission === 'granted');
       /* The server may have dropped this phone (a refused delivery, a copied database): say again that it listens. */
-      if (subscription && this.enabled()) void this.save(subscription).catch(() => undefined);
+      if (subscription && this.enabled()) void this.sync(subscription);
+      else void this.prepareKey();
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible' || this.busy()) return;
+        const permission = Notification.permission;
+        if (permission === this.permission()) return;
+        this.permission.set(permission);
+        if (permission !== 'granted') { this.enabled.set(false); this.syncProblem.set(false); }
+        else void this.repair();
+      });
       navigator.serviceWorker.addEventListener('message', (event) => {
         const data = event.data;
         if (data?.source !== 'enrosed-mail-push') return;
         if (data.kind === 'open' && typeof data.url === 'string') { void this.router.navigateByUrl(data.url); return; }
-        this.news.set({ kind: data.kind, title: data.title ?? '', body: data.body ?? '', url: data.url ?? '/mail', tag: data.tag ?? '' });
+        this.news.set({ banner: data.banner === true, kind: data.kind, title: data.title ?? '', body: data.body ?? '', url: data.url ?? '/mail', tag: data.tag ?? '' });
       });
     } catch {
       /* A browser that refuses the worker simply has no notifications. */
@@ -82,24 +95,56 @@ export class MailPush {
     }
   }
 
+  /** Have the public key ready before a tap. Safari requires permission to be requested on that gesture. */
+  private async prepareKey(): Promise<void> {
+    try {
+      const { publicKey } = await firstValueFrom(this.http.get<{ publicKey: string }>(api('/api/push/public-key')));
+      this.serverKey = bytes(publicKey).buffer as ArrayBuffer;
+    } catch { this.serverKey = null; }
+  }
+
+  private async sync(subscription: PushSubscription): Promise<void> {
+    try { await this.save(subscription); this.syncProblem.set(false); }
+    catch { this.syncProblem.set(true); }
+  }
+
+  async repair(): Promise<void> {
+    this.busy.set(true);
+    try {
+      const subscription = await this.registration?.pushManager.getSubscription();
+      if (subscription && Notification.permission === 'granted') { this.enabled.set(true); await this.sync(subscription); }
+      else { this.enabled.set(false); this.syncProblem.set(false); await this.prepareKey(); }
+    } catch { this.syncProblem.set(true); }
+    finally { this.busy.set(false); }
+  }
+
   /** Asks the phone's permission and subscribes; the text of a refusal when it did not work, else null. */
   async enable(): Promise<string | null> {
-    await this.init();
+    if (!this.registration) await this.init();
     if (!this.registration) return 'Dit toestel ondersteunt geen meldingen.';
     this.busy.set(true);
     try {
-      const permission = await Notification.requestPermission();
-      this.permission.set(permission);
-      if (permission !== 'granted') return 'Meldingen zijn geweigerd. Zet ze aan bij de instellingen van dit toestel.';
-      const { publicKey } = await firstValueFrom(this.http.get<{ publicKey: string }>(api('/api/push/public-key')));
-      const subscription = await this.registration.pushManager.getSubscription()
-        ?? await this.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(publicKey).buffer as ArrayBuffer });
+      if (Notification.permission === 'denied') return 'Sta meldingen voor Enrosed Mail toe in de instellingen van dit toestel.';
+      let subscription: PushSubscription | null;
+      if (this.serverKey && Notification.permission === 'default') {
+        subscription = await this.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: this.serverKey });
+      } else {
+        const permission = await Notification.requestPermission();
+        if (permission !== 'granted') return 'Geef Enrosed Mail toestemming voor meldingen.';
+        if (!this.serverKey) await this.prepareKey();
+        if (!this.serverKey) return 'De server is niet bereikbaar. Probeer het opnieuw.';
+        subscription = await this.registration.pushManager.getSubscription()
+          ?? await this.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: this.serverKey });
+      }
       await this.save(subscription);
+      this.syncProblem.set(false);
       this.enabled.set(true);
       return null;
-    } catch (failure) {
-      return failure instanceof Error && failure.message ? failure.message : 'Meldingen aanzetten is niet gelukt.';
+    } catch {
+      return Notification.permission === 'denied' ? 'Sta meldingen voor Enrosed Mail toe in de instellingen van dit toestel.'
+        : 'Aanmelden voor meldingen is niet gelukt. Controleer je verbinding en probeer opnieuw.';
     } finally {
+      this.permission.set(Notification.permission);
       this.busy.set(false);
     }
   }
@@ -113,6 +158,8 @@ export class MailPush {
         await subscription.unsubscribe();
       }
       this.enabled.set(false);
+      this.syncProblem.set(false);
+      if (!this.serverKey) void this.prepareKey();
     } finally {
       this.busy.set(false);
     }
@@ -123,13 +170,18 @@ export class MailPush {
     this.prefs.set(prefs);
     try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* private mode: this session only */ }
     const subscription = await this.registration?.pushManager.getSubscription();
-    if (subscription && this.enabled()) await this.save(subscription);
+    if (subscription && this.enabled()) {
+      await this.sync(subscription);
+      if (this.syncProblem()) throw new Error('Controleer de verbinding met de mailserver.');
+    }
   }
 
   /** One banner on this phone, to see that it works. */
   async test(): Promise<void> {
     const subscription = await this.registration?.pushManager.getSubscription();
     if (!subscription) throw new Error('Zet de meldingen op dit toestel eerst aan.');
+    await this.save(subscription);
+    this.syncProblem.set(false);
     await this.crm.testPush(subscription.endpoint);
   }
 
@@ -145,7 +197,7 @@ export class MailPush {
   private async save(subscription: PushSubscription): Promise<void> {
     const json = subscription.toJSON();
     const prefs = this.prefs();
-    const words = [prefs.mail === 'all' ? 'mail' : prefs.mail === 'known' ? 'known' : null, prefs.tasks ? 'tasks' : null, prefs.digest ? 'digest' : null].filter(Boolean).join(',');
+    const words = [prefs.mail === 'all' ? 'mail' : prefs.mail === 'known' ? 'known' : null, prefs.tasks ? 'tasks' : null, prefs.digest ? 'digest' : null, prefs.preview ? null : 'private'].filter(Boolean).join(',');
     await firstValueFrom(this.http.post(api('/api/push/subscriptions'), {
       endpoint: subscription.endpoint, p256dh: json.keys?.['p256dh'], auth: json.keys?.['auth'], userAgent: navigator.userAgent.slice(0, 280),
       app: 'MAIL', prefs: words,
@@ -156,9 +208,9 @@ export class MailPush {
 function restore(): MailPushPrefs {
   try {
     const stored = JSON.parse(localStorage.getItem(PREFS_KEY) ?? 'null') as Partial<MailPushPrefs> | null;
-    if (stored) return { mail: stored.mail === 'known' || stored.mail === 'off' ? stored.mail : 'all', tasks: stored.tasks !== false, digest: stored.digest !== false };
+    if (stored) return { mail: stored.mail === 'known' || stored.mail === 'off' ? stored.mail : 'all', preview: stored.preview !== false, tasks: stored.tasks !== false, digest: stored.digest !== false };
   } catch { /* nothing remembered */ }
-  return { mail: 'all', tasks: true, digest: true };
+  return { mail: 'all', preview: false, tasks: true, digest: true };
 }
 
 function bytes(base64Url: string): Uint8Array {

@@ -4,6 +4,14 @@ Handover document for any AI assistant (or human) continuing this
 codebase. Read this first; the git log tells the same story in finer
 grain. The backend counterpart lives in `enrosed-erp-backend/AI-CONTEXT.md`.
 
+## Bilingual mail and quote workspace (2026-12-21)
+
+The quote writer keeps separate drafts from ERP points and Dutch input. On desktop the context and message scroll independently. On a phone the three views are Opstellen, Bericht and Voorbeeld. Staff choose which earlier mails and documents go along. Advice uses eligible ERP facts and selected history. A changed selection requires a new proposal. Website access is a separate opt-in. The existing send flow retains responsibility for all final business checks.
+
+The shared mail comparison shows the outgoing message with a Dutch reading. A literal translation is translated back for review. Filled neutral fields update both matching texts locally. Manual changes invalidate stale readings and a button requests a new one. The field picker accepts reviewed values from the ERP or direct input. Unresolved writing fields stop the composer before queuing. The Dutch text for the outbox is staff-only metadata, never appended to the body.
+
+The Mail service worker shows a visible banner for every accepted web push. A visible tab updates its lists and only shows a toast if the banner failed. Use Mail settings on the installed home-screen app to register, change previews, or request a test on this device. Production iOS users can open the selected thread in Mail · Live from the conversation menu.
+
 ## What this is
 
 Angular 22 front end of the internal sales & sourcing ERP for **Enrosed

@@ -42,6 +42,8 @@ import { MailMedia } from './chat/mail-media';
 import { bareSubject, buildThread, documentHint, itemsOf, ownWords, type MailItem, type NoteItem, type ThreadDay, type ThreadItem } from './chat/thread-model';
 import { KIND_WORD, firstName, telHref, type TemplateFacts } from './crm-model';
 import { CrmNoteSheet, CrmTaskSheet } from './crm-sheets';
+import { AppInstall } from '../../core/platform/app-install';
+import { environment } from '../../../environments/environment';
 import { ClaudeDesk, type ClaudeHost } from './claude/claude-desk';
 import { ClaudeRow, type ClaudePill } from './claude/claude-row';
 import { openingPage } from './data/chat-opening';
@@ -1438,6 +1440,13 @@ export class InboxChat {
   }
 
   /** Spell out what the checkmark does. Gmail actions always target the whole chat. */
+  private readonly install = inject(AppInstall);
+  private liveThread(): number | null {
+    if (this.layout.hosted || this.install.platform() !== 'ios' || environment.environmentLabel != null) return null;
+    const topic = this.activeTopic();
+    return topic && Number.isSafeInteger(topic) && topic > 0 ? topic : null;
+  }
+
   moreItems(): MailMenuItem[] {
     const detail = this.detail();
     if (!detail) return [];
@@ -1449,6 +1458,7 @@ export class InboxChat {
     // Both shortcuts already have buttons on the closed Duo's rail. Keep them in the menu below the sender actions.
     const folded = this.layout.foldedRail();
     const items: MailMenuItem[] = folded ? [] : [...shortcuts];
+    if (this.liveThread()) items.unshift({ id: 'mail-live', label: 'Open in Mail · Live', iconName: 'mail' });
     const assistant = this.claudeItem();
     if (assistant) items.push(assistant);
     if (!this.layout.hosted) items.push(chat.archived
@@ -1514,6 +1524,11 @@ export class InboxChat {
    * 'restore'. A parent's id (a host that draws no submenus sends it) opens its children as a menu of their own.
    */
   pickMore(id: string): void {
+    if (id === 'mail-live') {
+      const thread = this.liveThread();
+      if (thread) window.location.assign('enrosed-mail://thread/' + thread);
+      return;
+    }
     if (id === 'find') { this.openFind(); return; }
     const detail = this.detail();
     if (!detail) return;

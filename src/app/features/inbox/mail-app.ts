@@ -144,7 +144,7 @@ export class MailApp {
       untracked(() => {
         this.push.news.set(null);
         void this.store.poll();
-        void this.announce(news);
+        if (!news.banner) void this.announce(news);
       });
     });
     const stop = this.store.watch();
