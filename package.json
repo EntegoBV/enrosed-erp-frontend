@@ -4,8 +4,8 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
-    "build": "ng build && node tools/preload-entry.mjs",
-    "build:test": "ng build --configuration production,test && node tools/preload-entry.mjs",
+    "build": "ng build --stats-json && node tools/preload-entry.mjs",
+    "build:test": "ng build --configuration production,test --stats-json && node tools/preload-entry.mjs",
     "watch": "ng build --watch --configuration development",
     "agenda-engine": "esbuild src/app/features/dashboard/agenda-engine.ts --bundle --format=iife --platform=neutral --target=es2020 --charset=utf8 --legal-comments=none --metafile=dist-engine/meta.json --outfile=dist-engine/agenda-engine.js"
   },
