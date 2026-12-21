@@ -35,8 +35,9 @@ const PICKER = '.customer-trigger, .cp-trigger';
 /** The inputs that hold a line of text. */
 const TEXT_INPUT = new Set(['text', 'search', 'email', 'tel', 'url', 'password']);
 /* Places where Enter already means something of its own, and popovers inside a dialog (a native <dialog>, the kit's
-   overlay registry, a workspace popover): never add the dialog's main button to a key pressed there. */
-const OWN_ENTER = '[role=combobox], [role=listbox], [role=grid], [role=menu], .cm, .cp-pop, dialog, [data-kit-overlay], .wk-popover';
+   overlay registry, a workspace popover): never add the dialog's main button to a key pressed there. A combobox counts
+   while its list is open; with the list closed (the supplier in Factuur boeken) it is a field like any other. */
+const OWN_ENTER = '[role=combobox][aria-expanded=true], [role=listbox], [role=grid], [role=menu], .cm, .cp-pop, dialog, [data-kit-overlay], .wk-popover';
 /* Layers of their own that the app draws over a dialog without a sheet: the 3D view of the pallets (its host is there
    first, while it loads, and it asks its own question), the photo lightbox, any other modal that is not a sheet. Under
    one of these the dialog is not where the user is; Sheet stands down for the 3D view too (shared/ui.ts, Escape, Tab). */
@@ -86,7 +87,11 @@ function visible(element: HTMLElement): boolean {
   return element.getClientRects().length > 0 && !element.closest('[hidden], [aria-hidden=true]');
 }
 
-/** The first field of a dialog's body, if the user can see it without scrolling. */
+/** How far down the body the first field may stand. In "Deelveiling afrekenen" the table comes after the dialog: until
+    then a note at the foot was the first field, and the table pushed it, caret and all, out of view. */
+const START_WITHIN = .75;
+
+/** The first field of a dialog's body, if the user can see it without scrolling and it is not down at the foot. */
 function firstFieldInView(sheet: HTMLElement): HTMLElement | null {
   const body = sheet.querySelector<HTMLElement>(':scope > .sheet__body');
   if (!body) return null;
@@ -94,7 +99,7 @@ function firstFieldInView(sheet: HTMLElement): HTMLElement | null {
   for (const field of Array.from(body.querySelectorAll<HTMLElement>(FIELD))) {
     if (!visible(field)) continue;
     const box = field.getBoundingClientRect();
-    return box.top >= room.top - 1 && box.bottom <= room.bottom + 1 ? field : null;
+    return box.top >= room.top - 1 && box.bottom <= room.bottom + 1 && box.top < room.top + room.height * START_WITHIN ? field : null;
   }
   return null;
 }

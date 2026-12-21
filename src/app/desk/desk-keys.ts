@@ -134,14 +134,22 @@ export function installDeskKeys(doc: Document): () => void {
   /* The listener that may stop a wheel event sits on the one number field that has the focus, never on the page: a
      page-wide one would make all scrolling wait for script. */
   let numberField: HTMLInputElement | null = null;
+  /* What the wheel moves: the pane the field stands in, else the page. Never what lies behind a dialog: the app holds
+     that page still with overflow, which stops the wheel but not a scroll from script. */
+  const wheelScrolls = (field: Element, sideways = false): Element | Window | null => {
+    const dialog = field.closest('.overlay');
+    const pane = scroller(field, sideways);
+    if (!dialog) return pane ?? view;
+    return pane && dialog.contains(pane) ? pane : null;
+  };
   const onNumberWheel = (event: WheelEvent): void => {
     /* A purely sideways turn steps nothing: the browser scrolls the table under the field itself. */
     if (!deskOn(doc) || !numberField || !event.deltaY || !event.cancelable || event.ctrlKey || event.defaultPrevented) return;
     event.preventDefault();
     const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
       : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? view.innerHeight : 1;
-    (scroller(numberField) ?? view).scrollBy({ top: event.deltaY * unit, behavior: 'instant' });
-    if (event.deltaX) (scroller(numberField, true) ?? view).scrollBy({ left: event.deltaX * unit, behavior: 'instant' });
+    wheelScrolls(numberField)?.scrollBy({ top: event.deltaY * unit, behavior: 'instant' });
+    if (event.deltaX) wheelScrolls(numberField, true)?.scrollBy({ left: event.deltaX * unit, behavior: 'instant' });
   };
   const leaveNumber = (): void => {
     numberField?.removeEventListener('wheel', onNumberWheel);

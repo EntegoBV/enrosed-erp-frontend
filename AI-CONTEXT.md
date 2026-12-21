@@ -173,7 +173,7 @@ it, and it adds no words.
 - Dialogs (`_dialogs`, `desk-dialogs.ts`): every `<app-sheet>` is a window. A dim without blur; the title bar moves it
   (by `left`/`top`, a double click puts it back); the first focus goes to the first field in view when one stray key can
   do no harm there (an empty line of text, a search box, a customer or country picker), else to the dialog itself, and
-  never to the ×; a click beside a dialog that stays answers with a ring; Cmd/Ctrl+Enter presses the one
+  never to the ×, nor to a field in the lowest quarter (content that arrives later pushes it out of view); a click beside a dialog that stays answers with a ring; Cmd/Ctrl+Enter presses the one
   main button of the top dialog (never a danger button, never under the 3D view, the lightbox or another layer). The
   confirm question is a narrow alert and keeps the app's first focus on Annuleren, for every question: many that are not
   marked `danger` still issue, book or give access. Meldingen and Tabel aanpassen open as a panel at their control (the list `LIGHT`:
@@ -186,7 +186,7 @@ it, and it adds no words.
   While a tip shows, the element's title is left as an EMPTY attribute, not removed.
 - Keys and lists (`_lists`, `desk-keys.ts`): arrow keys walk a list that has no keys of its own; Cmd/Ctrl+S never opens
   "Save page as"; a held Enter does not run on from a button into what it opened; the wheel scrolls the form and never
-  steps the number field that has the focus. The row gestures of Verkoop and
+  steps the number field that has the focus, and the page behind a dialog stays where it is. The row gestures of Verkoop and
   Inkoop (two-finger swipe, mouse hold) are the app's own and are not touched.
 - Shell (`_shell`, `desk-shell.ts`): the recent strip gives every label its room (the × of a previous page comes over
   its icon after a short rest; a middle click closes); toasts never cover a dialog's foot buttons; the fixed action bar

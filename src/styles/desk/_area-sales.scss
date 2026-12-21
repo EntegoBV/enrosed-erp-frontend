@@ -206,6 +206,19 @@
     svg { width: 17px; height: 17px; }
   }
 
+  /* ------------------------------------------------ the discount of a line (sales/sales-desk.ts:689, :1596)
+     The field was 22 px wide in the narrow table and the browser's number arrows took all of it, so a discount could not
+     be read, neither while typing nor afterwards. No arrows here (the arrow keys still step), less air around the figure
+     and the "%", and the figure stands against its "%". From 900 px on: below that the lines are cards. */
+  @media (min-width: 900px) {
+    app-sales-desk .desk-table--editing td.c-disc {
+      padding-left: 4px;
+      .desk-cell { padding-inline: 3px 4px; text-align: right; appearance: textfield; }
+      .desk-cell::-webkit-inner-spin-button, .desk-cell::-webkit-outer-spin-button { appearance: none; margin: 0; }
+      .desk-disc__unit { min-height: var(--dk-h); padding-inline: 4px; }
+    }
+  }
+
   /* ------------------------------------------------ the sales document's lines table with the rail beside it
      (sales/sales-desk.ts; styles.scss .desk-body puts the rail beside the table from 1440 px). The table is then about
      790 px wide at 1440 and stays under 900 px up to about 1700, while .desk-table--editing keeps min-width 800 and the
