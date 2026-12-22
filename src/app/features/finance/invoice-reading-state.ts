@@ -518,9 +518,18 @@ export class InvoiceReadingState {
     this.focusRow.set(next?.id ?? null);
   }
 
+  /** The list and its readings are kept nowhere else: closing asks first while an invoice is not booked. */
   closeBatch(): void {
-    this.batch.set([]);
-    this.openRow.set(null);
+    const close = (): void => {
+      this.batch.set([]);
+      this.openRow.set(null);
+    };
+    const left = this.batch().filter((row) => row.status !== 'done').length;
+    if (!left) { close(); return; }
+    this.ui.confirm({
+      title: 'Facturen lezen sluiten', message: `Nog ${left} ${left === 1 ? 'factuur' : 'facturen'} niet geboekt. Sluiten wist de lijst.`,
+      confirmLabel: 'Sluiten', danger: true,
+    }, close);
   }
 
   /** "12/11 · € 240,00" of a transaction, for the recommendation. */

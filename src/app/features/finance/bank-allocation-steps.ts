@@ -168,7 +168,7 @@ import { dayMonthYear, signedEur } from './finance-format';
                 <button class="fin-match" type="button" [disabled]="p.busy()" [attr.aria-pressed]="p.receivedSelectedId() === document.id" (click)="p.selectReceivedInvoice(document)">
                   <span class="fin-match__kind">{{ p.receivedSource(document) }} · {{ document.registered ? 'Al geregistreerd in ENROSED' : 'Nog niet overgenomen uit Odoo' }}</span>
                   <b>{{ document.reference || document.name || 'Zonder factuurnummer' }} · {{ p.receivedAmount(document) }}</b>
-                  <span>{{ document.partner || 'Onbekende leverancier' }} · {{ document.date || 'Geen factuurdatum' }}</span>
+                  <span>{{ document.partner || 'Onbekende leverancier' }} · {{ document.date ? day(document.date) : 'Geen factuurdatum' }}</span>
                   <small>{{ document.moveType === 'in_refund' ? 'Creditnota leverancier' : 'Leveranciersfactuur' }}{{ document.state === 'draft' ? ' · Concept in Odoo' : '' }}</small>
                   @if (document.unavailableReason) { <small>{{ document.unavailableReason }}</small> }
                 </button>

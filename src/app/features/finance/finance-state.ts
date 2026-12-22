@@ -64,7 +64,7 @@ import { financeAttention } from './finance-attention';
 import type { VatDueInput } from './finance-attention';
 import { FinanceIntake } from './finance-intake';
 import {
-  addDays, cashTotalOf, costRegimeCells, defaultReturnPeriod, occurrencesBetween, openOf, previewBacklog, returnLineOf, returnVatOf, upcomingRecurring,
+  addDays, cashTotalOf, costRegimeCells, defaultReturnPeriod, occurrencesBetween, openOf, returnLineOf, returnVatOf, upcomingRecurring,
 } from './finance-metrics';
 import { blankBalance, blankCost, blankCostParty, blankFair, blankRecurring, FINANCE_TABS, financeSection, localIsoDay, periodRange } from './finance-sections';
 import type { PeriodId } from './finance-sections';
@@ -2263,27 +2263,36 @@ export class FinanceState {
   }
 
   /**
-   * How many missed periods a save books at once because it resumes a
-   * paused definition (its 'Actief' switch went on); 0 for anything else.
+   * The days a save of a stored definition books at once. The server counts
+   * the rhythm of the form from the day after the last booking and books each
+   * day up to today without a cost: on a resume, but also for another first
+   * day, rhythm or last day.
    */
-  resumeBacklog(draft: RecurringCost): number {
+  resumeBacklog(draft: RecurringCost): string[] {
     const stored = draft.id ? this.recurring().find((row) => row.id === draft.id) : null;
-    if (!stored || stored.active || !draft.active || !stored.nextDate) return 0;
-    return previewBacklog({ ...draft, nextDate: stored.nextDate }, this.today());
+    if (!stored || !draft.active) return [];
+    const from = stored.lastBookedOn ? addDays(stored.lastBookedOn, 1) : draft.startDate;
+    const booked = new Set(this.costs().filter((cost) => cost.recurringCostId === stored.id).map((cost) => cost.date));
+    return occurrencesBetween(draft, from, this.today()).filter((day) => !booked.has(day));
   }
 
-  /** Saves the form; a resume with a backlog is confirmed first, the same as the switch on the row. */
+  /** Saves the form; a save that books past periods is confirmed first, the same as the switch on the row. */
   saveRecurring(draft: RecurringCost): void {
     if (this.saving()) return;
-    const missed = this.resumeBacklog(draft);
-    const since = this.recurring().find((row) => row.id === draft.id)?.nextDate ?? draft.startDate;
-    if (missed > 0) {
-      this.ui.confirm({
-        title: 'Vaste kost hervatten',
-        message: `Hervatten boekt meteen ${missed} gemiste ${missed === 1 ? 'periode' : 'periodes'} sinds ${escapeHtml(displayDay(since))}.`,
-        confirmLabel: 'Hervatten',
-      }, () => void this.persistRecurring(draft));
-    } else void this.persistRecurring(draft);
+    const days = this.resumeBacklog(draft);
+    const missed = days.length;
+    if (!missed) { void this.persistRecurring(draft); return; }
+    const periods = missed === 1 ? 'periode' : 'periodes', since = escapeHtml(displayDay(days[0]));
+    const changed = this.recurring().some((row) => row.id === draft.id && row.active);
+    this.ui.confirm(changed ? {
+      title: 'Vaste kost bewaren',
+      message: `Bewaren boekt meteen ${missed} ${periods} sinds ${since}. Wil je dat niet, kies dan bij "Eerste keer op" een dag na vandaag.`,
+      confirmLabel: 'Bewaren',
+    } : {
+      title: 'Vaste kost hervatten',
+      message: `Hervatten boekt meteen ${missed} gemiste ${periods} sinds ${since}.`,
+      confirmLabel: 'Hervatten',
+    }, () => void this.persistRecurring(draft));
   }
 
   private async persistRecurring(draft: RecurringCost): Promise<boolean> {
@@ -2294,7 +2303,7 @@ export class FinanceState {
       const before = this.costs().length;
       const saved = draft.id ? await this.finance.updateRecurringCost(draft.id, body) : await this.finance.createRecurringCost(body);
       this.recurring.update((rows) => (draft.id ? rows.map((row) => (row.id === saved.id ? saved : row)) : [saved, ...rows]));
-      /* The server books what already fell due (on create, and on an update that resumes); show that straight away. */
+      /* The server books what already fell due (on create and on every update); show that straight away. */
       await this.refreshCosts();
       const booked = this.costs().length - before;
       const periods = booked > 0 ? `, ${booked} ${booked === 1 ? 'periode' : 'periodes'} geboekt` : '';
@@ -2316,6 +2325,12 @@ export class FinanceState {
    */
   setRecurringActive(definition: RecurringCost, active: boolean): void {
     if (!definition.id || definition.active === active) return;
+    /* An ended series stays off on the server until its last day moves: the form opens for that. */
+    if (active && !definition.nextDate && definition.endDate) {
+      this.openRecurring({ ...definition, active });
+      this.ui.toast(`${definition.name} is afgelopen. Pas "Laatste keer op" aan om te hervatten.`);
+      return;
+    }
     const missed = active && definition.nextDate && definition.nextDate <= this.today()
       ? occurrencesBetween(definition, definition.nextDate, this.today()).length : 0;
     const apply = async (): Promise<void> => {

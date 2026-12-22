@@ -6,15 +6,15 @@ import { Icon } from '../../shared/icon';
 import { IosNav } from '../../shared/ios-nav';
 import { Sheet } from '../../shared/ui';
 import type { RegisterRow, ScenarioSource } from '../finance/cash-forecast';
-import { DEFAULT_CASH_BUFFER_EUR } from '../finance/cash-forecast';
-import { dayMon, eur, eurWhole, weekdayDayMonth } from '../finance/cash-format';
+import { DEFAULT_CASH_BUFFER_EUR, yearMark } from '../finance/cash-forecast';
+import { eur, eurWhole, weekdayDayMonth } from '../finance/cash-format';
 import { CashDefaults } from './cash-defaults';
 import { CashMonths } from './cash-months';
 import { CashPoSheet } from './cash-po-sheet';
 import { CashState } from './cash-state';
 import { HOW_TEXTS } from './analyses-how';
 import {
-  adjusted, amountText, chartBuffer, dataQuality, forecastMarkers, forecastSeries, itemLink, kpiCards, lineLink, marginOfMarkup, monthName, parseAmount, phoneKrapBanner,
+  adjusted, amountText, chartBuffer, dataQuality, dayName, forecastMarkers, forecastSeries, itemLink, kpiCards, lineLink, marginOfMarkup, monthName, parseAmount, phoneKrapBanner,
   phoneRowSub, pct, ruleSummary, ruleSwitches, scenarioOutcome, signedWhole, sourcePriceText, standardMarkupNote, suggestionText, underBuffer,
 } from './cash-view';
 import type { CashLink, KpiCard, RuleSwitch } from './cash-view';
@@ -386,7 +386,7 @@ export class CashPhone {
   readonly band: ['with', 'slow'] = ['with', 'slow'];
   readonly whole = eurWhole;
   readonly eur = eur;
-  readonly day = dayMon;
+  readonly day = (day: string): string => dayName(day, this.state.today);
   readonly wd = weekdayDayMonth;
   readonly signed = signedWhole;
   readonly pctText = pct;
@@ -409,7 +409,7 @@ export class CashPhone {
     const f = this.forecast();
     if (!f) return [];
     return kpiCards(f).filter((card) => card.id !== 'bank').map((card) => ({ ...card,
-      sub: card.id === 'lowest' ? weekdayDayMonth(f.lowestWith.day) : card.id === 'zero' ? card.foot : card.id === 'scenario' ? 'incl. btw' : card.sub }));
+      sub: card.id === 'lowest' ? weekdayDayMonth(f.lowestWith.day) + yearMark(f.lowestWith.day, f.today) : card.id === 'zero' ? card.foot : card.id === 'scenario' ? 'incl. btw' : card.sub }));
   });
   readonly buffered = computed(() => { const f = this.forecast(); return f ? chartBuffer(f) : { bufferEur: null, tight: [] }; });
   readonly markers = computed(() => { const f = this.forecast(); return f ? forecastMarkers(f, false, true) : []; });
@@ -557,7 +557,7 @@ export class CashPhone {
   }
 
   /* drill-downs (design/analyses2 §B.8): the page's iOS sheet, on top of a sheet of this page; a container closes that sheet */
-  private readonly drillContext: CashDrillContext = { day: dayMon, whole: eurWhole, itemLink, lineLink,
+  private readonly drillContext: CashDrillContext = { day: this.day, whole: eurWhole, itemLink, lineLink,
     openPo: (orderId) => { this.sheet.set(null); this.state.openPo(orderId); } };
 
   openFigure(card: KpiCard): void {

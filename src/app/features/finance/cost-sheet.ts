@@ -909,7 +909,8 @@ export class CostSheet {
       this.write({ paidOn: reading.paidOn || reading.invoiceDate });
       marks.push('paidOn');
     }
-    if (!this.bankOrigin() && !this.selectedBank() && proposal.bankLine) this.bankOffer.set(proposal.bankLine);
+    /* A new credit note is not booked here: linked in this popup, its transaction would only look settled. */
+    if (!this.bankOrigin() && !this.selectedBank() && proposal.bankLine && (reading.kind !== 'CREDIT_NOTE' || this.draft().id)) this.bankOffer.set(proposal.bankLine);
     if (this.purpose() === 'INVESTMENT' && this.free('years')) marks.push('years');
     this.mark(...marks);
   }
@@ -1636,7 +1637,7 @@ export class CostSheet {
     /* An existing cost filled from its invoice ("Gegevens uit factuur invullen"). */
     if (!reading) out.push(...(this.entry?.note?.warnings ?? []));
     if (reading) {
-      if (reading.kind === 'CREDIT_NOTE') out.push(`Dit is een creditnota${reading.creditedInvoice ? ' voor ' + reading.creditedInvoice : ''}: koppel ze bij de transactie of via Peppol / Odoo`);
+      if (reading.kind === 'CREDIT_NOTE') out.push(`Dit is een creditnota${reading.creditedInvoice ? ' voor ' + reading.creditedInvoice : ''}: koppel ze bij de transactie${proposal?.bankDay ? ' van ' + ddmm(proposal.bankDay) : ''} of via Peppol / Odoo`);
       else if (reading.kind === 'SALES') out.push('Dit lijkt een verkoopfactuur van Enrosed zelf');
       else if (reading.kind === 'OTHER') out.push('Dit lijkt geen factuur');
       const currency = currencyOf(reading), line = this.line();

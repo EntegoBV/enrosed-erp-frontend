@@ -116,8 +116,8 @@ export interface HomeTaskInput {
    */
   partnerSales: { count: number; eur: number; quantity: number; pieces: number | null; unconfirmed?: number; unconfirmedEur?: number } | null;
   invoicesOverdue: readonly { id: number; number: string; customer: string; dueDate: string; remainingEur: number }[];
-  /** The 'overdue-costs' item of financeAttention(): its count, sum, title and target. */
-  overdueCosts: { count: number; eur: number; oldestDays: number; title: string; location: Record<string, string> } | null;
+  /** The 'overdue-costs' item of financeAttention(): its count, sum, title and target; `lateDays` once a late cost has a "Vervalt op". */
+  overdueCosts: { count: number; eur: number; oldestDays: number; lateDays?: number | null; title: string; location: Record<string, string> } | null;
   /**
    * The bank's paid VAT periods ('2026-Q3'), or null when the bank did not load; and the signed cash of the
    * forecast's BASE VAT items keyed by the filing deadline of their period (negative = to pay).
@@ -389,8 +389,8 @@ function containerDueTask(input: HomeTaskInput): Candidate | null {
   return {
     key: `container-due:${ids.join(',')}`, source: 'container-due', tier: 'nu',
     title: n === 1 ? `Containertermijn ${rows[0].label} betalen`
-      : rows.length === 1 ? `${n} containertermijnen ${rows[0].label} betalen` : `${n} containertermijnen betalen`,
-    context: ['Volgens de afspraak bij de container', term].filter(Boolean).join(' · '),
+      : rows.length === 1 ? `${n} termijnen ${rows[0].label} betalen` : `${n} termijnen betalen`,
+    context: term || 'Volgens de afspraak bij de container',
     chip: { label: 'Nu betalen', tone: 'danger' }, eur, count: n, daysLate: 0, due: input.today,
     verb: 'Betalen', target: financeTarget({ view: 'open', tab: 'containers' }), plannerId: null, actions: SYSTEM_ACTIONS,
     detail: rows.map((row) => `${row.orderId}:${row.eur}`).sort().join(','),
@@ -542,8 +542,10 @@ function simpleTasks(input: HomeTaskInput): Candidate[] {
   }
   if (input.overdueCosts && input.overdueCosts.count > 0) {
     const costs = input.overdueCosts;
+    const late = costs.lateDays ?? 0;
     out.push({ ...base, key: 'overdue-costs', source: 'overdue-costs', tier: 'vandaag', title: costs.title,
-      context: `De oudste staat er al ${costs.oldestDays} dagen`, chip: { label: `${costs.oldestDays} d open`, tone: 'warn' },
+      context: late ? `De oudste ${late} ${plural(late, 'dag', 'dagen')} te laat` : `De oudste staat er al ${costs.oldestDays} dagen`,
+      chip: { label: late ? `${late} d te laat` : `${costs.oldestDays} d open`, tone: 'warn' }, daysLate: late,
       eur: costs.eur, count: costs.count, verb: 'Betalen', target: financeTarget(costs.location), detail: `${costs.count}|${costs.eur}` });
   }
   for (const arrival of input.arrivals) {
@@ -688,7 +690,7 @@ export function whyOrderLines(): string[] {
       + `de btw-aangifte vanaf ${VAT_NU_DAYS} dagen voor de 25e, de bank die binnen ${KRAP_WITHIN_DAYS} dagen krap wordt, `
       + `klanten die ${CUSTOMER_WAIT_NU_WORKDAYS} werkdagen of langer wachten, facturen meer dan ${OVERDUE_INVOICE_NU_DAYS} dagen te laat.`,
     `Vandaag: iemand wacht op ons of een termijn valt binnen ${VAT_SHOW_DAYS} dagen — klanten, login-aanvragen, taken voor vandaag, `
-      + `facturen over de vervaldag vanaf ${eurText(OVERDUE_INVOICE_MIN_EUR)}, kosten langer dan ${OVERDUE_COST_DAYS_COPY} dagen open, `
+      + `facturen over de vervaldag vanaf ${eurText(OVERDUE_INVOICE_MIN_EUR)}, kosten over de vervaldag (zonder vervaldag: na ${OVERDUE_COST_DAYS_COPY} dagen), `
       + `voorschotfacturen binnen ${ADVANCE_SOON_DAYS} dagen, een container die ${arrival} aankomt, `
       + `de btw-aangifte vanaf ${VAT_SHOW_DAYS} dagen voor de 25e.`,
     `Ook nog: opruimen zonder termijn. Nooit bij de eerste ${HOME_TASK_CAP}.`,

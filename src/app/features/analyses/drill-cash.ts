@@ -13,7 +13,7 @@ import type { DrillColumn, DrillGroup, DrillLink, DrillRow, DrillView } from './
 
 /** The runtime helpers this module may not import. */
 export interface CashDrillContext {
-  /** dayMon (cash-format): '3 jan'. */
+  /** dayName (cash-view): '3 jan', '22 dec ’27' in another year. */
   day: (day: Iso) => string;
   /** eurWhole (cash-format): '€ 7.450', for a summary. */
   whole: (eur: number) => string;

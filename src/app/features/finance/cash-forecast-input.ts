@@ -361,13 +361,29 @@ export function cashForecastInput(sources: CashForecastSources): CashForecastInp
   });
   /* The arrival rule needs the order itself; import VAT and the stock ahead read it. */
   const arrivals = new Map(orders.map((order) => [order.orderId, containerDates(order, forecasts.get(order.orderId) ?? null).arrival.date]));
+  const nearArrival = (order: ForecastOrder, row: CompanyCost): boolean => Math.abs(days(arrivals.get(order.orderId)!, row.date)) <= 30;
+  const ownImportVat = (order: ForecastOrder, row: CompanyCost): boolean => {
+    const number = compact(order.number);
+    return order.importVatEur > 0 && nearArrival(order, row)
+      && ((number.length > 0 && [row.description, row.reference, row.notes].some((text) => compact(text).includes(number)))
+        || Math.abs(cents(cashTotalOf(row)) - cents(order.importVatEur)) <= 2);
+  };
+  for (const order of orders) order.importVatCovered = importCosts.some((row) => ownImportVat(order, row));
+  /*
+   * The customs agent's invoice seldom names our PO number or equals the estimate to the cent. The import VAT costs no container claims
+   * cover the containers they fit (near the arrival, half to double the estimate), unless more containers fit them than there are costs.
+   */
+  const looseCosts = importCosts.filter((row) => !orders.some((order) => ownImportVat(order, row)));
+  const awaiting = orders.filter((order) => order.importVatEur > 0 && !order.importVatCovered && order.clearance === 'BE_CUSTOMS' && order.status !== 'CONCEPT');
+  const fits = (order: ForecastOrder, row: CompanyCost): boolean => nearArrival(order, row)
+    && cashTotalOf(row) >= order.importVatEur / 2 && cashTotalOf(row) <= order.importVatEur * 2;
+  for (const order of awaiting) {
+    const rows = looseCosts.filter((row) => fits(order, row));
+    order.importVatCovered = rows.length > 0 && awaiting.filter((other) => rows.some((row) => fits(other, row))).length <= rows.length;
+  }
   orders.forEach((order, index) => {
     const view = sources.purchaseViews[index];
     const arrival = arrivals.get(order.orderId)!;
-    const number = compact(order.number);
-    order.importVatCovered = order.importVatEur > 0 && importCosts.some((row) => Math.abs(days(arrival, row.date)) <= 30
-      && ((number.length > 0 && [row.description, row.reference, row.notes].some((text) => compact(text).includes(number)))
-        || Math.abs(cents(cashTotalOf(row)) - cents(order.importVatEur)) <= 2));
     order.lines = (view.reconciliation?.lines ?? []).map((line): ForecastOrderLine => {
       const product = line.productId !== null ? productById.get(line.productId) : undefined;
       const pace = product?.paceUnitsPerWeek ?? 0;
@@ -491,7 +507,7 @@ export function cashForecastInput(sources: CashForecastSources): CashForecastInp
     const terms = (order.paymentTerms ?? '').trim() || (customerTerms.get(order.customerId ?? -1) ?? '').trim() || null;
     quotes.push({ salesOrderId: order.id, number: salesNumber(order), party: nameOf(order.customerId), deliveryDate: deliveries.length ? deliveries[deliveries.length - 1] : null,
       deliveryWeek: week && /^\d{4}-W\d{2}$/.test(week) ? week : null, paymentTerms: terms, amountInclEur: eur(amount),
-      vatEur: eur(Math.round(cents(view.priced?.totals?.vatAmount) * amount / totalIncl)) });
+      vatEur: eur(Math.round(cents(view.priced?.totals?.vatAmount) * amount / totalIncl)), advanceBilled: advances > 0 });
   }
 
   /* VAT returns of the previous and the current quarter as known today */

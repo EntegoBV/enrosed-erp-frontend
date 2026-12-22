@@ -31,7 +31,7 @@ export interface HomeAddAction {
 export const HOME_ADD_ACTIONS: readonly HomeAddAction[] = [
   { id: 'photo', label: 'Bon of factuur', hint: 'foto → kost', menuLabel: 'Bon of factuur fotograferen',
     menuHint: 'Foto nemen en meteen als kost boeken', icon: 'camera', tile: true, tone: 'accent' },
-  { id: 'task', label: 'Taak', hint: 'vandaag, morgen of los', menuLabel: 'Taak', icon: 'check', tile: true, tone: 'green' },
+  { id: 'task', label: 'Taak', hint: 'vandaag, morgen of zonder dag', menuLabel: 'Taak', icon: 'check', tile: true, tone: 'green' },
   { id: 'event', label: 'Afspraak', hint: 'met dag en uur', menuLabel: 'Afspraak', icon: 'calendar', tile: true, tone: 'blue' },
   { id: 'cost', label: 'Kost boeken', hint: 'zonder foto', menuLabel: 'Kost boeken', icon: 'receipt', tile: true, tone: 'plum' },
   { id: 'movement', label: 'Transactie noteren', hint: null, menuLabel: 'Transactie noteren', icon: 'bank', tile: false, tone: 'grey' },

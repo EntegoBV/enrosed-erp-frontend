@@ -3,7 +3,7 @@ import type { CashChartMarker, CashChartSeries } from '../../shared/cash-chart';
 import type {
   CashForecast, CashForecastInput, ForecastItem, ForecastMonth, ForecastPin, ForecastRule, Iso, OrderDateSuggestion, RegisterRow, ScenarioSource,
 } from '../finance/cash-forecast';
-import { CERTAINTY_LABEL, containerDates } from '../finance/cash-forecast';
+import { CERTAINTY_LABEL, containerDates, yearMark } from '../finance/cash-forecast';
 import { dayMon, dayMonth, eur, eurWhole, monthShort, weekdayDayMonth } from '../finance/cash-format';
 import type { CashLocation } from './cash-url';
 import { formatEur } from '../../shared/money';
@@ -50,6 +50,11 @@ export function monthName(key: string, today: Iso): string {
   return key.slice(0, 4) === today.slice(0, 4) ? name : `${name} ’${key.slice(2, 4)}`;
 }
 
+/** A day: '4 mrt', '22 dec ’27' when the year is not today's. */
+export function dayName(day: Iso, today: Iso): string {
+  return `${dayMon(day)}${yearMark(day, today)}`;
+}
+
 /* ------------------------------------------------------------------ banner */
 
 export interface KrapBanner { kind: 'tight' | 'slow' | 'relative'; text: string; from: Iso | null; to: Iso | null; }
@@ -65,12 +70,12 @@ export function krapBanner(forecast: CashForecast): KrapBanner | null {
   const tight = forecast.tightWith[0];
   if (tight) {
     const causes = tight.causes.length ? `, na ${tight.causes[0]}${tight.causes[1] ? ` en ${tight.causes[1]}` : ''}` : '';
-    return { kind: 'tight', from: tight.from, to: tight.to, text: keepAmounts(`Krap van ${dayMon(tight.from)} tot ${dayMon(tight.to)}${causes}.`) };
+    return { kind: 'tight', from: tight.from, to: tight.to, text: keepAmounts(`Krap van ${dayMon(tight.from)} tot ${dayName(tight.to, forecast.today)}${causes}.`) };
   }
   const slow = forecast.tightSlow[0];
   if (slow) {
     return { kind: 'slow', from: slow.from, to: slow.to,
-      text: keepAmounts(`Als de verkoop 4 weken trager loopt: krap van ${dayMon(slow.from)} tot ${dayMon(slow.to)}, laagste stand ${eurWhole(slow.lowestEur)} op ${weekdayDayMonth(slow.lowestDay)}.`) };
+      text: keepAmounts(`Als de verkoop 4 weken trager loopt: krap van ${dayMon(slow.from)} tot ${dayName(slow.to, forecast.today)}, laagste stand ${eurWhole(slow.lowestEur)} op ${weekdayDayMonth(slow.lowestDay)}.`) };
   }
   return null;
 }
@@ -81,7 +86,7 @@ export function phoneKrapBanner(forecast: CashForecast): KrapBanner | null {
   if (!desk || desk.kind === 'relative') return desk;
   const period = desk.kind === 'tight' ? forecast.tightWith[0] : forecast.tightSlow[0];
   const lead = desk.kind === 'slow' ? 'Bij 4 weken tragere verkoop krap' : 'Krap';
-  return { ...desk, text: keepAmounts(`${lead} ${fromToText(period.from, period.to)}. Laagste stand ${eurWhole(period.lowestEur)} op ${weekdayDayMonth(period.lowestDay)}.`) };
+  return { ...desk, text: keepAmounts(`${lead} ${fromToText(period.from, period.to)}${yearMark(period.to, forecast.today)}. Laagste stand ${eurWhole(period.lowestEur)} op ${weekdayDayMonth(period.lowestDay)}.`) };
 }
 
 /* -------------------------------------------------------------------- KPIs */
@@ -101,9 +106,9 @@ function checkedText(forecast: CashForecast): { text: string; warn: boolean } {
 }
 
 /** "Zonder verkoop" in words: 'onder nul op 25 jan', 'blijft boven nul' (relative mode: against today). */
-export function zeroText(forecast: Pick<CashForecast, 'mode' | 'zeroBase'>): string {
+export function zeroText(forecast: Pick<CashForecast, 'mode' | 'zeroBase' | 'today'>): string {
   const relative = forecast.mode === 'relative';
-  if (forecast.zeroBase) return `${relative ? 'lager dan vandaag' : 'onder nul'} op ${dayMon(forecast.zeroBase)}`;
+  if (forecast.zeroBase) return `${relative ? 'lager dan vandaag' : 'onder nul'} op ${dayName(forecast.zeroBase, forecast.today)}`;
   return relative ? 'niet lager dan vandaag' : 'blijft boven nul';
 }
 
@@ -115,7 +120,7 @@ export function periodsText(periods: readonly { from: Iso; to: Iso }[]): string 
 
 /** The five cards of §4.2 (whole euros); the desk shows four (Scenario binnen is its panel's "Binnen op de bank"). */
 export function kpiCards(forecast: CashForecast): KpiCard[] {
-  const end = dayMon(forecast.horizonEnd);
+  const end = dayName(forecast.horizonEnd, forecast.today);
   const checked = checkedText(forecast);
   const relative = forecast.mode === 'relative';
   const included = forecast.scenario.sources.filter((source) => source.included && !source.locked).length;
@@ -123,7 +128,7 @@ export function kpiCards(forecast: CashForecast): KpiCard[] {
     { id: 'bank', label: 'Op de bank vandaag', value: relative ? '—' : eurWhole(forecast.startEur),
       sub: relative ? `Saldo ontbreekt: ${forecast.missingAccounts.join(', ')}` : forecast.startAccounts.map((account) => `${account.label} ${eurWhole(account.eur)}`).join(' · '),
       foot: checked.text, footWarn: checked.warn, valueTone: 'normal' },
-    { id: 'lowest', label: 'Laagste stand', value: eurWhole(forecast.lowestWith.eur), sub: `${weekdayDayMonth(forecast.lowestWith.day)} · met scenario`,
+    { id: 'lowest', label: 'Laagste stand', value: eurWhole(forecast.lowestWith.eur), sub: `${weekdayDayMonth(forecast.lowestWith.day)}${yearMark(forecast.lowestWith.day, forecast.today)} · met scenario`,
       foot: relative ? 'verschil t.o.v. vandaag' : forecast.tightWith.length ? `Onder buffer · ${periodsText(forecast.tightWith)}` : 'Boven de buffer',
       footWarn: !relative && forecast.tightWith.length > 0,
       valueTone: forecast.lowestWith.eur < 0 ? 'danger' : underBuffer(forecast, forecast.lowestWith.eur) ? 'warn' : 'normal' },
@@ -224,7 +229,7 @@ export function monthStrip(forecast: CashForecast): StripColumn[] {
       outEur = euros(cents(outEur) + cents(past.outEur));
       if (past.lowestEur !== null && (lowestEur === null || past.lowestEur < lowestEur)) { lowestEur = past.lowestEur; lowestDay = past.lowestDay; }
     }
-    columns.push({ key: month.key, label: monthShort(month.key), endEur: month.endEur, inEur, outEur, lowestEur, lowestDay,
+    columns.push({ key: month.key, label: `${monthShort(month.key)}${yearMark(month.key, forecast.today)}`, endEur: month.endEur, inEur, outEur, lowestEur, lowestDay,
       lowWarn: underBuffer(forecast, lowestEur), current });
   }
   return columns;
@@ -425,7 +430,7 @@ export function scenarioOutcome(forecast: CashForecast): ScenarioOutcome {
   return {
     salesExclEur: scenario.salesExclEur, salesVatEur: scenario.salesVatEur, inHorizonEur: scenario.inHorizonEur, vatRows,
     vatEur: euros(vatItems.reduce((sum, item) => sum + cents(item.amountEur), 0)),
-    vatNote: vatRows.length ? null : `na ${dayMon(forecast.horizonEnd)}`,
+    vatNote: vatRows.length ? null : `na ${dayName(forecast.horizonEnd, forecast.today)}`,
     // Partner receipts are the settlement after advances, not gross goods revenue: no comparable margin denominator.
     marginEur: scenario.marginEur, marginPct: scenario.salesExclEur > 0 && !scenario.sources.some((source) => source.included && source.partnerScenario)
       ? Math.round(scenario.marginEur / scenario.salesExclEur * 1000) / 10 : null,

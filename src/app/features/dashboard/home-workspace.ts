@@ -129,10 +129,14 @@ export class HomeWorkspace {
         <ul>
           @for (entry of entries(); track entry.key) {
             <li>
-              <span class="studio-home-upcoming__date">{{ entry.date === data.today() ? 'Vandaag' : date(entry.date) }}</span>
-              <span class="studio-home-upcoming__entry"><strong>{{ entry.title }}</strong>
-                @if (entry.atTime) { <small>{{ entry.atTime.slice(0, 5) }}</small> }
-              </span>
+              <!-- The day in Planning, as the days above; the phone has its days on the Agenda page. -->
+              <a class="studio-home-upcoming__go" [routerLink]="week() ? [] : '/dashboard/agenda'"
+                 [queryParams]="week() ? {weergave: 'planning', agenda: 'maand', dag: entry.date} : {dag: entry.date}">
+                <span class="studio-home-upcoming__date">{{ entry.date === data.today() ? 'Vandaag' : date(entry.date) }}</span>
+                <span class="studio-home-upcoming__entry"><strong>{{ entry.title }}</strong>
+                  @if (entry.atTime) { <small>{{ entry.atTime.slice(0, 5) }}</small> }
+                </span>
+              </a>
             </li>
           }
         </ul>
@@ -144,6 +148,14 @@ export class HomeWorkspace {
         <p>Geen afspraken in de komende zeven dagen.</p>
       }
     </section>
+  `,
+  styles: `
+    li { position: relative; }
+    .studio-home-upcoming__go { display: flex; flex: 1; align-items: baseline; gap: 12px; min-width: 0; color: inherit; text-decoration: none; }
+    /* The whole row is the link, its padding too. */
+    .studio-home-upcoming__go::after { content: ''; position: absolute; inset: 0; }
+    .studio-home-upcoming__go:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }
+    @media (hover: hover) { .studio-home-upcoming__go:hover strong { text-decoration: underline; text-underline-offset: 3px; } }
   `,
 })
 export class HomeUpcoming {

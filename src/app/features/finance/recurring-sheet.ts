@@ -134,19 +134,20 @@ export class RecurringSheet {
     const draft = this.draft();
     return draft.startDate && draft.startDate < this.state.today() ? previewBacklog({ ...draft, id: null }, this.state.today()) : 0;
   });
-  /** A paused definition switched back on books its missed periods on save (confirmed first, as on the row). */
-  readonly resuming = computed(() => this.state.resumeBacklog(this.draft()));
+  /** Switched back on, or with another first day or rhythm, a stored definition books past periods on save (confirmed first, as on the row). */
+  readonly resuming = computed(() => this.state.resumeBacklog(this.draft()).length);
   readonly activeHint = computed(() => {
     const draft = this.draft();
     const missed = this.resuming();
-    if (missed > 0) return `Bewaren hervat de reeks en boekt meteen ${missed} gemiste ${missed === 1 ? 'periode' : 'periodes'}.`;
-    return draft.active ? 'Wordt op haar dagen geboekt.' : 'Gepauzeerd: er wordt niets geboekt. Hervatten boekt gemiste periodes meteen.';
+    if (missed > 0) return `Bewaren boekt meteen ${missed} ${missed === 1 ? 'periode' : 'periodes'} tot vandaag.`;
+    if (!draft.active) return 'Gepauzeerd: er wordt niets geboekt. Hervatten boekt gemiste periodes meteen.';
+    return this.preview().length ? 'Wordt op haar dagen geboekt.' : 'Niets meer gepland.';
   });
-  /** The first three occurrences still ahead. */
+  /** The first three occurrences still ahead: as the server counts them, from the day after the last booking. */
   readonly preview = computed(() => {
     const draft = this.draft();
     if (!draft.startDate || !draft.interval) return [];
-    const from = draft.nextDate && draft.nextDate > this.state.today() ? draft.nextDate : this.state.today();
+    const from = [this.state.today(), draft.startDate, draft.lastBookedOn ? addDays(draft.lastBookedOn, 1) : ''].sort().at(-1)!;
     return occurrencesBetween(draft, from, addDays(from, 800)).slice(0, 3);
   });
   readonly canSave = computed(() => {

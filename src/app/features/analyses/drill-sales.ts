@@ -302,7 +302,7 @@ export function acceptedView(docs: readonly SalesDocumentRow[], figure: number, 
     id: 'sales.accepted', title: 'Geaccepteerd', scope: `${ctx.period} · excl. btw`,
     rows: regularQuotes(docs).filter((doc) => doc.status === 'GEACCEPTEERD').map((doc) => ({
       key: `d${doc.id}`, link: { path: ['/sales', doc.id] },
-      cells: { doc: doc.number, customer: doc.customerName, decided: doc.decidedAt, invoice: doc.invoicedAs ?? 'nog geen factuur', value: doc.quoteValueExclEur },
+      cells: { doc: doc.number, customer: doc.customerName, decided: doc.decidedAt, invoice: doc.invoicedAs ?? (doc.invoicedAsId ? 'in concept' : 'nog geen factuur'), value: doc.quoteValueExclEur },
     })),
     columns: [COL.doc, COL.customer, { key: 'decided', label: 'Beslist', format: 'day', phone: 'sub' }, { key: 'invoice', label: 'Factuur', format: 'text', phone: 'sub' }, COL.value],
     valueKey: 'value', total: { value: figure, format: 'eur', of: 'sum' }, sort: { key: 'decided', dir: 'desc' },

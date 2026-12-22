@@ -8,7 +8,7 @@ import type { PartnerFinancingAnalysis } from '../analyses/analysis-metrics';
 import { itemLink } from '../analyses/cash-view';
 import { canonicalBankAccount, reconciledBank } from '../finance/bank-reconciliation';
 import type { CashForecast, ForecastItem, ForecastVatQuarter } from '../finance/cash-forecast';
-import { OVERDUE_COST_DAYS, financeAttention } from '../finance/finance-attention';
+import { costLateDays, financeAttention } from '../finance/finance-attention';
 import type { AttentionItem, AttentionKind } from '../finance/finance-attention';
 import { openOf, upcomingRecurring } from '../finance/finance-metrics';
 import { DEFAULT_LOCATION, financeQueryParams, patchLocation } from '../finance/finance-url';
@@ -138,7 +138,8 @@ export function attentionOf(input: { today: string; costs: readonly CompanyCost[
   const credits = receivableTotals(input.sales);
   return financeAttention({
     today,
-    openCosts: input.costsOk ? input.costs.filter((cost) => openOf(cost) !== 0).map((cost) => ({ date: cost.date, openEur: openOf(cost) })) : [],
+    openCosts: input.costsOk ? input.costs.filter((cost) => openOf(cost) !== 0)
+      .map((cost) => ({ date: cost.date, openEur: openOf(cost), dueDate: cost.dueDate ?? null })) : [],
     unconfirmedRegimes: { count: input.costsOk ? input.costs.filter((cost) => cost.date >= since && (!cost.vatRegimeConfirmed || !cost.vatRegime)).length : 0 },
     dueNowCount: cash.recurring ? cash.recurring.filter((row) => row.active && !!row.nextDate && row.nextDate <= today).length : 0,
     containerNow: { count: 0, eur: 0 },
@@ -166,13 +167,14 @@ export function housekeepingOf(items: readonly AttentionItem[]): HomeTaskInput['
   });
 }
 
-/** The overdue-costs item of financeAttention, with the age of the oldest (the same rule as its detail line). */
+/** The overdue-costs item of financeAttention, with the age of the oldest and the days past the due day (the same rules as its detail line). */
 export function overdueCostsOf(items: readonly AttentionItem[], costs: readonly CompanyCost[], today: string): HomeTaskInput['overdueCosts'] {
   const item = items.find((row) => row.kind === 'overdue-costs');
   if (!item) return null;
-  const ages = costs.filter((cost) => openOf(cost) !== 0).map((cost) => days(cost.date, today)).filter((age) => age > OVERDUE_COST_DAYS);
-  return { count: item.count, eur: item.amountEur ?? 0, oldestDays: ages.length ? Math.max(...ages) : OVERDUE_COST_DAYS + 1, title: item.title,
-    location: locationRecord(item.target) };
+  const late = costs.filter((cost) => openOf(cost) !== 0 && costLateDays(cost, today) > 0);
+  return { count: item.count, eur: item.amountEur ?? 0, oldestDays: Math.max(...late.map((cost) => days(cost.date, today))),
+    lateDays: late.some((cost) => !!cost.dueDate) ? Math.max(...late.map((cost) => costLateDays(cost, today))) : null,
+    title: item.title, location: locationRecord(item.target) };
 }
 
 /**

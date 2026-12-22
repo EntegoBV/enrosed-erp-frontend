@@ -48,7 +48,7 @@ const LEAD: Readonly<Record<HomeSource, { icon: string; tone: string }>> = {
  * The phone's task rows (spec-home §2 rows 3a/3b), one inset group of them:
  * the home's Nu and Vandaag groups and the three groups of Open punten. A
  * row leads with its source tile, or with a tick circle on a planner task
- * (a tap ticks it: Klaar), then the title (two lines, so "3 containertermijnen
+ * (a tap ticks it: Klaar), then the title (two lines, so "3 termijnen Rose Amor
  * betalen" reads whole beside its amount), the reason chip and the context
  * (one line, cut by design, the full text in title and aria-label), and the
  * amount or count, which never are. A row opens its target; the bell and

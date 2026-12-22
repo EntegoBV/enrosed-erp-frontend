@@ -456,7 +456,7 @@ export class TicaPage {
       this.status.set(status);
       this.statusError.set(null);
       this.now.set(Date.now());
-      if (previousSuccess !== undefined && status.lastSuccessAt !== previousSuccess) { void this.loadSales(); void this.stockSettings()?.reload(); }
+      if (previousSuccess !== undefined && status.lastSuccessAt !== previousSuccess) { void this.loadSales(); void this.stockSettings()?.reload(); void this.settlements()?.reload(); }
     } catch (failure) {
       if (!this.destroyed) this.statusError.set(messageOf(failure, 'De verbindingsstatus kon niet worden geladen.'));
     } finally {

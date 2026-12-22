@@ -10,14 +10,14 @@ import { Icon } from '../../shared/icon';
 import { Segmented, SegmentOption } from '../../shared/segmented';
 import type { ForecastRule, Iso, RegisterRow, ScenarioSource } from '../finance/cash-forecast';
 import { DEFAULT_CASH_BUFFER_EUR } from '../finance/cash-forecast';
-import { dayMon, eur, eurK, eurWhole, weekdayDayMonth } from '../finance/cash-format';
+import { eur, eurK, eurWhole, weekdayDayMonth } from '../finance/cash-format';
 import { CashDefaults } from './cash-defaults';
 import { CashMonths } from './cash-months';
 import { CashPoSheet } from './cash-po-sheet';
 import { CashState } from './cash-state';
 import { AnHow, HOW_TEXTS } from './analyses-how';
 import {
-  RegisterFilter, adjusted, amountText, bankTextShort, chartBuffer, dataQuality, dayItems, filterCounts, forecastMarkers, forecastSeries, groupSummary, itemLink, kpiCards,
+  RegisterFilter, adjusted, amountText, bankTextShort, chartBuffer, dataQuality, dayItems, dayName, filterCounts, forecastMarkers, forecastSeries, groupSummary, itemLink, kpiCards,
   krapBanner, lineLink, monthStrip, parseAmount, periodText, pinLegend, registerCsv, registerGroups, pct, ruleSwitches, scenarioOutcome, sourcePriceText, suggestionText, underBuffer,
 } from './cash-view';
 import type { CashLink, KpiCard, RuleSwitch } from './cash-view';
@@ -391,7 +391,7 @@ export class CashDesk {
   readonly eur = eur;
   readonly whole = eurWhole;
   readonly k = eurK;
-  readonly day = dayMon;
+  readonly day = (day: Iso): string => dayName(day, this.state.today);
   readonly wd = weekdayDayMonth;
   readonly summary = groupSummary;
   readonly low = underBuffer;
@@ -420,7 +420,7 @@ export class CashDesk {
     const f = this.forecast();
     if (!f) return '';
     const first = f.past.find((point) => point.eur !== null)?.day ?? f.today;
-    return `${dayMon(first)} tot ${dayMon(f.horizonEnd)}`;
+    return `${this.day(first)} tot ${this.day(f.horizonEnd)}`;
   });
   readonly accountsText = computed(() => (this.forecast()?.startAccounts ?? []).map((account) => account.label).join(' + ') || 'geen rekening');
   readonly includedCount = computed(() => (this.forecast()?.scenario.sources ?? []).filter((source) => source.included && !source.locked).length);
@@ -510,7 +510,7 @@ export class CashDesk {
   }
 
   /* drill-downs (design/analyses2 §B.8): the dialog renders at page level, outside this size container */
-  private readonly drillContext: CashDrillContext = { day: dayMon, whole: eurWhole, itemLink, lineLink, openPo: (orderId) => this.openContainer(orderId) };
+  private readonly drillContext: CashDrillContext = { day: this.day, whole: eurWhole, itemLink, lineLink, openPo: (orderId) => this.openContainer(orderId) };
 
   openKpi(card: KpiCard): void {
     const f = this.forecast();

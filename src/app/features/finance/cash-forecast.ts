@@ -106,7 +106,9 @@ export interface ForecastOrder {
 }
 export interface ForecastInvoice { salesOrderId: number; number: string; party: string; partner: boolean; advance: boolean; dueDate: Iso; remainingEur: number; delayDays: number; }
 export interface ForecastAdvanceRow { orderId: number; orderNumber: string; rowId: number; label: string; party: string; dueDate: Iso | null; amountInclEur: number; vatEur: number; }
-export interface ForecastQuote { salesOrderId: number; number: string; party: string; deliveryDate: Iso | null; deliveryWeek: string | null; paymentTerms: string | null; amountInclEur: number; vatEur: number; }
+/** `advanceBilled`: an issued advance invoice is already off the amount, so what is left is the rest and holds no deposit. */
+export interface ForecastQuote { salesOrderId: number; number: string; party: string; deliveryDate: Iso | null; deliveryWeek: string | null; paymentTerms: string | null; amountInclEur: number; vatEur: number;
+  advanceBilled?: boolean; }
 export interface ForecastOpenQuote { salesOrderId: number; number: string; party: string; validUntil: Iso; valueInclEur: number; }
 export interface ForecastVatQuarter { year: number; quarter: number; knownNetEur: number; }   // refundEur − payableEur as of today
 export interface ForecastProduct { productId: number; name: string; stockUnits: number; externalUnitEur: number | null;
@@ -292,6 +294,8 @@ const dMonRange = (from: Iso, to: Iso): string => from.slice(0, 4) === to.slice(
   ? `${dMon(from)} – ${dMon(to)}` : `${dMon(from)} ${from.slice(0, 4)} – ${dMon(to)} ${to.slice(0, 4)}`;
 const wdDMon = (day: Iso): string => `${WEEKDAYS[weekdayOf(day)]} ${dMon(day)}`;
 const monthLabel = (day: Iso): string => MONTHS[Number(day.slice(5, 7)) - 1];
+/** " ’27" behind a day or month that is not in today's year: twelve months ahead, "22 dec" alone reads as today. */
+export const yearMark = (day: Iso, today: Iso): string => (day.slice(0, 4) === today.slice(0, 4) ? '' : ` ’${day.slice(2, 4)}`);
 const grouped = (value: number): string => String(Math.round(value)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 /** "… · nu" for a date moved to today, unless the text already says nu. */
 const withNu = (text: string): string => (/(^|· )nu( ·|$)/.test(text) ? text : `${text} · nu`);
@@ -566,15 +570,21 @@ export function likelyPaid(items: readonly ForecastItem[], bankLines: readonly F
 
 /* ===================================================== terms and helpers */
 
-/** "30 dagen netto" → net 30; "Bij levering" → net 0; "Vooruitbetaling" → prepay; "30/70" → split 30; anything else → net 30 (assumed). */
-export function parsePaymentTerms(text: string | null): { kind: 'net'; days: number; assumed: boolean } | { kind: 'prepay' } | { kind: 'split'; firstPct: number } {
+/**
+ * "30% voorschot / 70% bij levering", "30/70" → split 30 (a middle part goes with the rest; "… / 70% 30 dagen na levering" puts the rest 30 days
+ * later); "30 dagen netto" → net 30; "Bij levering" → net 0; "Vooruitbetaling" → prepay; anything else → net 30 (assumed).
+ */
+export function parsePaymentTerms(text: string | null): { kind: 'net'; days: number; assumed: boolean } | { kind: 'prepay' } | { kind: 'split'; firstPct: number; days: number } {
   const value = (text ?? '').trim();
+  const parts = value.split('/');
+  const shares = parts.map((part) => Number.parseFloat(part.replace(',', '.')));
+  if (parts.length > 1 && shares.every((share) => share > 0) && Math.abs(shares.reduce((sum, share) => sum + share, 0) - 100) < 0.01 && !/lever|dag/i.test(parts[0])) {
+    return { kind: 'split', firstPct: shares[0], days: Number(/(\d+)\s*dag/i.exec(parts[parts.length - 1])?.[1] ?? 0) };
+  }
   const days = /(\d+)\s*dag/i.exec(value);
   if (days) return { kind: 'net', days: Number(days[1]), assumed: false };
   if (/bij levering/i.test(value)) return { kind: 'net', days: 0, assumed: false };
   if (/vooruitbetaling/i.test(value)) return { kind: 'prepay' };
-  const split = /^(\d+)\//.exec(value);
-  if (split && Number(split[1]) > 0 && Number(split[1]) < 100) return { kind: 'split', firstPct: Number(split[1]) };
   return { kind: 'net', days: 30, assumed: true };
 }
 
@@ -811,22 +821,25 @@ function quoteDrafts(quote: ForecastQuote, today: Iso): Draft[] {
   if (week) { delivery = mondayOfIsoWeek(Number(week[1]), Number(week[2])); deliveryText = `leverweek ${week[2]}`; }
   else if (validIso(quote.deliveryDate)) { delivery = quote.deliveryDate.slice(0, 10); deliveryText = `levering ${dm(delivery)}`; }
   else { delivery = addDays(today, 14); deliveryText = 'geen leverweek · over 2 weken'; }
+  /* The invoice still has to be made, so its VAT never falls in a quarter before today's. */
+  const vatDate = maxIso(delivery, today);
   const terms = parsePaymentTerms(quote.paymentTerms);
   if (terms.kind === 'prepay') {
     return [{ ...base, key: `quote:${quote.salesOrderId}`, ruleDate: today, ruleText: 'vooruitbetaling · nu', amountCents: amount, vatCents: vat, vatDate: today }];
   }
-  if (terms.kind === 'split') {
+  if (terms.kind === 'split' && !quote.advanceBilled) {
     const first = Math.round(amount * terms.firstPct / 100);
     const firstVat = Math.round(vat * first / amount);
+    const pct = (value: number): string => String(Math.round(value * 100) / 100).replace('.', ',');
     return [
-      { ...base, key: `quote:${quote.salesOrderId}:1`, ruleDate: today, ruleText: `${terms.firstPct}% bij aanvaarding · nu`, amountCents: first, vatCents: firstVat, vatDate: today },
-      { ...base, key: `quote:${quote.salesOrderId}:2`, ruleDate: delivery, ruleText: `${100 - terms.firstPct}% bij levering ${dm(delivery)}`,
-        amountCents: amount - first, vatCents: vat - firstVat, vatDate: delivery },
+      { ...base, key: `quote:${quote.salesOrderId}:1`, ruleDate: today, ruleText: `${pct(terms.firstPct)}% bij aanvaarding · nu`, amountCents: first, vatCents: firstVat, vatDate: today },
+      { ...base, key: `quote:${quote.salesOrderId}:2`, ruleDate: addDays(delivery, terms.days),
+        ruleText: `${pct(100 - terms.firstPct)}% ${terms.days ? `${terms.days} d na` : 'bij'} levering ${dm(delivery)}`, amountCents: amount - first, vatCents: vat - firstVat, vatDate },
     ];
   }
-  const termsText = terms.assumed ? '30 d (geen betaalvoorwaarde)' : (quote.paymentTerms ?? '').trim();
+  const termsText = terms.kind === 'net' && terms.assumed ? '30 d (geen betaalvoorwaarde)' : (quote.paymentTerms ?? '').trim();
   return [{ ...base, key: `quote:${quote.salesOrderId}`, ruleDate: addDays(delivery, terms.days), ruleText: `${deliveryText} + ${termsText}`,
-    amountCents: amount, vatCents: vat, vatDate: delivery }];
+    amountCents: amount, vatCents: vat, vatDate }];
 }
 
 /** An open invoice on its due date plus the customer's usual delay; overdue ones today. */
@@ -963,14 +976,17 @@ function vatQuarters(today: Iso, horizonEnd: Iso): Quarter[] {
   return list;
 }
 
-/** Each quarter's net (negative = to pay) from what is known and the items in the series; a refund carries forward. */
+/**
+ * Each quarter's net (negative = to pay) from what is known and the items in the series; a refund carries forward. Of the
+ * previous quarter, past its deadline, an amount to pay counts as paid; a refund counts until the bank has it.
+ */
 function vatNets(input: CashForecastInput, quarters: readonly Quarter[], items: readonly ForecastItem[]): number[] {
   const paid = new Set(input.paidVatPeriods ?? []);
   let carry = 0;
   return quarters.map((q, index) => {
     const knownRow = input.vatQuarters.find((row) => row.year === q.year && row.quarter === q.quarter);
-    const known = index === 0 ? (filingDeadline(q) >= input.today && !paid.has(quarterKey(q)) ? toCents(knownRow?.knownNetEur) : 0)
-      : index === 1 ? toCents(knownRow?.knownNetEur) : 0;
+    let known = index > 1 || (index === 0 && paid.has(quarterKey(q))) ? 0 : toCents(knownRow?.knownNetEur);
+    if (index === 0 && filingDeadline(q) < input.today) known = Math.max(0, known);
     let net = known + carry;
     for (const item of items) {
       if (item.vatEur !== 0 && inQuarter(item.vatDate, q)) net -= toCents(item.vatEur);
@@ -1309,7 +1325,7 @@ function reconciliationOf(core: Core, excludedAccounts: CashForecast['excludedAc
     { label: 'Geaccepteerde offertes', cents: sum((item) => item.kind === 'QUOTE') },
     { label: 'Open offertes', cents: sum((item) => item.kind === 'OPEN_QUOTE') },
     { label: 'Partnervoorschotten nog te factureren', cents: sum((item) => item.source.type === 'advance') },
-    { label: `Na ${dMon(horizonEnd)}`, cents: -sum((item) => inOutlook(item) && item.date > horizonEnd && !excluded.has(item.key), core.base.active) },
+    { label: `Na ${dMon(horizonEnd)}${yearMark(horizonEnd, core.today)}`, cents: -sum((item) => inOutlook(item) && item.date > horizonEnd && !excluded.has(item.key), core.base.active) },
     { label: 'Lijkt al betaald (niet dubbel geteld)', cents: -sum(inOutlook, core.base.excluded) },
     { label: 'Uitgezet in Wat telt mee', cents: -sum(inOutlook, switchedOff) },
   ];
@@ -1318,7 +1334,7 @@ function reconciliationOf(core: Core, excludedAccounts: CashForecast['excludedAc
   const seriesEnd = core.baseValues[core.baseValues.length - 1] ?? core.startCents;
   return {
     startLabel: core.absolute ? 'Vooruitblik · als alles betaald en ontvangen is' : 'Vooruitblik · netto open positie', startEur: toEur(startCents),
-    lines: kept.map((line) => ({ label: line.label, eur: toEur(line.cents) })), endLabel: `Wat vastligt op ${dMon(horizonEnd)}`,
+    lines: kept.map((line) => ({ label: line.label, eur: toEur(line.cents) })), endLabel: `Wat vastligt op ${dMon(horizonEnd)}${yearMark(horizonEnd, core.today)}`,
     endEur: toEur(endCents), seriesEndEur: toEur(seriesEnd), matches: Math.abs(endCents - seriesEnd) < 0.5,
   };
 }
@@ -1400,7 +1416,8 @@ function monthsOf(core: Core, bank: MonthBank): ForecastMonth[] {
 
   const currentStart = monthStartOf(today);
   const previousStart = addMonths(currentStart, -1);
-  const previous = pastMonth(previousStart.slice(0, 7), monthLabel(previousStart), previousStart, monthEndOf(previousStart));
+  const nameOf = (start: Iso): string => `${monthLabel(start)}${yearMark(start, today)}`;
+  const previous = pastMonth(previousStart.slice(0, 7), nameOf(previousStart), previousStart, monthEndOf(previousStart));
   if (previous.beginEur !== null) months.push(previous);
   const day = (value: Iso): number => Number(value.slice(8, 10));
   months.push(pastMonth(`${today.slice(0, 7)}:past`, `1–${day(today)} ${monthLabel(today)}`, currentStart, today));
@@ -1409,7 +1426,7 @@ function monthsOf(core: Core, bank: MonthBank): ForecastMonth[] {
   for (let start = addMonths(currentStart, 1); start <= horizonEnd; start = addMonths(start, 1)) {
     const end = minIso(monthEndOf(start), horizonEnd);
     const partial = end < monthEndOf(start);
-    months.push(futureMonth(start.slice(0, 7), partial ? `1–${day(end)} ${monthLabel(start)}` : monthLabel(start), start, end));
+    months.push(futureMonth(start.slice(0, 7), partial ? `1–${day(end)} ${nameOf(start)}` : nameOf(start), start, end));
   }
   return months;
 }

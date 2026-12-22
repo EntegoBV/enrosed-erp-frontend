@@ -95,7 +95,7 @@ export class HomeTotals {
       {
         label: 'Nu te betalen',
         value: this.data.payNowEur(),
-        caption: 'Vervallen kosten en containertermijnen',
+        caption: 'Open kosten en containertermijnen',
         link: '/costs',
         query: { view: 'open', tab: 'all' },
       },

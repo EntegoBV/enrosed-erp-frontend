@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal, untracked } from '@angular/core';
 import { DateField } from '../../shared/date-field';
 import { TimeField } from '../../shared/time-field';
 import { Segmented, SegmentOption } from '../../shared/segmented';
@@ -26,7 +26,7 @@ import type { PartyCandidate } from './party-suggestions';
           <label class="fin-amount">
             <span class="fin-sr">Bedrag</span><i aria-hidden="true">€</i>
             <input id="move-amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" data-initial-focus
-                   [value]="draft.amount || ''" (input)="patch({ amount: +$any($event.target).value })" (keydown.enter)="save()" />
+                   [value]="startAmount()" (input)="patch({ amount: +$any($event.target).value })" (keydown.enter)="save()" />
           </label>
           <div class="fin-group" [class.ios-group]="!state.desk()">
             <div class="fin-field fin-field--stack"><span>Rekening</span>
@@ -75,6 +75,12 @@ export class BankMovementSheet {
   readonly state = inject(FinanceState);
   readonly directions: SegmentOption[] = [{ id: 'INCOMING', label: 'Geld in' }, { id: 'OUTGOING', label: 'Geld uit' }];
   readonly other = signal(false);
+  private readonly opening = computed(() => this.state.movementDraft()?.requestId);
+  /** The amount field is written once per opening and then left to the keyboard: "10." reads as empty, so writing it back would wipe the field. */
+  readonly startAmount = computed(() => {
+    this.opening();
+    return untracked(() => this.state.movementDraft()?.amount || '');
+  });
   readonly knownAccount = computed(() => {
     const account = this.state.movementDraft()?.account ?? '';
     return !account || this.state.manualAccountOptions().some((option) => option.key === account);

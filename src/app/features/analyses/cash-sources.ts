@@ -269,7 +269,7 @@ export class CashData {
   }
 
   private warningWords(): string[] {
-    const order = ['bank', 'kosten', 'vaste kosten', 'betalingen', 'partners', 'prognosekeuzes', 'bedrijfsgegevens'];
+    const order = ['bank', 'kosten', 'vaste kosten', 'betalingen', 'partners', 'TICA-afrekeningen', 'TICA-verkopen', 'prognosekeuzes', 'bedrijfsgegevens'];
     const failed = this.failed();
     return order.filter((word) => failed[word]);
   }

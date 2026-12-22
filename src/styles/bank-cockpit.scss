@@ -115,6 +115,8 @@
   .fin-acct__foot { grid-area: foot; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; small { margin-left: auto; color: var(--muted); font-size: 11.5px; } }
   .fin-acct__more { position: absolute; top: 10px; right: 10px; }
   .fin-acct__fill { position: absolute; right: 14px; bottom: 34px; }
+  /* A phone card is too narrow for the source and this link side by side: the link gets the last line of the card to itself. */
+  .fin-acct--phone { .fin-acct__fill { bottom: 12px; } &:has(> .fin-acct__fill) .fin-acct__open { padding-bottom: 36px; } }
   .fin-acct--empty { display: grid; place-content: center; gap: 8px; padding: 18px; color: var(--muted); font-size: 13px; text-align: center; p { margin: 0; } }
   /*
    * On top of Transacties: one row (name and balance, sparkline, source, pills) while the card has 900 px; the name and

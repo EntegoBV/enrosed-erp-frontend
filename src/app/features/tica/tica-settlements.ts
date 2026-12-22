@@ -50,6 +50,7 @@ export class TicaSettlements {
   private readonly auth = inject(Auth);
   private mailPreview: TicaMailPreview | null = null;
   private initialDraft = '';
+  private version = 0;
   readonly rows = signal<TicaSettlement[]>([]);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
@@ -113,18 +114,23 @@ export class TicaSettlements {
   patch<K extends keyof SettlementDraft>(key: K, value: SettlementDraft[K]): void {
     this.draft.update(draft => ({ ...draft, [key]: value }));
   }
+  /** Also after an import: the server checks every settlement against the imported sales. */
   async reload(): Promise<void> {
+    const version = ++this.version;
     this.loading.set(true); this.error.set(null);
     try {
       const rows = await this.api.settlements();
-      if (this.destroyRef.destroyed) return;
+      if (version !== this.version || this.destroyRef.destroyed) return;
+      const first = !this.answered(), open = this.selected();
       this.rows.set(rows);
       this.answered.set(true);
+      if (open && !this.editing()) this.selected.set(rows.find(row => row.id === open.id) ?? open);
       const params = this.route.snapshot.queryParamMap;
       const id = Number(params.get('settlement'));
       const preview = this.mailPreview?.take(this.auth.user()?.username);
       this.mailPreview = null;
-      if (this.editing() || this.selected() || this.uploading()) return;
+      // The address or the mail opens its sheet once: a later reload leaves a closed sheet closed.
+      if (!first || this.editing() || this.selected() || this.uploading()) return;
       if (id) {
         const row = rows.find(row => row.id === id);
         if (row) this.show(row);
@@ -136,8 +142,8 @@ export class TicaSettlements {
         else this.ui.toast('Meerdere afrekeningen gevonden. Controleer het documentnummer.', 'err');
       }
     }
-    catch (failure) { if (!this.destroyRef.destroyed) this.error.set(messageOf(failure, 'De TICA-afrekeningen konden niet worden geladen.')); }
-    finally { if (!this.destroyRef.destroyed) { this.loading.set(false); this.ready.set(true); } }
+    catch (failure) { if (version === this.version && !this.destroyRef.destroyed) this.error.set(messageOf(failure, 'De TICA-afrekeningen konden niet worden geladen.')); }
+    finally { if (version === this.version && !this.destroyRef.destroyed) { this.loading.set(false); this.ready.set(true); } }
   }
   /** "Creditnota toevoegen" in the page's toolbar or menu: the PDF picker of this component. */
   pickDocument(): void {
@@ -210,8 +216,11 @@ export class TicaSettlements {
     if (this.busy()) return false;
     const value = this.draft();
     const rangeError = ticaRangeError(value.periodFrom, value.periodTo);
-    if (!value.reference.trim() || !value.location.trim() || !validTicaDay(value.documentDate) || (value.dueDate && !validTicaDay(value.dueDate)) || rangeError || this.difference() === null) {
+    if (!value.reference.trim() || !value.location.trim() || !validTicaDay(value.documentDate) || rangeError || this.difference() === null) {
       this.actionError.set(rangeError ?? 'Vul referentie, vestiging, geldige datums en alle bedragen van de creditnota in.'); return false;
+    }
+    if (!value.dueDate || !validTicaDay(value.dueDate) || value.dueDate < value.documentDate) {
+      this.actionError.set('Vul bij “Verwacht op” een datum in, op of na de documentdatum.'); return false;
     }
     this.busy.set(true); this.actionError.set(null);
     try {
@@ -270,6 +279,8 @@ export class TicaSettlements {
   private accept(row: TicaSettlement): void {
     this.selected.set(row);
     this.rows.update(rows => [row, ...rows.filter(item => item.id !== row.id)].sort((a, b) => b.documentDate.localeCompare(a.documentDate) || b.id - a.id));
+    // A list still under way was asked for before this change.
+    if (this.loading()) void this.reload();
   }
   private async perform(action: () => Promise<TicaSettlement>, notice: string): Promise<void> {
     if (this.busy()) return;

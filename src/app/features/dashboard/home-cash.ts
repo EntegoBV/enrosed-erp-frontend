@@ -105,17 +105,17 @@ export function tasksReveal(input: { loading: boolean; cashState: CashHeadlineSt
 
 /** The desk Kas card's two Vooruitblik figures; null where a source behind the figure failed. */
 export interface OutlookFigures {
-  /** "Nu te betalen": open costs + container terms due now + 30 days of fixed costs (the equation's three "−" rows). */
+  /** "Te betalen, 30 dagen": open costs + container terms due now + 30 days of fixed costs (the equation's three "−" rows). */
   payEur: number | null;
-  /** "Nog te ontvangen": open invoices minus the open credit-note tegoed (klant & partner). */
+  /** "Nog te ontvangen": open invoices minus the open credit-note tegoed (klant & partner), and what TICA still pays out. */
   receiveEur: number | null;
 }
 
-/** Which sources behind the Vooruitblik failed: the home's costs, purchases and sales, CashData's fixed costs ('vaste kosten'). */
+/** Which sources behind the Vooruitblik failed: the home's costs, purchases and sales (with TICA's settlements), CashData's fixed costs ('vaste kosten'). */
 export interface OutlookFailures { costs: boolean; purchases: boolean; recurring: boolean; sales: boolean }
 
 /**
- * "Nu te betalen" and "Nog te ontvangen" (spec-home D3, amendment D), each
+ * "Te betalen, 30 dagen" and "Nog te ontvangen" (spec-home D3, amendment D), each
  * only from sources that answered: a figure whose source failed reads
  * "— · Opnieuw" (§6), never a sum without the part that is missing. Null
  * while there is no Vooruitblik yet (no bank).

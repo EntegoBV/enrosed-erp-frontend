@@ -60,7 +60,10 @@ export interface AgendaEngineResult {
   markers: Record<string, DayMarkers>;
 }
 
-/** CashData's warning words in its order, then the home's own failed forecast sources (HomeData.cashWarnings). */
+/**
+ * CashData's warning words in its order, then the home's own failed forecast sources (HomeData.cashWarnings). Not the word
+ * for TICA: a caller that does not send its settlements would lose the whole forecast.
+ */
 function warningsOf(data: AgendaEngineData, bankLoaded: boolean): string[] {
   const failed: string[] = [];
   if (!bankLoaded) failed.push('bank');

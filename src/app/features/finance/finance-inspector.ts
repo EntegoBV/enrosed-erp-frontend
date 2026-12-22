@@ -12,7 +12,7 @@ import { countryName } from './cost-countries';
 import { paymentPayeeLabel } from './cost-ledger';
 import { CostPaymentsSection } from './cost-payments-section';
 import { dayMonth, dayMonthYear } from './finance-format';
-import { REVERSE_CHARGE, acquisitionValueOf, cashTotalOf, expenseOf, intervalLabel, isInvestment, monthlyEquivalentEur, occurrencesBetween, addDays, openOf, paidOf, regimeLabel, revisionUntil, vatOf } from './finance-metrics';
+import { REVERSE_CHARGE, acquisitionValueOf, cashTotalOf, expenseOf, intervalLabel, isInvestment, monthlyEquivalentEur, occurrencesBetween, addDays, openOf, paidOf, recurringGroups, regimeLabel, revisionUntil, vatOf } from './finance-metrics';
 import { FinanceState, InspectTarget, formatEuro } from './finance-state';
 import { incomingPurposeLabel, paymentMomentLabel, uniqueIncomingPayments } from './incoming-money';
 import { MailInvoiceCard } from './mail-invoice-cards';
@@ -234,7 +234,7 @@ const DAY = 86_400_000;
             <section class="wk-section fin-insp-hero">
               <span class="fin-insp-party">{{ definition.party || category(definition.category) }}</span>
               <strong class="fin-insp-amount">{{ incl(definition) | eur }}</strong>
-              <span class="wk-pill" [class.tone-ok]="definition.active" [class.tone-warn]="!definition.active">{{ rhythm(definition.interval) }}{{ definition.active ? '' : ' · gepauzeerd' }}</span>
+              <span class="wk-pill" [class.tone-ok]="definition.active" [class.tone-warn]="!definition.active && !recurringEnded()">{{ rhythm(definition.interval) }}{{ recurringEnded() ? ' · afgelopen' : definition.active ? '' : ' · gepauzeerd' }}</span>
             </section>
             <section class="wk-section">
               <dl class="wk-kv">
@@ -248,7 +248,7 @@ const DAY = 86_400_000;
             <section class="wk-section">
               <h3 class="wk-section__title">Volgende boekingen</h3>
               @for (date of nextDates(); track date) { <div class="fin-pay-line"><span>{{ dayYear(date) }}</span><b>{{ incl(definition) | eur }}</b></div> }
-              @empty { <p class="fin-hint">{{ definition.active ? 'Niets meer gepland.' : 'Gepauzeerd: er wordt niets geboekt.' }}</p> }
+              @empty { <p class="fin-hint">{{ definition.active || recurringEnded() ? 'Niets meer gepland.' : 'Gepauzeerd: er wordt niets geboekt.' }}</p> }
             </section>
             <section class="wk-section">
               <h3 class="wk-section__title">Geboekt dit jaar <span>{{ bookedThisYear().length }} · {{ bookedTotal() | eur }}</span></h3>
@@ -305,6 +305,11 @@ export class FinanceInspector {
     ? this.state.receivables().find((row) => row.id === this.target().id) ?? null : null);
   readonly receipts = computed(() => uniqueIncomingPayments(this.state.incomingPayments()).filter((row) => row.salesOrderId === this.target().id));
   readonly recurring = computed(() => this.target().kind === 'recurring' ? this.state.recurring().find((row) => row.id === this.target().id) ?? null : null);
+  /** Past its last day: the server switches it off too, but it is over, not paused (as the list groups it). */
+  readonly recurringEnded = computed(() => {
+    const definition = this.recurring();
+    return !!definition && recurringGroups([definition], this.state.today()).ended.length > 0;
+  });
   readonly nextDates = computed(() => {
     const definition = this.recurring();
     if (!definition?.active || (!definition.nextDate && definition.lastBookedOn)) return [];

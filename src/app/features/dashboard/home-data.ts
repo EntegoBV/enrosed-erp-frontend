@@ -249,12 +249,13 @@ export class HomeData {
     return sources ? vooruitblikOf(sources) : null;
   });
 
-  /** The desk Kas card's "Nu te betalen" and "Nog te ontvangen", each null when a source behind it failed (never a partial sum). */
+  /** The desk Kas card's "Te betalen, 30 dagen" and "Nog te ontvangen", each null when a source behind it failed (never a partial sum). */
   readonly outlookFigures = computed(() => {
     const states = this.states();
+    const words = this.cashData.warnings();
     return outlookFigures(this.outlook(), {
-      costs: states.kosten === 'failed', purchases: states.inkoop === 'failed', sales: states.verkoop === 'failed',
-      recurring: this.cashData.warnings().includes('vaste kosten'),
+      costs: states.kosten === 'failed', purchases: states.inkoop === 'failed',
+      sales: states.verkoop === 'failed' || words.includes('TICA-afrekeningen'), recurring: words.includes('vaste kosten'),
     });
   });
 
@@ -277,10 +278,11 @@ export class HomeData {
   /**
    * "Prognose onvolledig: …": CashData's words, then the home's own failed forecast sources. Without partner
    * financing the advance schedules cannot load, so that failure reads as CashData's own word for them, 'partners'.
+   * TICA's sales carry no amount in the forecast: when only they failed it is complete, and the TICA card says so.
    */
   readonly cashWarnings = computed(() => {
     const states = this.states();
-    return [...new Set([...this.cashData.warnings(), ...(states.partnerfinanciering === 'failed' ? ['partners'] : []),
+    return [...new Set([...this.cashData.warnings().filter((word) => word !== 'TICA-verkopen'), ...(states.partnerfinanciering === 'failed' ? ['partners'] : []),
       ...FORECAST_SOURCES.filter((source) => states[source] === 'failed')])];
   });
 
@@ -709,11 +711,14 @@ export class HomeData {
     return task.plannerId === null ? null : this.planner.items().find((item) => item.id === task.plannerId) ?? null;
   }
 
-  private async savePlanner(item: PlannerItem, failText: string): Promise<boolean> {
+  /** One change on the item as the server has it now: a PUT writes all of it, so an old copy would undo a colleague's change. */
+  private async savePlanner(item: PlannerItem, change: Partial<PlannerItem>, failText: string): Promise<boolean> {
     try {
-      await this.plannerApi.update(item);
+      const now = (await this.plannerApi.list()).find((entry) => entry.id === item.id);
+      if (now) await this.plannerApi.update({ ...now, ...change });
+      else this.ui.toast('Deze taak is intussen verwijderd.', 'err');
       await this.planner.reload(true);
-      return true;
+      return !!now;
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, failText), 'err');
       return false;
@@ -723,8 +728,9 @@ export class HomeData {
   /** Klaar: ticks a planner task, with "Ongedaan maken". */
   async klaar(task: HomeTask): Promise<void> {
     const item = this.plannerItem(task);
-    if (!item || !await this.savePlanner({ ...item, done: true }, 'Afvinken mislukt')) return;
-    this.ui.toast('Taak afgevinkt', 'ok', { label: 'Ongedaan maken', run: () => void this.savePlanner(item, 'Terugzetten mislukt') });
+    if (!item || !await this.savePlanner(item, { done: true }, 'Afvinken mislukt')) return;
+    this.ui.toast('Taak afgevinkt', 'ok',
+      { label: 'Ongedaan maken', run: () => void this.savePlanner(item, { done: item.done }, 'Terugzetten mislukt') });
   }
 
   /** Morgen: a due task moves to the next workday (the planner's own rule), with "Ongedaan maken"; a later or undated one never moves. */
@@ -732,8 +738,9 @@ export class HomeData {
     const item = this.plannerItem(task);
     if (!item || !task.actions.includes('morgen')) return;
     const day = localPlannerDate(plannedBusinessDay(new Date(), 1));
-    if (!await this.savePlanner({ ...item, onDate: day }, 'Verplaatsen mislukt')) return;
-    this.ui.toast(`Verplaatst naar ${weekdayDayMonth(day)}`, 'ok', { label: 'Ongedaan maken', run: () => void this.savePlanner(item, 'Terugzetten mislukt') });
+    if (!await this.savePlanner(item, { onDate: day }, 'Verplaatsen mislukt')) return;
+    this.ui.toast(`Verplaatst naar ${weekdayDayMonth(day)}`, 'ok',
+      { label: 'Ongedaan maken', run: () => void this.savePlanner(item, { onDate: item.onDate }, 'Terugzetten mislukt') });
   }
 
   /** Later: hidden until the next workday (the 3rd time moves it up a group), with "Ongedaan maken". */

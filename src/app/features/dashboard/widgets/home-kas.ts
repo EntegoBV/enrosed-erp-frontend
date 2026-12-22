@@ -19,7 +19,7 @@ const SPARK_H = 54;
  * Kas (spec-home §6.1, §7, D3 and phone row 2): the bank today, the lowest
  * point and the first krap period of the same 6-month forecast Analyses
  * shows (with the scenario: "met scenario"), and on the desk the accounts,
- * a compact chart and the Vooruitblik's "Nu te betalen" and "Nog te
+ * a compact chart and the Vooruitblik's "Te betalen, 30 dagen" and "Nog te
  * ontvangen" (which show even when the forecast failed; each reads
  * "— · Opnieuw" when a source behind it failed). The forecast is built at
  * idle; until then the bank shows with "Kasprognose wordt berekend…", and
@@ -109,7 +109,7 @@ const SPARK_H = 54;
               }
             }
             @if (data.outlookFigures(); as o) {
-              <div class="home-w__fig"><span class="home-w__fig-label">Nu te betalen</span>
+              <div class="home-w__fig"><span class="home-w__fig-label">Te betalen, 30 dagen</span>
                 @if (o.payEur === null) {
                   <strong class="home-w__fig-value home-w__value--none">—</strong>
                   <span class="home-w__fig-sub"><button class="wk-link home-w__raise" type="button" [disabled]="data.refreshing()" (click)="data.load()">Opnieuw</button></span>
@@ -124,7 +124,7 @@ const SPARK_H = 54;
                   <span class="home-w__fig-sub"><button class="wk-link home-w__raise" type="button" [disabled]="data.refreshing()" (click)="data.load()">Opnieuw</button></span>
                 } @else {
                   <strong class="home-w__fig-value">{{ whole(o.receiveEur) }}</strong>
-                  <span class="home-w__fig-sub">klant &amp; partner, na tegoed</span>
+                  <span class="home-w__fig-sub">klant, partner en TICA, na tegoed</span>
                 }
               </div>
             } @else if (busy()) {
