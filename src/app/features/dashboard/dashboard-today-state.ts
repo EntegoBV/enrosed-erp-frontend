@@ -89,6 +89,11 @@ export function activePins(items: readonly PlannerItem[], today: string): Planne
       || left.title.localeCompare(right.title, 'nl'));
 }
 
+/** The pieces on an order: costing counts selling units, so an order in displays counts what its displays hold. */
+export function orderedPieces(row: PurchaseOrderView): number {
+  return row.reconciliation?.totals.orderedPieceQuantity ?? row.costing.totals.pieces;
+}
+
 /** Actual milestones remain history; only active, unreceived orders can be expected. */
 export function purchasePlannerMilestones(
   purchases: readonly PurchaseOrderView[],
@@ -111,7 +116,7 @@ export function purchasePlannerMilestones(
     if (row.order.expectedArrival && !row.order.receivedOn
       && (row.order.status === 'BESTELD' || row.order.status === 'ONDERWEG')) {
       milestones.push({ date: row.order.expectedArrival, kind: 'EXPECTED_ARRIVAL', icon: '📦', title: `${name} verwachte aankomst`,
-        sub: `${row.costing.totals.pieces.toLocaleString('nl-BE')} st · ${supplier}`,
+        sub: `${orderedPieces(row).toLocaleString('nl-BE')} st · ${supplier}`,
         orderId: row.order.id });
     }
     if (row.order.receivedOn) {

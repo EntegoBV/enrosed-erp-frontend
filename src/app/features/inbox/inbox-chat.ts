@@ -1949,9 +1949,18 @@ export class InboxChat {
   /** "Ongedaan maken": the send is taken back and its text, subject, recipients and files are in the bar again. */
   async undoSend(entry: OutboxEntry): Promise<void> {
     const back = await this.outbox.undo(entry.clientId);
-    if (!back) return;
-    this.composer()?.takeBack(back);
-    this.composer()?.focus();
+    if (back) this.backInBar(back, 'CANCELLED', 'Het versturen is ongedaan gemaakt.');
+  }
+
+  /** The server may answer late: when the bar is gone or has another chat by then, the text waits in its own chat's draft. */
+  private backInBar(back: OutboxEntry, code: string | null, message: string): void {
+    const composer = this.composer();
+    if (!composer?.holds(back.key)) {
+      this.outbox.giveBackEntry(back, code, message, false);
+      return;
+    }
+    composer.takeBack(back);
+    composer.focus();
   }
 
   retrySend(entry: OutboxEntry): void {
@@ -1964,9 +1973,7 @@ export class InboxChat {
    */
   async editSend(entry: OutboxEntry): Promise<void> {
     const back = await this.outbox.discard(entry.clientId);
-    if (!back || entry.state !== 'FAILED') return;
-    this.composer()?.takeBack(back);
-    this.composer()?.focus();
+    if (back && entry.state === 'FAILED') this.backInBar(back, null, back.message ?? 'De mail is niet vertrokken.');
   }
 
   /** A send of this chat settled (MailOutbox.settled): its mail joins the thread under the send's key, so the bubble simply becomes the mail. */

@@ -376,8 +376,6 @@ export class ChatComposer implements ClaudeWriter {
   private readonly overlay = inject(MailOverlay);
   private readonly viewport = inject(MailViewport);
   private readonly bridge = inject(HostBridge);
-  /** What a send of this bar answered (its reply bar, the conversation it went into): undo and "Bewerken" bring them back. */
-  private readonly sentWith = new Map<string, { reply: ComposerReply | null; held: ChatSubject | null; forward?: MailForward | null }>();
   private readonly injector = inject(Injector);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly field = viewChild<ElementRef<HTMLTextAreaElement>>('field');
@@ -850,6 +848,8 @@ export class ChatComposer implements ClaudeWriter {
     effect(() => {
       if (!this.needsAttachment()) this.reminderDismissed.set(false);
     });
+    /* The newest send that came back, as far as this bar has dealt with it. */
+    let seenReturn = untracked(() => this.outbox.returned());
     /* A chat brings its own start: what was being written there, else an empty bar that follows the chat's defaults. */
     effect(() => {
       const key = this.key();
@@ -860,6 +860,8 @@ export class ChatComposer implements ClaudeWriter {
         if (switching && this.writerOpen()) this.closeWriter(false);
         this.version++;
         const draft = this.drafts.get(key);
+        /* A text that came back to this chat stands in its draft already: never a second time in the field. */
+        seenReturn = this.outbox.returned();
         this.reminderDismissed.set(false);
         this.body.set(draft?.body ?? '');
         this.target.set(draft?.target ?? null);
@@ -876,8 +878,8 @@ export class ChatComposer implements ClaudeWriter {
         this.aside.set(draft?.aside ?? null);
         this.pick.set(draft?.picked ?? null);
         this.reply.set(draft?.reply ?? null);
-        /* A forward belongs to the chat it was started in (4.15); another chat starts without it. */
-        this.forwarding.set(null);
+        /* A forward belongs to the chat it was started in (4.15): it waits in that chat's draft, another chat starts without it. */
+        this.forwarding.set(draft?.forward ?? null);
         this.defaultsGiven = null;
         const files = this.drafts.filesOf(key);
         this.files.set([...files]);
@@ -954,11 +956,6 @@ export class ChatComposer implements ClaudeWriter {
         }
       }
     });
-    /* A send of this bar settled: what it answered is no longer needed for an undo or "Bewerken". */
-    effect(() => {
-      const settled = this.outbox.settled();
-      if (settled) this.sentWith.delete(settled.clientId);
-    });
     /* The outbox hears which chat this bar shows: a send of it that comes back is told here; any other there. */
     effect(() => {
       const chat = { key: this.key(), name: this.detail().chat.name };
@@ -967,13 +964,12 @@ export class ChatComposer implements ClaudeWriter {
     /* A send that came back (refused before anything was stored, or an undo that reached the server late): its text is
        back in the field of its chat, with the server's sentence; recipients that need a look open the details. When
        the chat is not in front (a phone on its list), the sentence offers the way back to it. */
-    let seenReturn = untracked(() => this.outbox.returned());
     effect(() => {
       const back = this.outbox.returned();
       if (!back || back === seenReturn) return;
       seenReturn = back;
       untracked(() => {
-        if (back.entry.key !== this.key()) return;
+        if (!this.holds(back.entry.key)) return;
         this.takeBack(back.entry);
         /* The conversation is gone: the text waits as a new subject to the same people. The mail answered is gone: the
            answer goes into its conversation without it. */
@@ -1122,7 +1118,11 @@ export class ChatComposer implements ClaudeWriter {
       if (where.subject?.trim()) this.subject.set(where.subject.trim().slice(0, 250));
       if (address) this.toOverride.set([address]);
     }
-    if (named || answered || where.subject?.trim() || address) this.pick.set(this.detail().chat.lastMessageAt ?? '');
+    if (named || answered || where.subject?.trim() || address) {
+      this.pick.set(this.detail().chat.lastMessageAt ?? '');
+      /* A start that says where it goes is a mail of its own, never the note of a forward that waited here. */
+      this.forwarding.set(null);
+    }
     if (text) {
       this.writerOpen.set(true);
       const current = this.body().trimEnd();
@@ -1149,7 +1149,7 @@ export class ChatComposer implements ClaudeWriter {
   carryTo(key: ChatKey): void {
     const from = untracked(() => this.key());
     if (from === key) return;
-    if (this.body().trim()) {
+    if (this.body().trim() || this.forwarding()) {
       const subject = this.targetSubject();
       if (subject) {
         this.held.set(subject);
@@ -1183,6 +1183,8 @@ export class ChatComposer implements ClaudeWriter {
       return;
     }
     this.defaultsGiven = null;
+    /* The reply bar takes the forward bar's place: a forward that stayed would go out unseen instead of the answer. */
+    this.forwarding.set(null);
     const text = (mail.ownText ?? mail.bodyText ?? mail.snippet ?? '').replace(/\s+/g, ' ').trim();
     this.reply.set({ id: mail.id, threadId: mail.threadId, subject: bareSubject(mail.subject), words: text.slice(0, 140) });
     if (!this.subjects().some((entry) => entry.threadId === mail.threadId)) this.held.set(this.subjectOf(mail));
@@ -1228,6 +1230,11 @@ export class ChatComposer implements ClaudeWriter {
     this.writerOpen.set(true);
   }
 
+  /** This bar still stands and has this chat: a send that comes back late may go into its field (`takeBack`). */
+  holds(key: ChatKey): boolean {
+    return !this.destroyed && this.loadedKey === key;
+  }
+
   /**
    * A send comes back into the bar ("Ongedaan maken" within the hold, "Bewerken" of a failed one, a refusal): its text,
    * subject, conversation, reply target, recipients, sender and files. Something typed meanwhile stays, under it. It is
@@ -1235,8 +1242,7 @@ export class ChatComposer implements ClaudeWriter {
    */
   takeBack(entry: OutboxEntry): void {
     const input = entry.input;
-    const kept = this.sentWith.get(entry.clientId);
-    this.sentWith.delete(entry.clientId);
+    const kept = input.bar;
     const typed = this.body().trim();
     this.body.set(typed && typed !== entry.body.trim() ? `${entry.body}\n\n${this.body()}` : entry.body);
     this.returnedLanguage.set(input.mailLanguage ? { given: entry.body, language: input.mailLanguage } : null);
@@ -1270,6 +1276,9 @@ export class ChatComposer implements ClaudeWriter {
     }
     if (entry.files.length) this.files.update((files) => [...files, ...entry.files.filter((file) => !files.includes(file))]);
     else if (entry.fileNames.length) this.lost.set([...entry.fileNames]);
+    /* Kept at once: a chat opened in this same moment takes the bar before the effects that keep it have run. */
+    this.keep(entry.key, this.snapshot());
+    this.drafts.setFiles(entry.key, this.files());
     this.drafts.renewClientId(input.key);
     this.settle();
   }
@@ -1282,7 +1291,7 @@ export class ChatComposer implements ClaudeWriter {
       body: this.body(), target: this.target(), held: this.held(), subject: this.subject(), to: this.toOverride(), cc: this.ccOverride(),
       mailLanguage: returned?.given === this.body() ? returned.language : null,
       from: this.fromOverride(), lang: this.lang(), aside: this.aside(), picked: this.pick(), bcc: this.bccList().length ? this.bccList() : null,
-      reply: this.reply(), fileNames: files.length ? files.map((file) => file.name) : this.lost(),
+      reply: this.reply(), forward: this.forwarding(), fileNames: files.length ? files.map((file) => file.name) : this.lost(),
     };
   }
 
@@ -1381,6 +1390,8 @@ export class ChatComposer implements ClaudeWriter {
     this.choose(value);
     this.pick.set(null);
     if (value !== 'new' && this.reply()?.threadId !== Number(value)) this.reply.set(null);
+    /* A forward is always a new conversation: the writer chose an answer instead. */
+    if (value !== 'new') this.forwarding.set(null);
     if (value === 'new') {
       this.reply.set(null);
       if (!this.desk()) this.subjectEditing.set(true);
@@ -1835,7 +1846,7 @@ export class ChatComposer implements ClaudeWriter {
     if (!forward) draft.mailLanguage = outgoingLanguage(draft.body, aside ?? this.returnedLanguage());
     const reading = this.cleanReading();
     if (!forward && reading && draft.mailLanguage !== 'nl') draft.dutch = reading;
-    this.sentWith.set(draft.clientId, { reply, held: subject, forward });
+    draft.bar = { ...this.snapshot(), body: '', held: subject };
     this.outbox.enqueue(draft, this.files());
     this.returnedLanguage.set(null);
     /* Inside the ERP's iOS app the send is felt (D23: one light impact). */

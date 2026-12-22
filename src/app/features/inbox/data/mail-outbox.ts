@@ -8,7 +8,7 @@ import {
 import { messageOf } from '../../../core/api/errors';
 import { Ui, escapeHtml } from '../../../shared/ui';
 import { MailStore } from '../mail-store';
-import { ChatDrafts, newClientId } from './chat-drafts';
+import { ChatDrafts, newClientId, type ChatDraft } from './chat-drafts';
 
 /** A send as the views see it (the contract's words; an unknown server state shows as SENDING). */
 export type OutboxState = 'HELD' | 'SENDING' | 'SENT' | 'FAILED' | 'MAYBE_SENT';
@@ -38,6 +38,8 @@ export interface OutboxDraft {
   forwardOfMessageId?: number | null;
   /** The forwarded mail as the bubble names it while it is on its way ("Bestelling Valentijn"); never posted. */
   forwardSubject?: string | null;
+  /** The bar as it stood at Versturen, without its text: an undo and "Bewerken" bring it back in any bar; never posted. */
+  bar?: ChatDraft;
 }
 
 /** One send as the views see it. */
@@ -392,16 +394,13 @@ export class MailOutbox {
     const entry = this.find(clientId);
     if (!entry || (entry.state !== 'FAILED' && entry.state !== 'MAYBE_SENT')) return null;
     if (this.via.get(clientId) === 'server' && entry.serverId !== null && entry.mine) {
+      const user = this.owner;
       try {
         const item = await this.api.outboxDismiss(entry.serverId);
-        this.remove(clientId);
-        return { ...entry, body: typeof item?.body === 'string' ? item.body : entry.body };
+        return this.takeOut(entry, user, item?.body);
       } catch (failure: unknown) {
         const code = errorCodeOf(failure);
-        if (code === 'OUTBOX_GONE' || status(failure) === 404) {
-          this.remove(clientId);
-          return entry;
-        }
+        if (code === 'OUTBOX_GONE' || status(failure) === 404) return this.takeOut(entry, user);
         if (code === 'ACTIVE') void this.ask(clientId);
         this.ui.toast(messageOf(failure, 'Dit lukte niet. Probeer het opnieuw.'), 'err');
         return null;
@@ -576,10 +575,10 @@ export class MailOutbox {
   private async cancel(entry: OutboxEntry): Promise<OutboxEntry | null> {
     if (entry.serverId === null) return null;
     this.stopTimer(entry.clientId);
+    const user = this.owner;
     try {
       const item = await this.api.outboxCancel(entry.serverId);
-      this.remove(entry.clientId);
-      return { ...entry, body: typeof item?.body === 'string' ? item.body : entry.body };
+      return this.takeOut(entry, user, item?.body);
     } catch (failure: unknown) {
       if (!this.find(entry.clientId)) return null;
       const code = errorCodeOf(failure);
@@ -597,6 +596,17 @@ export class MailOutbox {
       }
       return null;
     }
+  }
+
+  /**
+   * Off the list, for its writer: as it stands now (its chat may have moved while the server was asked), with the body
+   * the server gave. null when someone else signed in meanwhile: the text never lands in their drafts.
+   */
+  private takeOut(entry: OutboxEntry, user: string | null, body: unknown = null): OutboxEntry | null {
+    const now = this.find(entry.clientId) ?? entry;
+    this.remove(entry.clientId);
+    if (this.owner !== user) return null;
+    return typeof body === 'string' ? { ...now, body } : now;
   }
 
   private schedulePoll(clientId: string, wait = POLL_MS): void {
@@ -683,16 +693,21 @@ export class MailOutbox {
    * nothing is lost, also when no writing bar shows that chat now); the bar that shows the chat takes it into its field
    * (`returned`) and says why. A chat no bar shows hears it here, with "Openen".
    */
-  private giveBackEntry(entry: OutboxEntry, code: string | null, message: string, details: boolean): void {
+  giveBackEntry(entry: OutboxEntry, code: string | null, message: string, details: boolean): void {
     const draft = this.drafts.get(entry.key);
     const input = entry.input;
     if (!draft?.body.trim()) {
+      const bar = input.bar ?? draft;
+      /* The conversation, or the mail answered, is gone: as the bar does with it (ChatComposer, `returned`). */
+      const gone = code === 'THREAD_GONE' || code === 'REPLY_TARGET_GONE';
       this.drafts.set(entry.key, {
-        body: entry.body, target: input.threadId ?? (input.subject !== undefined && input.subject !== null ? 'new' : null), held: draft?.held ?? null,
+        body: entry.body, target: code === 'THREAD_GONE' ? 'new' : input.threadId ?? 'new', held: bar?.held ?? null,
         mailLanguage: input.mailLanguage,
-        subject: input.threadId ? '' : input.subject ?? '', to: input.to?.length ? [...input.to] : null, cc: input.cc?.length ? [...input.cc] : null,
-        from: draft?.from ?? null, lang: draft?.lang ?? null, aside: draft?.aside ?? null, picked: null, bcc: input.bcc?.length ? [...input.bcc] : null,
-        reply: draft?.reply ?? null, fileNames: [...entry.fileNames],
+        subject: input.threadId ? '' : input.subject ?? '', to: input.to?.length ? [...input.to] : null, cc: input.cc?.length ? [...input.cc] : bar?.cc ?? null,
+        from: bar?.from ?? null, lang: bar?.lang ?? null, aside: bar?.aside ?? null, picked: null, bcc: input.bcc?.length ? [...input.bcc] : null,
+        reply: gone ? null : bar?.reply ?? null,
+        forward: input.forwardOfMessageId ? input.bar?.forward ?? { id: input.forwardOfMessageId, subject: input.forwardSubject ?? '', words: '' } : null,
+        fileNames: [...entry.fileNames],
       });
     } else if (!draft.body.includes(entry.body.trim())) {
       /* Something else is being written there: its own choices stay, the text that came back goes above it. */

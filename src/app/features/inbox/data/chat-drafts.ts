@@ -1,6 +1,7 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Auth } from '../../../core/api/auth';
 import type { ChatKey, ChatSubject } from '../../../core/api/chat-api';
+import type { MailForward } from '../mail-store';
 
 /** What Claude's translation or concept replaced, kept one tap away above the text field. */
 export interface ComposerAside {
@@ -66,6 +67,8 @@ export interface ChatDraft {
   bcc?: string[] | null;
   /** Round 9: the one mail this answer is written to (its reply bar); absent or null: none. */
   reply?: ComposerReply | null;
+  /** Doorsturen: the mail this draft passes on (its forward bar; `target` is then 'new'); absent or null: none. */
+  forward?: MailForward | null;
   /**
    * Round 9: the names of the files the bar held. A File cannot be stored: a draft that comes back after a reload says
    * so ("Bijlagen opnieuw toevoegen"). Absent or empty: none.
@@ -190,8 +193,9 @@ export class ChatDrafts {
 
   /**
    * A chat got another key (linked, unlinked): what was being written goes with it, its files too. What is being
-   * written wins over an older draft the other key kept (the field never swaps the words just typed for older ones);
-   * an empty draft (a send id alone) leaves the other key's draft as it was.
+   * written wins over an older draft the other key kept (the field never swaps the words just typed for older ones), a
+   * forward without a note only over one without words; an empty draft (a send id alone) leaves the other key's draft
+   * as it was.
    */
   move(from: ChatKey, to: ChatKey): void {
     this.mine();
@@ -205,7 +209,8 @@ export class ChatDrafts {
     const draft = this.drafts.get(from);
     if (!draft) return;
     this.drafts.delete(from);
-    if (!this.drafts.has(to) || !!draft.body.trim() || !!files?.length) this.drafts.set(to, draft);
+    const forward = !!draft.forward && !this.drafts.get(to)?.body.trim();
+    if (!this.drafts.has(to) || !!draft.body.trim() || !!files?.length || forward) this.drafts.set(to, draft);
     this.changed();
   }
 
@@ -352,7 +357,8 @@ export class ChatDrafts {
 }
 
 const EMPTY_DRAFT: ChatDraft = {
-  body: '', target: null, held: null, subject: '', to: null, cc: null, from: null, lang: null, aside: null, picked: null, bcc: null, reply: null, fileNames: [],
+  body: '', target: null, held: null, subject: '', to: null, cc: null, from: null, lang: null, aside: null, picked: null, bcc: null, reply: null,
+  forward: null, fileNames: [],
 };
 
 /** The first words of a draft on one line; null without text. */

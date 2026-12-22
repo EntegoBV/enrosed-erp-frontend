@@ -40,6 +40,8 @@ import { MailIcon } from './ui/mail-icon';
 import { MailOverlay, type MailMenuItem } from './ui/mail-overlay';
 
 const PAGE = 50;
+/** The most relations the server gives in one answer. */
+const MAX_PAGE = 100;
 /** How many labels the selection's menu lists (the most used first): the menu stays short enough for a phone held sideways. */
 const MENU_LABELS = 5;
 
@@ -263,8 +265,10 @@ export class CrmRelations {
       const release = this.history.join(JOINED);
       onCleanup(release);
     });
-    /* The next page loads before the end of the list is reached: the sentinel is watched against the list's own scroller. */
+    /* The next page loads before the end of the list is reached: the sentinel is watched against the list's own scroller,
+       anew after every read (an end reached while the rows were being read again asks for nothing by itself). */
     afterRenderEffect(() => {
+      this.rows();
       const sentinel = this.more()?.nativeElement;
       const root = this.listBox()?.nativeElement ?? null;
       this.observer?.disconnect();
@@ -315,7 +319,8 @@ export class CrmRelations {
   /** Reads the first page for the shown choice; quiet keeps the rows in view meanwhile (as many as were shown). */
   async reload(quiet = false): Promise<void> {
     const version = ++this.version;
-    const keep = quiet ? Math.min(100, Math.max(PAGE, this.rows().length)) : PAGE;
+    const keep = quiet ? Math.max(PAGE, this.rows().length) : PAGE;
+    const asked = { type: this.type(), segment: this.segment(), sort: this.sort(), q: this.query(), tag: this.tag() };
     if (!quiet) {
       this.ready.set(false);
       this.rows.set([]);
@@ -323,7 +328,14 @@ export class CrmRelations {
     }
     this.loading.set(true);
     try {
-      const page = await this.crm.relations({ type: this.type(), segment: this.segment(), sort: this.sort(), q: this.query(), limit: keep, tag: this.tag() });
+      let page = await this.crm.relations({ ...asked, limit: Math.min(MAX_PAGE, keep) });
+      /* More were shown than one answer holds: read on, or the list jumps up. Not the old rows and cursor after the new
+         ones: the cursor counts places, and every relation that came or went would shift them. */
+      for (let read = MAX_PAGE; read < keep && page.nextCursor && version === this.version && !this.destroyed; read += MAX_PAGE) {
+        const next = await this.crm.relations({ ...asked, limit: Math.min(MAX_PAGE, keep - read), cursor: page.nextCursor });
+        const known = new Set(page.items.map((row) => row.type + row.id));
+        page = { ...next, items: [...page.items, ...next.items.filter((row) => !known.has(row.type + row.id))] };
+      }
       if (version !== this.version || this.destroyed) return;
       this.rows.set(page.items);
       this.counts.set(page.counts);

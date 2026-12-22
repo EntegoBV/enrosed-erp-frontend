@@ -2,7 +2,7 @@ import { saveBlob } from '../../core/api/download';
 import { hostInstalled } from '../../core/platform/host';
 import { deskViewport } from '../../core/platform/desktop-viewport';
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { PlannerApi, PlannerItem, PlannerStore } from '../../core/api/planner-api';
@@ -36,6 +36,13 @@ interface CompactAgendaEntry {
   sub: string | null;
   item: PlannerItem | null;
   milestone: PlannerMilestone | null;
+}
+
+/** An appointment's note in the view: as the server has it, as last handed in to save, and that save (null: refused). */
+interface ViewNote {
+  stored: string;
+  typed: string;
+  saving: Promise<void> | null;
 }
 
 /**
@@ -249,7 +256,7 @@ interface CompactAgendaEntry {
                     @if (item.onDate) {
                       <small class="task__date" [class.task__date--late]="isOverdue(item)">{{ shortDay(item.onDate) }}</small>
                     } @else {
-                      <small class="task__date task__date--loose">los</small>
+                      <small class="task__date task__date--loose">geen dag</small>
                     }
                   </span>
                 </button>
@@ -274,7 +281,7 @@ interface CompactAgendaEntry {
     <!-- Looking first, editing on demand: the view is where the work
          happens - notes, attachments and the little to-dos of the day. -->
     @if (viewItem(); as item) {
-      <app-sheet [title]="item.title" (closed)="viewing.set(null)">
+      <app-sheet [title]="item.title" (closed)="closeView(item)">
         <div body (dragover)="onDragOver($event)" (drop)="onDrop($event, item)"
              [class.drop-target]="dragging()">
           <p class="view-sub">
@@ -338,9 +345,10 @@ interface CompactAgendaEntry {
           <span class="hint attach-drop-hint hide-mobile"> of sleep een bestand hierheen</span>
         </div>
         <div foot style="display:contents">
-          <button class="btn" type="button" (click)="editFromView(item)">Bewerken</button>
+          <button class="btn" type="button" [disabled]="opening() === item.id"
+                  (click)="editFromView(item)">{{ opening() === item.id ? 'Bezig…' : 'Bewerken' }}</button>
           <span class="spacer"></span>
-          <button class="btn btn--primary" type="button" (click)="viewing.set(null)">Klaar</button>
+          <button class="btn btn--primary" type="button" (click)="closeView(item)">Klaar</button>
         </div>
       </app-sheet>
     }
@@ -361,14 +369,14 @@ interface CompactAgendaEntry {
                      (ngModelChange)="patch({ title: $event })" placeholder="Bijv. Side Arendonk · standopbouw" />
             </div>
             <div class="field" [class.span-2]="draft.kind === 'TASK'">
-              <label for="pl-date">{{ draft.kind === 'TASK' ? 'Plannen op' : 'Datum' }} @if (draft.kind === 'TASK') { <span class="opt"></span> }</label>
+              <label for="pl-date" [class.req]="draft.kind === 'EVENT'">{{ draft.kind === 'TASK' ? 'Plannen op' : 'Datum' }} @if (draft.kind === 'TASK') { <span class="opt"></span> }</label>
               <app-date-field fieldId="pl-date" [value]="draft.onDate ?? ''" (valueChange)="patch({ onDate: $event || null })" />
               <!-- Pushing work out is one tap, not a date picker. -->
               <div class="snooze-row" role="group" aria-label="Snel plannen">
                 <button class="snooze" type="button" (click)="snooze(0)">Vandaag</button>
                 <button class="snooze" type="button" (click)="snooze(1)">Volgende werkdag</button>
                 <button class="snooze" type="button" (click)="snooze(5)">+5 werkdagen</button>
-                @if (draft.onDate) { <button class="snooze snooze--clear" type="button" (click)="patch({ onDate: null })">Los</button> }
+                @if (draft.onDate && draft.kind === 'TASK') { <button class="snooze snooze--clear" type="button" (click)="patch({ onDate: null })">Geen dag</button> }
               </div>
             </div>
             @if (draft.kind === 'EVENT') {
@@ -441,7 +449,7 @@ interface CompactAgendaEntry {
               <input type="file" hidden [disabled]="uploading()" (change)="uploadAttachment(draft, $any($event.target))" />
             </label>
           } @else {
-            <p class="hint">Bewaar de afspraak; daarna kun je bijlagen toevoegen.</p>
+            <p class="hint">Bewaar de {{ draft.kind === 'TASK' ? 'taak' : 'afspraak' }}; daarna kun je bijlagen toevoegen.</p>
           }
         </div>
         <div foot style="display:contents">
@@ -450,7 +458,7 @@ interface CompactAgendaEntry {
           }
           <span class="spacer"></span>
           <button class="btn" type="button" (click)="editing.set(null)">Annuleren</button>
-          <button class="btn btn--primary" type="button" [disabled]="saving() || !draft.title.trim()"
+          <button class="btn btn--primary" type="button" [disabled]="saving() || !savable(draft)"
                   (click)="save()">{{ saving() ? 'Bezig…' : 'Bewaren' }}</button>
         </div>
       </app-sheet>
@@ -648,6 +656,7 @@ export class PlannerCards {
   private readonly api = inject(PlannerApi);
   private readonly store = inject(PlannerStore);
   private readonly ui = inject(Ui);
+  private readonly destroy = inject(DestroyRef);
 
   readonly compact = input(false);
   readonly section = input<'all' | 'tasks' | 'none'>('all');
@@ -662,6 +671,8 @@ export class PlannerCards {
   readonly selectedDate = signal(isoDate(new Date()));
   readonly editing = signal<PlannerItem | null>(null);
   readonly viewing = signal<number | null>(null);
+  /** The appointment whose form waits for its note to be saved. */
+  readonly opening = signal<number | null>(null);
   readonly noteDraft = signal('');
   readonly childDraft = signal('');
   readonly dragging = signal(false);
@@ -686,32 +697,108 @@ export class PlannerCards {
   /** A note as people read it: the home's "[home:…]" marker lines left out (the edit sheet keeps the raw note). */
   readonly visibleNote = stripHomeMarkers;
 
+  /** Per appointment: a note still on its way, or refused, is in the field again when its view opens. */
+  private readonly notes = new Map<number | null, ViewNote>();
+
   openView(item: PlannerItem): void {
+    const stored = this.visibleNote(item.note) ?? '';
+    let note = this.notes.get(item.id);
+    if (!note || note.typed === note.stored) {
+      note = { stored, typed: stored, saving: Promise.resolve() };
+      this.notes.set(item.id, note);
+    }
     this.viewing.set(item.id);
-    this.noteDraft.set(this.visibleNote(item.note) ?? '');
+    this.noteDraft.set(note.typed);
     this.childDraft.set('');
   }
 
-  editFromView(item: PlannerItem): void {
+  /** Klaar, the cross and Escape: the note goes along, for Escape gives its field no blur. */
+  closeView(item: PlannerItem): void {
+    void this.saveNote(item);
     this.viewing.set(null);
-    this.openEdit(item);
+  }
+
+  /** The form opens on the item as it is once the note is on it; a refused note goes into the form. */
+  async editFromView(item: PlannerItem): Promise<void> {
+    this.opening.set(item.id);
+    await this.saveNote(item);
+    this.opening.set(null);
+    if (this.viewing() !== item.id) return;
+    const now = this.viewItem() ?? item;
+    const typed = this.noteDraft().trim();
+    const stored = this.notes.get(item.id)?.stored;
+    this.notes.delete(item.id);
+    this.viewing.set(null);
+    this.openEdit(typed === stored ? now : { ...now, note: this.withMarkers(typed, now) });
   }
 
   childTasks(item: PlannerItem): PlannerItem[] {
     return this.childrenByParent().get(item.id) ?? [];
   }
 
-  async saveNote(item: PlannerItem): Promise<void> {
-    const note = this.noteDraft().trim();
-    if (note === (this.visibleNote(item.note) ?? '')) return;
-    /* The home's marker lines stay on the note: they tie the task to the item it stands in for. */
-    const markers = homeMarkersOf(item.note).map((marker) => `[home:${marker}]`);
-    try {
-      await this.api.update({ ...item, note: [note, ...markers].filter(Boolean).join('\n') || null });
-      await this.reload();
-    } catch (failure: unknown) {
-      this.ui.toast(messageOf(failure, 'Notitie bewaren mislukt'), 'err');
+  /** The blur and the closing of one tap are one save; a next text waits for the one before it. */
+  saveNote(item: PlannerItem): Promise<void> {
+    /* The field belongs to the view in front: never its text on another appointment. */
+    const note = this.viewing() === item.id ? this.notes.get(item.id) : undefined;
+    if (!note) return Promise.resolve();
+    const typed = this.noteDraft().trim();
+    if (typed !== note.typed || !note.saving) {
+      note.typed = typed;
+      note.saving = (note.saving ?? Promise.resolve()).then(() => this.writeNote(item, note));
     }
+    return note.saving;
+  }
+
+  private async writeNote(item: PlannerItem, note: ViewNote): Promise<void> {
+    const typed = note.typed;
+    if (typed === note.stored) return;
+    try {
+      const now = await this.fresh(item);
+      if (!now) {
+        this.offerAsNew(item, note);
+        return;
+      }
+      /* A colleague may have changed the item since: that stays, a changed note above this one. */
+      const theirs = this.visibleNote(now.note) ?? '';
+      const above = theirs === note.stored || theirs === typed ? '' : theirs;
+      const join = (text: string) => [above, text].filter(Boolean).join('\n\n');
+      const kept = { ...now, note: this.withMarkers(join(typed), now) };
+      await this.api.update(kept);
+      note.stored = join(typed);
+      note.typed = join(note.typed);
+      if (this.viewing() === item.id) this.noteDraft.update(join);
+      this.items.update((items) => items.map((entry) => (entry.id === item.id ? kept : entry)));
+      void this.reload();
+    } catch (failure: unknown) {
+      if (note.typed === typed) note.saving = null;
+      this.ui.toast(messageOf(failure, 'Notitie bewaren mislukt'), 'err',
+        this.viewing() === item.id || this.destroy.destroyed ? undefined : { label: 'Openen', run: () => this.openView(item) });
+    }
+  }
+
+  /** Deleted by a colleague: what was typed goes into a new appointment's form; under an open form it stays in its view. */
+  private offerAsNew(item: PlannerItem, note: ViewNote): void {
+    this.ui.toast('Deze afspraak is intussen verwijderd. Bewaar opnieuw om je notitie te houden.', 'err');
+    if (this.editing()) {
+      note.saving = null;
+      return;
+    }
+    const open = this.viewing() === item.id;
+    const typed = open ? this.noteDraft().trim() : note.typed;
+    if (open) this.viewing.set(null);
+    this.openEdit({ id: null, kind: item.kind, title: item.title, onDate: item.onDate, atTime: item.atTime,
+      note: this.withMarkers(typed, item), done: item.done, pinned: item.pinned });
+    void this.reload();
+  }
+
+  /** The home's marker lines stay on the note: they tie the task to the item it stands in for. */
+  private withMarkers(note: string, item: PlannerItem): string | null {
+    return [note, ...homeMarkersOf(item.note).map((marker) => `[home:${marker}]`)].filter(Boolean).join('\n') || null;
+  }
+
+  /** The item as the server has it now: a PUT writes all of it, so an old copy would undo a colleague's change. */
+  private async fresh(item: PlannerItem): Promise<PlannerItem | undefined> {
+    return (await this.api.list()).find((entry) => entry.id === item.id);
   }
 
   /** A task typed on the appointment plans itself onto that day. */
@@ -991,9 +1078,14 @@ export class PlannerCards {
     this.editing.update((draft) => draft && { ...draft, ...changes });
   }
 
+  /** An appointment without a day would be on no list at all. */
+  savable(draft: PlannerItem): boolean {
+    return !!draft.title.trim() && (draft.kind === 'TASK' || !!draft.onDate);
+  }
+
   async save(): Promise<void> {
     const draft = this.editing();
-    if (!draft || !draft.title.trim() || this.saving()) return;
+    if (!draft || !this.savable(draft) || this.saving()) return;
     this.saving.set(true);
     try {
       if (draft.id === null) {
@@ -1026,8 +1118,7 @@ export class PlannerCards {
     try {
       await this.api.addAttachment(draft.id, file);
       await this.reload();
-      const fresh = this.items().find((item) => item.id === draft.id);
-      if (fresh) this.editing.set({ ...fresh });
+      this.takeAttachments(draft);
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Bijlage toevoegen mislukt'), 'err');
     } finally {
@@ -1055,11 +1146,16 @@ export class PlannerCards {
     try {
       await this.api.removeAttachment(draft.id, file.id);
       await this.reload();
-      const fresh = this.items().find((item) => item.id === draft.id);
-      if (fresh && this.editing()) this.editing.set({ ...fresh });
+      this.takeAttachments(draft);
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Bijlage verwijderen mislukt'), 'err');
     }
+  }
+
+  /** Only the files: the rest of the form may hold what is typed and not saved yet. */
+  private takeAttachments(draft: PlannerItem): void {
+    const fresh = this.items().find((item) => item.id === draft.id);
+    if (fresh) this.editing.update((now) => (now && now.id === draft.id ? { ...now, attachments: fresh.attachments } : now));
   }
 
   sizeLabel(bytes: number): string {
@@ -1069,7 +1165,9 @@ export class PlannerCards {
 
   async toggleTask(item: PlannerItem): Promise<void> {
     try {
-      await this.api.update({ ...item, done: !item.done });
+      const now = await this.fresh(item);
+      if (now) await this.api.update({ ...now, done: !item.done });
+      else this.ui.toast('Deze taak is intussen verwijderd.', 'err');
       await this.reload();
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Aanpassen mislukt'), 'err');
