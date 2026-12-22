@@ -9,7 +9,9 @@ import { NAV_DEVICE, NAV_GROUPS, NAV_HOME, NAV_MORE, NAV_WORKSPACES, navItemVisi
 
 type Preferences = { compact: boolean; width: number; pins: string[] };
 const defaults: Preferences = { compact: false, width: 228, pins: [] };
-const items: NavItem[] = [NAV_HOME, ...NAV_GROUPS.flatMap(g => g.items), ...NAV_WORKSPACES, ...NAV_DEVICE, NAV_MORE,
+/** Away from their menu group the 'Verkoop', 'Voorraad' and 'Inkoop' of Analyses could be the lists. */
+const named = (item: NavItem): NavItem => /^analyses-(overview|sales|inventory|purchasing)$/.test(item.id) ? { ...item, label: 'Analyse ' + item.label.toLowerCase() } : item;
+const items: NavItem[] = [NAV_HOME, ...NAV_GROUPS.flatMap(g => g.items.map(named)), ...NAV_WORKSPACES, ...NAV_DEVICE, NAV_MORE,
   { id: 'preferences', label: 'Instellingen', icon: 'settings', link: '/settings' },
   { id: 'contacts', label: 'Contacten', icon: 'customers', link: '/contacten' },
   { id: 'appearance', label: 'Weergave & kleur', icon: 'appearance', link: '/settings', query: { sectie: 'appearance' }, hint: 'Donker licht thema' },
@@ -22,8 +24,17 @@ const items: NavItem[] = [NAV_HOME, ...NAV_GROUPS.flatMap(g => g.items), ...NAV_
     id: 'finance-' + f.id, label: f.label, icon: f.icon, link: '/costs', query: f.target, hint: f.hint,
   })),
   { id: 'planner', label: 'Agenda', icon: 'calendar', link: '/dashboard/agenda' },
+  { id: 'tracking', label: 'Track & trace', icon: 'truck', link: '/purchasing/tracking' },
+  { id: 'transparent', label: 'Transparante foto’s', icon: 'media', link: '/products/transparant' },
+  { id: 'catalog-texts', label: 'Catalogusteksten', icon: 'book', link: '/catalog/texts' },
 ];
 const recordLabels: Record<string, string> = { sales: 'Verkooporder', purchasing: 'Inkooporder', products: 'Product', prospects: 'Prospect' };
+
+/** A tab of the strip. `kept`: opened on purpose, it stays until he closes it. `used` grows with every visit. */
+type Tab = { item: NavItem; kept: boolean; used: number };
+/** Pages that got a tab by themselves: with one more, the one he has not seen for the longest gives way. */
+const PASSING_TABS = 6;
+const MOST_TABS = 24;
 
 /** Keep only validated staff destinations. No tokens, personal names, searches or form contents in storage. */
 @Injectable({ providedIn: 'root' })
@@ -35,13 +46,15 @@ export class Workspace {
   readonly targets = computed(() => items.filter(item => this.user() && navItemVisible(item, this.user())));
   readonly preferences = signal<Preferences>(defaults);
   readonly pins = computed(() => this.preferences().pins.map(id => this.targets().find(t => t.id === id)).filter((t): t is NavItem => !!t));
-  readonly recent = signal<NavItem[]>([]);
+  /** The open tabs, each in its own place in the row; the names of records live in memory only. */
+  private readonly opened = signal<readonly Tab[]>([]);
+  private readonly names = signal<ReadonlyMap<string, string>>(new Map());
   readonly tabs = inject(WorkspaceTabs);
   readonly current = computed(() => this.itemFor(this.url()));
   private itemFor(url: string): NavItem | undefined {
     const path = url.split(/[?#]/)[0];
     const targets = this.targets();
-    const match = /^\/(sales|purchasing|products|prospects)\/(\d+)(?:\/edit)?$/.exec(path);
+    const match = /^\/(sales|purchasing|products|prospects)\/(\d+)(?:\/(?:edit|translations))?$/.exec(path);
     if (match) {
       const parent = targets.find(t => t.link === '/' + match[1]);
       if (parent) {
@@ -49,23 +62,114 @@ export class Workspace {
         return { ...parent, label: recordLabels[match[1]] + ' #' + match[2], id: link, link };
       }
     }
-    return targets.find(t => navItemUrl(t) === url) ?? targets.find(t => t.link === path && !t.query);
+    const item = targets.find(t => navItemUrl(t) === url) ?? targets.find(t => t.link === path && !t.query)
+      // Not in the menu, like a count of the Jaarinventaris: the tab of the page it is part of.
+      ?? targets.filter(t => !t.query && path.startsWith(t.link + '/')).sort((a, b) => b.link.length - a.link.length)[0];
+    // Instellingen is one page, also for what he typed in it, so its sections share one tab.
+    return item?.link === '/settings' ? { ...item, id: 'preferences', query: undefined } : item;
   }
-  readonly previous = computed(() => this.recent().filter(item => item.id !== this.current()?.id).slice(0, 4)
-    .map(item => ({ ...item, address: this.router.parseUrl(this.tabs.address(navItemUrl(item))) })));
-  dismiss(item: NavItem): void {
-    this.tabs.dismiss(item.link);
-    this.recent.update(items => items.filter(t => t.id !== item.id));
+  private linkOf(url: string): string | undefined {
+    const item = this.itemFor(url);
+    return item && navItemUrl(item);
+  }
+  private readonly shown = computed(() => {
+    const tabs = this.opened().map(({ item, used }) => ({ item, used, name: this.nameOf(item) }));
+    return tabs.map(({ item, used, name }) => ({
+      ...item, used, name: name.text, label: name.full,
+      // An order of a customer always shows its number; a container or a product when another open tab starts with the same name.
+      number: item.link.startsWith('/sales/') || tabs.some(other => other.item !== item && other.name.text.slice(0, 12) === name.text.slice(0, 12)) ? name.number : '',
+    }));
+  });
+  private nameOf(item: NavItem): { text: string; number: string; full: string } {
+    const [text, number = ''] = (this.names().get(item.id) ?? item.label).split('\n');
+    return text === number || !number ? { text, number: '', full: text } : { text, number, full: `${text} · ${number}` };
+  }
+  /** The strip: every tab with the address it goes back to. */
+  readonly strip = computed(() => this.shown().map((item) => ({ ...item, url: this.tabs.address(navItemUrl(item)) })));
+  /** The four pages he saw last, for the search. */
+  readonly previous = computed(() => this.strip().filter(item => item.id !== this.current()?.id).sort((a, b) => b.used - a.used).slice(0, 4));
+  /** The tab that was just opened behind this page. */
+  readonly arrived = signal<{ id: string; label: string } | null>(null);
+
+  /**
+   * Open a page of the ERP in a tab of its own, behind this page or (`go`) at once. False: the strip has no tab for
+   * this address. `name` is what the row called it, until the page itself says so (nameTab).
+   */
+  openTab(url: string, name?: string | null, go = false): boolean {
+    const item = this.itemFor(url);
+    if (!item || item === NAV_HOME || item === NAV_MORE) return false;
+    if (name && item.id.startsWith('/') && !this.names().has(item.id)) this.nameTab(name, item.id);
+    const here = item.id === this.current()?.id;
+    if (!here && url !== navItemUrl(item)) this.tabs.point(navItemUrl(item), url);
+    this.place(item, true);
+    if (here || go) void this.router.navigateByUrl(url);
+    else this.arrived.set({ id: item.id, label: this.nameOf(item).full });
+    return true;
+  }
+  /** To a tab's address, with what its page showed when he left it, and as far down. */
+  goTo(url: string): Promise<boolean> {
+    const place = this.tabs.placeOf(this.linkOf(url) ?? '');
+    return this.router.navigateByUrl(url, { state: place?.state, info: { height: place?.height } });
+  }
+  /** The page of a record says what its tab is called: 'name', or 'name\nnumber' when a number tells two of them apart. */
+  nameTab(name: string, id = this.current()?.id): void {
+    if (id?.startsWith('/') && this.names().get(id) !== name) this.names.update(names => new Map(names).set(id, name));
+  }
+  /** The tabs of records whose name is not known yet: names are never stored, and some links do not say one. */
+  nameless(): string[] { return this.opened().map(tab => tab.item.id).filter(id => id.startsWith('/') && !this.names().has(id)); }
+  /** Close a tab. The one in front goes back to the page he saw before it, unless that page asks to stay. */
+  async closeTab(id: string): Promise<void> {
+    const back = this.current()?.id === id ? this.previous()[0]?.url ?? '/dashboard' : null;
+    if (back && await this.goTo(back) === false) return;
+    this.forget(tab => tab.item.id === id);
+  }
+  /** Only this tab stays. The one in front may ask to stay too, and then they all do. */
+  async closeOthers(id: string): Promise<void> {
+    const current = this.current()?.id, stays = this.strip().find(tab => tab.id === id);
+    if (stays && id !== current && this.opened().some(tab => tab.item.id === current) && await this.goTo(stays.url) === false) return;
+    this.forget(tab => tab.item.id !== id);
+  }
+  moveTab(id: string, to: number): void {
+    this.opened.update(tabs => {
+      const tab = tabs.find(t => t.item.id === id), rest = tabs.filter(t => t !== tab);
+      return tab ? [...rest.slice(0, to), { ...tab, kept: true }, ...rest.slice(to)] : tabs;
+    });
+  }
+  forget(gone: (tab: Tab) => boolean): void {
+    const tabs = this.opened(), closed = tabs.filter(gone);
+    if (!closed.length) return;
+    this.opened.set(tabs.filter(tab => !closed.includes(tab)));
+    for (const { item } of closed) this.tabs.dismiss(navItemUrl(item));
+    this.names.update(names => new Map([...names].filter(([id]) => !closed.some(tab => tab.item.id === id))));
+  }
+  private place(item: NavItem, kept: boolean): void {
+    const current = this.current()?.id;
+    this.opened.update(tabs => {
+      const used = Math.max(0, ...tabs.map(t => t.used)) + 1;
+      // One opened behind this page counts as seen before it, so closing this page still goes back to where he was.
+      const next = tabs.some(t => t.item.id === item.id)
+        ? tabs.map(t => t.item.id === item.id ? { item, kept: kept || t.kept, used: kept ? t.used : used } : t)
+        : [...tabs, { item, kept, used: kept ? 0 : used }];
+      for (;;) {
+        const passing = next.filter(t => !t.kept);
+        const from = passing.length > PASSING_TABS ? passing : next.length > MOST_TABS ? next : [];
+        const oldest = from.filter(t => t.item.id !== item.id && t.item.id !== current).sort((a, b) => a.used - b.used)[0];
+        if (!oldest) return next;
+        next.splice(next.indexOf(oldest), 1);
+      }
+    });
   }
   readonly open = signal(false);
   readonly resizing = signal(false);
   readonly navItemUrl = navItemUrl;
 
   constructor() {
+    this.tabs.tabOf = url => this.linkOf(url);
     effect(() => {
       const user = this.user();
       this.open.set(false);
-      this.recent.set([]);
+      this.opened.set([]);
+      this.names.set(new Map());
       this.preferences.set(defaults);
       if (!user) {
         try { sessionStorage.removeItem('erp.workspace.recent'); } catch { /* private window */ }
@@ -77,10 +181,11 @@ export class Workspace {
         const recent = JSON.parse(sessionStorage.getItem('erp.workspace.recent') ?? 'null');
         if (recent?.user === user && Array.isArray(recent.ids)) {
           const targets = this.targets();
-          this.recent.set(recent.ids.slice(0, 8).flatMap((id: unknown) => {
+          const [kept, seen] = [recent.kept, recent.seen].map(ids => Array.isArray(ids) ? ids : []);
+          this.opened.set(recent.ids.slice(0, MOST_TABS).flatMap((id: unknown) => {
             if (typeof id !== 'string') return [];
-            const item = targets.find(t => t.id === id) ?? (id.startsWith('/') ? this.itemFor(id) : undefined);
-            return item && item.id === id ? [item] : [];
+            const known = targets.find(t => t.id === id), item = this.itemFor(known ? navItemUrl(known) : id);
+            return item && item.id === id ? [{ item, kept: kept.includes(id), used: seen.indexOf(id) }] : [];
           }));
         }
       } catch { /* private window */ }
@@ -94,14 +199,19 @@ export class Workspace {
     effect(() => {
       const user = this.user();
       if (!user) return;
-      const ids = this.recent().map(t => t.id);
-      try { sessionStorage.setItem('erp.workspace.recent', JSON.stringify({ user, ids })); } catch { /* memory only */ }
+      const tabs = this.opened(), idsOf = (some: readonly Tab[]) => some.map(t => t.item.id);
+      // `ids` in the order of the row, `seen` in the order he last saw them.
+      const recent = { user, ids: idsOf(tabs), kept: idsOf(tabs.filter(t => t.kept)), seen: idsOf([...tabs].sort((a, b) => a.used - b.used)) };
+      try { sessionStorage.setItem('erp.workspace.recent', JSON.stringify(recent)); } catch { /* memory only */ }
     });
     effect(() => {
       const current = this.current();
       if (!current || current === NAV_HOME || current === NAV_MORE) return;
-      const previous = untracked(this.recent);
-      this.recent.set([current, ...previous.filter(t => t.link !== current.link || navItemUrl(t) !== navItemUrl(current))].slice(0, 8));
+      untracked(() => {
+        this.arrived.set(null);
+        this.tabs.visited(navItemUrl(current));
+        this.place(current, false);
+      });
     });
   }
 

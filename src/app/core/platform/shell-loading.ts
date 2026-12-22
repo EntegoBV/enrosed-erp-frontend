@@ -45,8 +45,10 @@ export function installShellLoading(router: Router, document: Document, desktop:
     bar.className = 'route-progress';
     bar.setAttribute('aria-hidden', 'true');
     const left = Math.max(0, main.getBoundingClientRect().left);
+    /* The line hangs under the page header, and with the tabs above it that height is only known inside the page. */
+    const under = getComputedStyle(main).getPropertyValue('--appbar-h').trim() || 'var(--appbar-h)';
     bar.style.cssText = `position:fixed;z-index:70;left:${left}px;right:0;height:2px;`
-      + `top:${desktop.active() ? 'var(--appbar-h)' : 'var(--safe-t)'};background:var(--rose);`
+      + `top:${desktop.active() ? under : 'var(--safe-t)'};background:var(--rose);`
       + 'border-radius:0 2px 2px 0;transform-origin:left center;pointer-events:none;';
     document.body.appendChild(bar);
     line = bar;

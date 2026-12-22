@@ -192,7 +192,9 @@ export function reloadForStaleChunk(win: Window, context: StaleChunkContext, lea
   }
   stopWaiting();
   if (!writeReloadRecord(store, { ...record, href: win.location.href, from, at: Date.now() })) return false;
-  try { context.keepStack(failed); } catch { /* The stack then starts over, as after any reload. */ }
+  /* Missing here again within seconds: the host answers with two builds in turn. Stay on this page then, or the tab reloads without end. */
+  const again = record.href === win.location.href && Date.now() - record.at < 10_000;
+  try { context.keepStack(again ? undefined : failed); } catch { /* The stack then starts over, as after any reload. */ }
   reloading = true;
   win.location.reload();
   return true;

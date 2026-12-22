@@ -5,7 +5,9 @@ import type { Customer, Product, PurchaseOrderView, SalesOrderView } from '../co
 import { navItemUrl, type NavItem } from '../core/platform/nav-items';
 import { Workspace } from '../core/platform/workspace';
 import { Theme } from '../core/platform/theme';
+import { containerTab } from '../features/purchasing/container-name';
 import { Icon } from './icon';
+import { productTab } from './product-tab';
 import { matchesWords } from './search-words';
 
 interface Entry {
@@ -15,6 +17,8 @@ interface Entry {
   url: string;
   terms?: string;
   pin?: string;
+  /** What a tab of this record is called (Workspace.nameTab). */
+  tab?: string;
 }
 const create: Entry[] = [
   { label: 'Nieuwe verkooporder', icon: 'sales', url: '/sales?nieuw=1', hint: 'Aanmaken', terms: 'offerte' },
@@ -54,7 +58,7 @@ const normalize = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '
           @for (entry of results(); track entry.url; let i = $index) {
             <div class="result" [class.chosen]="index() === i" (pointermove)="hover($event,i)">
               <button type="button" class="go" role="option" [id]="'match-' + i" [attr.aria-selected]="index() === i"
-                      (click)="go(entry)">
+                      [attr.data-tab-url]="tabUrl(entry)" [attr.data-tab-name]="entry.tab" (click)="go(entry)">
                 <span class="glyph"><app-icon [name]="entry.icon" [size]="18"/></span>
                 <span class="copy"><strong>{{ entry.label }}</strong><small>{{ entry.hint }}</small></span>
                 @if (index() === i) { <span class="return" aria-hidden="true">↵</span> }
@@ -73,7 +77,7 @@ const normalize = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '
         </div>
         @if (busy()) { <p role="status">Gegevens ophalen…</p> }
         @if (incomplete()) { <p role="status">Niet alle gegevens zijn beschikbaar. <button (click)="load()">Opnieuw</button></p> }
-        <footer><span>↑ ↓ &nbsp; Kiezen &nbsp; · &nbsp; ↵ &nbsp; Openen</span><span>★ &nbsp; Vastmaken</span></footer>
+        <footer><span>↑ ↓ &nbsp; Kiezen &nbsp; · &nbsp; ↵ &nbsp; Openen &nbsp; · &nbsp; ⌘ ↵ &nbsp; In een tabblad</span><span>★ &nbsp; Vastmaken</span></footer>
       </div>
     </dialog>
   `,
@@ -155,15 +159,15 @@ export class WorkspaceSearch {
     }
     if (sales) for (const { order: o } of sales) {
       if (o.id) rows.push({ group: 'Orders', label: o.number || 'Verkoop #' + o.id, hint: names.get(o.customerId ?? -1) || 'Verkoop',
-        terms: 'verkoop ' + o.id, icon: 'sales', url: '/sales/' + o.id });
+        terms: 'verkoop ' + o.id, icon: 'sales', url: '/sales/' + o.id, tab: [names.get(o.customerId ?? -1), o.number].filter(Boolean).join('\n') });
     }
     if (purchases) for (const { order: o } of purchases) {
       if (o.id) rows.push({ group: 'Orders', label: o.number || 'Inkoop #' + o.id, hint: o.alias || 'Inkoop',
-        terms: 'inkoop ' + o.id, icon: 'purchase', url: '/purchasing/' + o.id });
+        terms: 'inkoop ' + o.id, icon: 'purchase', url: '/purchasing/' + o.id, tab: containerTab(o) });
     }
     if (products) for (const p of products) {
       if (p.id) rows.push({ group: 'Producten', label: p.name, hint: [p.sku, p.colour].filter(Boolean).join(' · ') || 'Product',
-        terms: p.canonicalBarcode ?? '', icon: 'products', url: '/products/' + p.id });
+        terms: p.canonicalBarcode ?? '', icon: 'products', url: '/products/' + p.id, tab: productTab(p) });
     }
     return rows;
   }
@@ -178,13 +182,21 @@ export class WorkspaceSearch {
     if (event.isComposing || !(event.target instanceof HTMLInputElement)) return;
     const items = this.results();
     if (!items.length) return;
-    if (event.key === 'Enter') { event.preventDefault(); this.go(items[this.index()] ?? items[0]); return; }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      const entry = items[this.index()] ?? items[0], url = this.tabUrl(entry);
+      if (!((event.metaKey || event.ctrlKey) && url && this.space.openTab(url, entry.tab, event.shiftKey))) this.go(entry);
+      else this.dialog().nativeElement.close();
+      return;
+    }
     const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
     if (!step) return;
     event.preventDefault();
     this.index.set((this.index() + step + items.length) % items.length);
     document.getElementById('match-' + this.index())?.scrollIntoView({ block: 'nearest' });
   }
+  /** Something to look at can wait in a tab; 'Nieuwe …' and the light switch are done at once. */
+  tabUrl(entry: Entry): string | null { return entry.url === '#mode' || entry.hint === 'Aanmaken' ? null : entry.url; }
   go(entry: Entry): void {
     this.dialog().nativeElement.close();
     if (entry.url === '#mode') this.theme.setAppearance(this.theme.dark() ? 'light' : 'dark');

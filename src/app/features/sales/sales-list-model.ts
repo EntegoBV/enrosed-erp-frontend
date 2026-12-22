@@ -293,12 +293,16 @@ export function salesTone(cls: string | null | undefined): string {
 
 /** One fact on the line under the status pill; cls is a status class ('' = plain muted text). */
 export interface LinePart { text: string; cls: string }
+/** What a task never pushes out of a row: a day that has passed, an order the customer changed or cancelled. */
+export function alwaysShown(part: LinePart | null): boolean { return !!part && (part.cls === 'danger' || part.text.toLowerCase().includes('gewijzigd')); }
 
 /** What the status line knows of a row; the component reads it from the row and the quote-status helpers. */
 export interface StatusFacts {
   order: Pick<SalesOrder, 'docType' | 'status' | 'validUntil' | 'invoiceDueDate'>;
   /** A quote that has its invoice. */
   invoiced: boolean;
+  /** Past the last day a quote is valid. */
+  expired: boolean;
   remainingEur: number;
   overdue: boolean;
   webOrder: boolean;
@@ -313,9 +317,9 @@ export interface StatusFacts {
 }
 
 /**
- * The status line: 'geldig tot' on a sent offer, 'vervalt' on an issued
- * invoice with money open (danger once past), the website facts, the
- * delivery and what is not available.
+ * The status line: 'geldig tot' on a sent offer and 'vervalt' on an issued
+ * invoice with money open ('verliep' and 'verviel', in danger, once past), the
+ * website facts, the delivery and what is not available.
  */
 export function statusParts(facts: StatusFacts): LinePart[] {
   const parts: LinePart[] = [];
@@ -323,11 +327,11 @@ export function statusParts(facts: StatusFacts): LinePart[] {
   const type = docTypeOf(order);
   const valid = day(order.validUntil);
   if (type === 'OFFERTE' && !facts.invoiced && (order.status === 'VERZONDEN' || order.status === 'BEKEKEN') && valid) {
-    parts.push({ text: `geldig tot ${valid}`, cls: '' });
+    parts.push({ text: `${facts.expired ? 'verliep' : 'geldig tot'} ${valid}`, cls: facts.expired ? 'danger' : '' });
   }
   const due = day(order.invoiceDueDate);
   if (type === 'FACTUUR' && due && facts.remainingEur > 0 && ['VERZONDEN', 'UITGEREIKT', 'BEKEKEN'].includes(order.status)) {
-    parts.push({ text: `vervalt ${due}`, cls: facts.overdue ? 'danger' : '' });
+    parts.push({ text: `${facts.overdue ? 'verviel' : 'vervalt'} ${due}`, cls: facts.overdue ? 'danger' : '' });
   }
   if (facts.webOrder) {
     parts.push({ text: 'Websitebestelling', cls: '' });

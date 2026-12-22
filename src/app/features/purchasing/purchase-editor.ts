@@ -83,6 +83,7 @@ import { FilePicker } from '../../shared/file-picker';
 import { MediaApi } from '../../core/api/media-api';
 import { MediaAssetSummary } from '../../core/api/media-models';
 import { Diary } from './diary';
+import { brusselsToday } from '../../shared/product-incoming';
 import { ProductDraft } from '../../shared/product-picker';
 import { ProductPicker } from '../../shared/product-picker';
 import { DateField } from '../../shared/date-field';
@@ -144,6 +145,7 @@ import { PurchaseStepConfirmSheet } from './purchase-step-confirm-sheet';
 import { TrackingReferenceHint } from './tracking-reference-hint';
 import { imageAsPdf, isInvoiceKind } from '../../shared/image-to-pdf';
 import { openSeenEur } from '../../shared/bank-open';
+import { patchDraft } from '../../shared/patch-draft';
 
 /**
  * Landed-cost calculation of a container.
@@ -1191,7 +1193,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
             <!-- The product under the title: a long name wraps here instead of being cut in the sheet's head. -->
             @if (issueLine()?.productName; as name) { <p class="mpo-sheet__lead">{{ name }}</p> }
             <div class="mpo-sheet__seg"><app-segmented variant="ios" label="Wat is er aan de hand?" [options]="issueKinds" [value]="report.kind"
-                                                       (changed)="issue.set({ ...report, kind: $event === 'SHORT' ? 'SHORT' : 'DAMAGED' })" /></div>
+                                                       (changed)="patchDraft(issue, { kind: $event === 'SHORT' ? 'SHORT' : 'DAMAGED' })" /></div>
             <div class="ios-group">
               <label class="ios-cell mpo-field-row" for="issue-qty">
                 <span class="ios-cell__body"><span class="ios-cell__title">Aantal stuks</span></span>
@@ -1202,7 +1204,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
             <section class="ios-section">
               <div class="ios-section__head"><h2><label for="issue-note">Wat was er mis?</label></h2></div>
               <div class="ios-group"><textarea class="mpo-note" id="issue-note" rows="2" placeholder="bijv. glazen stolpen gebarsten, binnendoos te dun"
-                        [ngModel]="report.note" (ngModelChange)="issue.set({ ...report, note: $event })"></textarea></div>
+                        [ngModel]="report.note" (ngModelChange)="patchDraft(issue, { note: $event })"></textarea></div>
               <p class="ios-section__foot">Blijft bij het product staan en komt als waarschuwing op de volgende leveranciersorder.</p>
             </section>
             @if (issueLine(); as line) {
@@ -1247,7 +1249,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
           [inspectionOffered]="payingInspectionOffered()" [payeePaymentCount]="payingPayeeCount()" [termStanding]="payingTermStanding()"
           [alsoState]="alsoState()" [supplierId]="data.order.supplierId ?? null" [orderName]="containerName(data.order)" [orderNumber]="data.order.number" [lineShares]="payingLineShares()"
           (alsoLoad)="loadAlso(data.order.id, data.order.supplierId ?? null, pay.payee)"
-          (patch)="paying.set({ ...pay, ...$event })" (amountInput)="setPaymentAmount($event)" (amountEurInput)="setPaymentAmountEur($event)" (payeeChange)="setPaymentPayee($event)"
+          (patch)="patchDraft(paying, $event)" (amountInput)="setPaymentAmount($event)" (amountEurInput)="setPaymentAmountEur($event)" (payeeChange)="setPaymentPayee($event)"
           (partInput)="setPaymentPart($event.part, $event.raw)" (confirm)="confirmPayment()" (cancel)="closePayment()" (remove)="removeEditing($event)"
           (originChanged)="refreshPaymentState()" (split)="splitFromSheet($event.line, $event.paymentId)" (unlinkLine)="unlinkSheetLine($event)" (removeProof)="removeSheetProof($event)" (removePart)="removeSheetPart($event)" (openDocument)="openDocumentFile({ documentId: $event, name: null })" />
       }
@@ -1268,7 +1270,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
         @if (settlePayee(); as payee) {
           <app-purchase-settle-sheet [draft]="settle" [payee]="payee" [carriers]="settleCarrierOptions().options"
             [canonical]="!!paymentLedger()?.canonical" [busy]="payingBusy()"
-            (scope)="setSettleScope($event.scope, $event.due)" (carrier)="settling.set({ ...settle, paymentId: $event })"
+            (scope)="setSettleScope($event.scope, $event.due)" (carrier)="patchDraft(settling, { paymentId: $event })"
             (confirm)="confirmSettle()" (undo)="settling.set(null); requestUndoSettle(settle.payee, settle.scope === 'TERM' ? settle.due : undefined)"
             (cancel)="closeSettle()" (editCarrier)="settling.set(null); requestEdit($event)" />
         }
@@ -1288,19 +1290,19 @@ function storedQuantityUnit(): 'piece' | 'carton' {
               <div class="ios-group">
                 <label class="ios-cell mpo-field-row mpo-field-row--stack" for="doc-kind">
                   <span class="ios-cell__body"><span class="ios-cell__title">Soort</span></span>
-                  <span class="mpo-pick mpo-pick--wide"><select class="mpo-select" id="doc-kind" [ngModel]="doc.kind" (ngModelChange)="addingDocument.set({ ...doc, kind: $event })">
+                  <span class="mpo-pick mpo-pick--wide"><select class="mpo-select" id="doc-kind" [ngModel]="doc.kind" (ngModelChange)="patchDraft(addingDocument, { kind: $event })">
                     @for (kind of documentKindOptions(); track kind.value) { <option [value]="kind.value">{{ kind.label }}</option> }
                   </select><app-icon name="chevron-down" [size]="14" /></span>
                 </label>
                 <label class="ios-cell mpo-field-row mpo-field-row--stack" for="doc-label">
                   <span class="ios-cell__body"><span class="ios-cell__title">Omschrijving</span></span>
                   <input class="mpo-input mpo-input--wide" id="doc-label" placeholder="bijv. KBC 23/08, factuur 2e helft"
-                         [ngModel]="doc.label" (ngModelChange)="addingDocument.set({ ...doc, label: $event })" />
+                         [ngModel]="doc.label" (ngModelChange)="patchDraft(addingDocument, { label: $event })" />
                 </label>
                 @if (doc.kind === 'PAYMENT_PROOF' && (payments() ?? []).length) {
                   <label class="ios-cell mpo-field-row mpo-field-row--stack" for="doc-payment">
                     <span class="ios-cell__body"><span class="ios-cell__title">Hoort bij betaling</span></span>
-                    <span class="mpo-pick mpo-pick--wide"><select class="mpo-select" id="doc-payment" [ngModel]="doc.paymentId ?? ''" (ngModelChange)="addingDocument.set({ ...doc, paymentId: $event ? +$event : null })">
+                    <span class="mpo-pick mpo-pick--wide"><select class="mpo-select" id="doc-payment" [ngModel]="doc.paymentId ?? ''" (ngModelChange)="patchDraft(addingDocument, { paymentId: $event ? +$event : null })">
                       <option value="">— geen —</option>
                       @for (payment of payments() ?? []; track payment.id) {
                         <option [value]="payment.id">{{ paymentOptionLabel(payment) }}</option>
@@ -1315,12 +1317,12 @@ function storedQuantityUnit(): 'piece' | 'carton' {
               <div class="ios-section__head"><h2>@if (doc.kind === 'PAYMENT_PROOF') { Betaalbewijs } @else { <label for="doc-file">Bestand</label> }</h2></div>
               @if (doc.kind === 'PAYMENT_PROOF') {
                 <div class="mpo-docpick"><app-payment-proof-picker [files]="doc.files ?? []" [maxFiles]="proofSlots(doc.paymentId)" [disabled]="uploadingDocument()"
-                  (filesChange)="addingDocument.set({ ...doc, files: $event, file: null })" /></div>
+                  (filesChange)="patchDraft(addingDocument, { files: $event, file: null })" /></div>
               } @else {
                 <div class="ios-group mpo-docpick">
                   <div class="doc-source">
                     <input class="input" id="doc-file" type="file" accept=".pdf,.jpg,.jpeg,.png,.xlsx,.xls,.doc,.docx,.csv"
-                           (change)="addingDocument.set({ ...doc, file: $any($event.target).files?.[0] ?? null })" />
+                           (change)="patchDraft(addingDocument, { file: $any($event.target).files?.[0] ?? null })" />
                     <button class="btn" type="button" (click)="libraryOpen.set(true)">Uit bibliotheek</button>
                   </div>
                 </div>
@@ -1339,7 +1341,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
 
       @if (firstInstalmentPrompt(); as first) {
         <app-purchase-first-instalment-sheet [prompt]="first" [supplierName]="supplierName()" [busy]="payingBusy()" [eurOf]="invoiceEurOf"
-          (patch)="firstInstalmentPrompt.set({ ...first, ...$event })" (amountInput)="setFirstPaymentAmount($event)"
+          (patch)="patchDraft(firstInstalmentPrompt, $event)" (amountInput)="setFirstPaymentAmount($event)"
           (confirm)="confirmFirstInstalment()" (dismiss)="firstInstalmentPrompt.set(null)" />
       }
 
@@ -1352,7 +1354,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
               <div class="ios-group">
                 <div class="ios-cell mpo-field-row">
                   <span class="ios-cell__body"><label class="ios-cell__title" for="rc-date">Ontvangen op</label></span>
-                  <app-date-field fieldId="rc-date" [value]="draft.receivedOn ?? ''" (valueChange)="receiving.set({ ...draft, receivedOn: $event })" />
+                  <app-date-field fieldId="rc-date" [value]="draft.receivedOn ?? ''" (valueChange)="patchDraft(receiving, { receivedOn: $event })" />
                 </div>
               </div>
               <p class="ios-section__foot">Standaard vandaag; pas aan als de container eerder binnenkwam. Vul per product in wat er werkelijk in de container zat. Staat alles zoals
@@ -1421,7 +1423,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                 @if (remainingEur() > 0.005) {
                   <label class="ios-cell mpo-field-row">
                     <span class="ios-cell__body"><span class="ios-cell__title mpo-wrap">Na ontvangst de slotbetaling van <b>{{ remainingEur() | eur }}</b> controleren en een banktransactie kiezen</span></span>
-                    <input class="ios-switch" type="checkbox" role="switch" [ngModel]="draft.finalPayment" (ngModelChange)="receiving.set({ ...draft, finalPayment: $event })" />
+                    <input class="ios-switch" type="checkbox" role="switch" [ngModel]="draft.finalPayment" (ngModelChange)="patchDraft(receiving, { finalPayment: $event })" />
                   </label>
                 }
               </div>
@@ -1431,7 +1433,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
             <section class="ios-section">
               <div class="ios-section__head"><h2><label for="rc-note">Opmerking bij de ontvangst</label></h2></div>
               <div class="ios-group"><textarea class="mpo-note" id="rc-note" rows="2" [ngModel]="draft.note"
-                        (ngModelChange)="receiving.set({ ...draft, note: $event })"
+                        (ngModelChange)="patchDraft(receiving, { note: $event })"
                         placeholder="Bijv. doos 3 nat aangekomen, foto's gemaild naar leverancier"></textarea></div>
               <p class="ios-section__foot">Komt met de datum in de notitie van de order; tekorten en schade worden er automatisch bij gezet.</p>
             </section>
@@ -1441,7 +1443,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                 <label class="ios-cell mpo-field-row">
                   <span class="ios-cell__body"><span class="ios-cell__title mpo-wrap">Meteen bijboeken op {{ receivingLocationName(data.order.receivingLocationId) }}</span>
                     <span class="ios-cell__sub mpo-wrap">Ontvangen min beschadigd gaat in de voorraad. Uit: later via "Voorraad bijboeken".</span></span>
-                  <input class="ios-switch" type="checkbox" role="switch" [ngModel]="draft.bookStock" (ngModelChange)="receiving.set({ ...draft, bookStock: $event })" />
+                  <input class="ios-switch" type="checkbox" role="switch" [ngModel]="draft.bookStock" (ngModelChange)="patchDraft(receiving, { bookStock: $event })" />
                 </label>
               </div>
             </section>
@@ -1509,6 +1511,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
   `]
 })
 export class PurchaseEditor {
+  readonly patchDraft = patchDraft;
   /** One name for the container in sales texts: alias, else number. */
   readonly containerName = containerName;
   /** A series' landed figure per unit: one figure, or the range of its variants (F17). */
@@ -2854,7 +2857,7 @@ export class PurchaseEditor {
       amount: capped > 0 ? Math.round(capped * 100) / 100 : null,
       amountInput: amountInputText(Math.round(capped * 100) / 100),
       currency: 'EUR',
-      paidOn: new Date().toISOString().slice(0, 10),
+      paidOn: brusselsToday(),
       label: label ?? (payee === 'SUPPLIER' ? (rest > 0.005 && this.paidTotalEur() > 0 ? 'Saldo' : '')
         : payee === 'LOGISTICS' ? 'Douane & transport' : payee === 'SEPARATE' ? 'Inspectie' : ''),
       payee,
@@ -4223,7 +4226,7 @@ export class PurchaseEditor {
     const first = this.plannedInstalments().find((step) => step.state === 'due');
     if (!first) return;
     this.firstInstalmentPrompt.set({ label: first.label, amount: first.amount, amountInput: amountInputText(first.amount), due: first.due, currency: 'EUR',
-      paidOn: new Date().toISOString().slice(0, 10), files: [] });
+      paidOn: brusselsToday(), files: [] });
   }
 
   async confirmFirstInstalment(): Promise<void> {

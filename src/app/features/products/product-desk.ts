@@ -21,6 +21,7 @@ import { StockBookingSheet } from './stock-booking-sheet';
 import { ProductChannelPrice } from './product-channel-price';
 import { ProductCustomerPrices } from './product-customer-prices';
 import { StockMovementSource } from './stock-movement-source';
+import { productTab } from '../../shared/product-tab';
 import { ProductBatchSheet } from './product-batch-sheet';
 import type { PriceRow } from './product-price-build';
 
@@ -60,7 +61,7 @@ interface IssueGroup { key: string; label: string; action: string; link: unknown
   ],
   template: `
     @if (product(); as product) {
-      <app-page-header [title]="product.name" [subtitle]="deskSubtitle()" [showBell]="false">
+      <app-page-header [title]="product.name" [tabName]="productTab(product)" [subtitle]="deskSubtitle()" [showBell]="false">
         @if (variantNeighbours(); as around) {
           <span class="product-nav" role="group" aria-label="Producten en kleurvarianten">
             <a class="product-nav__btn" [class.product-nav__btn--off]="!around.previous" data-step="previous"
@@ -863,6 +864,7 @@ interface IssueGroup { key: string; label: string; action: string; link: unknown
   encapsulation: ViewEncapsulation.None,
 })
 export class ProductDesk extends ProductView {
+  readonly productTab = productTab;
   /** From 1200 px the cards stand in two self-stacking columns. */
   readonly twoColumns = mediaSignal('(min-width: 1200px)');
   readonly descriptionOpen = signal(false);

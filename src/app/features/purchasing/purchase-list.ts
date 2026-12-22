@@ -1,4 +1,5 @@
 import { DuoCanvas } from '../../core/platform/duo-canvas';
+import { Workspace } from '../../core/platform/workspace';
 import { QuickAdd } from '../../shared/quick-add';
 import { ActivatedRoute, type ParamMap } from '@angular/router';
 import { TEMPORARY_DELETION_NOTICE } from '../../shared/deleted-item-notice';
@@ -18,22 +19,28 @@ import {
 } from '../../core/api/geo';
 import { escapeHtml, Sheet, Ui } from '../../shared/ui';
 import { Skeleton } from '../../shared/skeleton';
-import { OrderRegister, OrderRegisterPreview, OrderRegisterTools, type RegisterPreview } from '../../shared/order-register';
+import {
+  OrderRegister, OrderRegisterBar, OrderRegisterColumn, OrderRegisterFoot, OrderRegisterPreview, OrderRegisterStyles, OrderRegisterTools,
+  REGISTER_DOCK_MIN_PX, REGISTER_ONE_ROW_MIN_PX, rowsFillPanel, walkRows, wholeParts, type RegisterFigure, type RegisterPreview, type RegisterView,
+} from '../../shared/order-register';
 import { Icon } from '../../shared/icon';
 import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
 import type { MenuPoint } from '../../shared/context-menu-position';
 import { LOAD_ERROR_FALLBACK, LoadError } from '../../shared/load-error';
 import { keyContext } from '../../shared/key-context';
+import { partyMark, type PartyMark } from '../../shared/party-mark';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
+import { drawerUnderHeader, elementWidth } from '../../shared/workspace-layout';
 import { containerPayables } from '../finance/payables';
-import { containerName, containerNumberHint } from './container-name';
+import { containerName, containerNumberHint, containerTab } from './container-name';
 import { PurchasePreviewCargo, PurchasePreviewPhotos, PurchasePreviewRoute } from './purchase-list-preview';
 import {
-  fillTone, groupSums, keepEuro, listPayments, matchesQuery, nextArrival, planningLine, sectionHint, shortSupplier, stageSections, statusLine,
-  supplierMark, type ListPayment, type StageKey,
+  fillTone, groupSums, isPaymentReason, keepEuro, listPayments, matchesQuery, nextArrival, planningLine, sectionHint, shortSupplier, stageSections, statusLine,
+  type ListPayment, type StageKey,
 } from './purchase-list-model';
 import { CbmPipe, DateNlPipe, EurPipe, NumPipe, formatEur } from '../../shared/pipes';
+import { centUp } from '../../shared/money';
 import { messageOf } from '../../core/api/errors';
 import { SupplierAddress } from '../../shared/supplier-address';
 import { Auth } from '../../core/api/auth';
@@ -84,13 +91,14 @@ function purchaseRegisterFilters(value: unknown): PurchaseRegisterFilters | null
 @Component({
   selector: 'app-purchase-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.rg-two-rows]': 'twoRows()' },
   providers: [PurchasePreviewPhotos],
   imports: [QuickAdd, RouterLink, FormsModule, NgTemplateOutlet, PageHeader, Sheet, Skeleton, SupplierAddress, Icon, Segmented, ContextMenu, LoadError, PurchaseListStyles,
-            OrderRegisterTools, OrderRegisterPreview, EurPipe, NumPipe, CbmPipe, DateNlPipe, PurchasePreviewCargo, PurchasePreviewRoute],
+            OrderRegisterStyles, OrderRegisterBar, OrderRegisterColumn, OrderRegisterFoot, OrderRegisterTools, OrderRegisterPreview, EurPipe, NumPipe, CbmPipe, DateNlPipe, PurchasePreviewCargo, PurchasePreviewRoute],
   template: `
-    <app-purchase-list-styles />
+    <app-order-register-styles hidden /><app-purchase-list-styles />
     <app-page-header title="Inkoop" [large]="sideBySide() ? false : undefined"
-                     [subtitle]="desktop.active() ? deskSubtitle() : sideBySide() ? '' : phoneCaption()" [host]="hostPage" (hostAction)="hostAction($event)">
+                     [subtitle]="desktop.active() || sideBySide() ? '' : phoneCaption()" [host]="hostPage" (hostAction)="hostAction($event)">
       @if (desktop.active()) {
         <app-segmented class="pl-tabs" label="Werklijst of archief" semantics="tabs" [options]="tabOptions()"
                        [value]="archiveTab() ? 'archive' : 'active'" (changed)="showArchive($event === 'archive')" />
@@ -141,74 +149,52 @@ function purchaseRegisterFilters(value: unknown): PurchaseRegisterFilters | null
     </ng-template>
 
     @if (desktop.active()) {
-      <div class="content pl register-workspace" [class.register-workspace--compact]="register.settings().compact">
-        <!-- Up to three tiles that filter the list; only once the list is known (no false '€ 0'). -->
-        @if (ready() && pile().length) {
-          @let tile = quick();
-          <div class="pl-tiles" role="group" aria-label="Snelfilters">
-            <button class="pl-tile" type="button" [class.pl-tile--warn]="tile.nowEur > 0" [attr.aria-pressed]="statusFilter() === 'DUE'"
-                    [disabled]="!tile.due && statusFilter() !== 'DUE'" (click)="toggleQuick('DUE')">
-              <span class="pl-tile__label">Nu te betalen</span>
-              <span class="pl-tile__value">{{ tile.nowEur | eur: 0 }}</span>
-              @if (tile.laterEur > 0) { <span class="pl-tile__sub">{{ tile.laterEur | eur: 0 }} later</span> }
-            </button>
-            <button class="pl-tile" type="button" [attr.aria-pressed]="statusFilter() === 'ONDERWEG'"
-                    [disabled]="!tile.onderweg && statusFilter() !== 'ONDERWEG'" (click)="toggleQuick('ONDERWEG')">
-              <span class="pl-tile__label">Onderweg</span>
-              <span class="pl-tile__value">{{ tile.onderweg }} <small>container{{ tile.onderweg === 1 ? '' : 's' }}</small></span>
-              @if (tile.next) { <span class="pl-tile__sub">aankomst {{ tile.next }}</span> }
-            </button>
-            @if (tile.attention > 0 || statusFilter() === 'ATTENTION') {
-              <button class="pl-tile pl-tile--warn" type="button" [attr.aria-pressed]="statusFilter() === 'ATTENTION'" (click)="toggleQuick('ATTENTION')">
-                <span class="pl-tile__label">Actie vereist</span>
-                <span class="pl-tile__value">{{ tile.attention }}</span>
-              </button>
-            }
-          </div>
-        }
-
-        <ng-container *ngTemplateOutlet="registerTools" />
-        @if (loadError(); as error) {
-          <div class="wk-card"><app-load-error [message]="error" [busy]="loading()" (retry)="reload()" /></div>
-        } @else if (loading()) {
-          <div class="wk-card pl-card" role="status" aria-label="Inkooporders laden"><app-skeleton kind="table" [rows]="8" /></div>
-        } @else if (!sections().length) {
-          <div class="wk-card">
+      <div class="content rg" [class.rg--docked]="panelRow() && docked()">
+        <div class="wk-card rg-card">
+          <app-order-register-bar [views]="views()" [settings]="register.settings()" [saved]="register.saved() !== null"
+                                  [panel]="panelOpen()" (panelChange)="showPanel($event)" (viewPicked)="pickView($event)" (settingsChange)="register.update($event)" (applySaved)="applyRegisterFilters()"
+                                  (saveCurrent)="saveRegisterFilters()" (removeSaved)="register.save(null)" />
+          @if (loadError(); as error) {
+            <app-load-error [message]="error" [busy]="loading()" (retry)="reload()" />
+          } @else if (loading()) {
+            <app-skeleton kind="table" [rows]="8" role="status" aria-label="Inkooporders laden" />
+          } @else if (!sections().length) {
             <ng-container *ngTemplateOutlet="emptyState" />
-          </div>
-        } @else {
-          <div class="wk-card pl-card">
-            <div class="wk-table pl-table" role="table" [attr.aria-label]="archiveTab() ? 'Archief' : 'Inkooporders'">
+          } @else {
+            <div class="wk-table rg-table" role="table" [attr.aria-label]="archiveTab() ? 'Archief' : 'Inkooporders'">
               <div class="wk-thead" role="row">
-                <span class="wk-th" role="columnheader">Container</span>
-                <span class="wk-th pl-col-lading" role="columnheader">Lading</span>
-                <span class="wk-th" role="columnheader">Planning</span>
-                <span class="wk-th" role="columnheader">Betaling</span>
-                <span class="wk-th wk-th--num" role="columnheader">Totaal geland</span>
+                <span class="wk-th" registerColumn="name" [register]="register">Container</span>
+                <span class="wk-th rg-away" role="columnheader">Lading</span>
+                <span class="wk-th" registerColumn="planning" [register]="register">Planning</span>
+                <span class="wk-th" registerColumn="due" [register]="register">Betaling</span>
+                <span class="wk-th wk-th--num" registerColumn="amount" [register]="register" title="Totaal geland">Geland</span>
                 <span class="wk-th" role="columnheader"><span class="sr-only">Acties</span></span>
               </div>
               @for (section of sections(); track section.key) {
                 @let shut = isFolded(section.key);
                 <!-- The whole head folds and unfolds; the button is its keyboard way in (its click bubbles here). -->
                 @if (register.settings().grouped) {
-                <div class="wk-group pl-group" role="row" [class.pl-group--fold]="canFold()" (click)="canFold() && toggleFold(section.key)">
-                  <span class="wk-group__label" role="rowheader">
-                    @if (canFold()) {
-                      <button class="wk-group__toggle" type="button" [attr.aria-expanded]="!shut"
-                              [attr.aria-label]="(shut ? 'Toon ' : 'Verberg ') + section.label"><app-icon name="chevron-down" [size]="14" /></button>
-                    }
-                    <span class="pl-group__name">{{ section.label }}</span>
-                    <span class="wk-group__count">· {{ section.rows.length }}</span>
-                    @if (section.hint) { <span class="pl-group__hint" [class.pl-warn]="section.hintWarn">{{ section.hint }}</span> }
-                    @if (section.nowEur > 0) { <span class="pl-group__sum pl-warn pl-nw">{{ section.nowEur | eur: 0 }} nu te betalen</span> }
-                  </span>
-                </div>
-}
+                  <div class="rg-group" role="row" [class.rg-group--fold]="canFold()" (click)="canFold() && toggleFold(section.key)">
+                    <span class="rg-group__label" role="rowheader">
+                      @if (canFold()) {
+                        <button class="rg-group__fold" type="button" [attr.aria-expanded]="!shut"
+                                [attr.aria-label]="(shut ? 'Toon ' : 'Verberg ') + section.label"><app-icon name="chevron-down" [size]="14" /></button>
+                      }
+                      <b>{{ section.label }}</b>
+                      <span class="rg-group__count">{{ section.rows.length }}</span>
+                      @if (section.hint && (shut || section.hintWarn)) { <span class="rg-group__hint" [class.rg-warn]="section.hintWarn">{{ section.hint }}</span> }
+                    </span>
+                    @if (section.nowEur > 0) { <span class="rg-group__due rg-warn" role="cell">{{ section.nowEur | eur: 0 }} nu</span> }
+                    @if (section.totalEur > 0) { <span class="rg-group__total" role="cell">{{ section.totalEur | eur: 0 }}</span> }
+                  </div>
+                }
                 @if (!shut) {
                   @for (row of section.rows; track row.order.id) {
                     @let pay = paymentOf(row);
                     @let mark = markOf(row.order.supplierId);
-                    <div class="swipe pl-swipe" role="none"
+                    @let totals = row.costing.totals;
+                    @let fill = fillOf(row);
+                    <div class="swipe pl-swipe rg-line" role="none"
                          [animate.leave]="leavingId() === row.order.id ? 'mo-leave' : ''"
                          [class.swipe--open]="rowOpenSide(row.order.id) === 'end'"
                          [class.swipe--open-start]="rowOpenSide(row.order.id) === 'start'"
@@ -223,7 +209,8 @@ function purchaseRegisterFilters(value: unknown): PurchaseRegisterFilters | null
                         </svg>
                         <span>{{ row.order.archivedAt ? 'Terug' : 'Archief' }}</span>
                       </button>
-                      <a class="wk-tr wk-tr--link swipe__row pl-row" role="row" [routerLink]="['/purchasing', row.order.id]" [attr.data-turn-anchor]="'/purchasing/' + row.order.id" [attr.title]="rowTitle(row)"
+                      <a class="wk-tr wk-tr--link swipe__row rg-row" role="row" [routerLink]="['/purchasing', row.order.id]" [attr.data-turn-anchor]="'/purchasing/' + row.order.id"
+                         [attr.data-register-row]="row.order.id" [attr.data-tab-name]="containerTab(row.order)" [attr.aria-selected]="panelRow() ? panelRow() === row : null" [attr.title]="rowTip(row)"
                          (pointerdown)="startSwipe($event, row)"
                          (pointermove)="moveSwipe($event, row)"
                          (pointerup)="finishSwipe($event, row)"
@@ -231,43 +218,54 @@ function purchaseRegisterFilters(value: unknown): PurchaseRegisterFilters | null
                          (wheel)="wheelSwipe($event, row)"
                          (contextmenu)="openRowMenu($event, row)"
                          (dragstart)="$event.preventDefault()"
-                         (keydown.space)="$event.preventDefault(); showPreview(row)"
-           (click)="blockWhenSwiped($event)"
+                         (keydown.space)="$event.preventDefault(); togglePreview(row)"
+                         (click)="blockWhenSwiped($event)"
                          (keydown)="rowKey($event, row)">
-                        <span class="wk-td wk-td--wrap pl-cell" role="cell">
-                          <b class="pl-name">{{ containerName(row.order) }}</b>
-                          <span class="pl-sub pl-who"><span class="pl-mark" aria-hidden="true" [style.background]="mark.color">{{ mark.initials }}</span><span class="pl-who__name">{{ shortSupplier(supplierName(row.order.supplierId)) }}</span>@if (poHint(row); as po) {<span class="pl-po"> · <span class="pl-nw">{{ po }}</span></span>}@if (row.order.partnerCustomerId != null) { <span class="pl-tag">Partner</span> }<span class="pl-lading-inline"> · <span class="pl-nw">{{ shortContainer(row.order.containerType) }}</span>@if (fillOf(row); as fill) { · <span [class]="'pl-fill pl-fill--' + fill.tone">{{ fill.pct | num: 0 }} %</span> }</span></span>
+                        <span class="rg-who" role="cell">
+                          <span class="rg-mark" aria-hidden="true" [style.--mark]="mark.color">{{ mark.initials }}</span>
+                          <span class="rg-who__text">
+                            <b class="rg-name">{{ containerName(row.order) }}</b>
+                            <!-- The PO number where there is room for it, and always when two containers here have the same name. -->
+                            @let po = poHint(row);
+                            @let twin = !!po && twins().has(containerName(row.order));
+                            <span class="rg-sub rg-parts">@if (twin) { <span class="rg-narrow">{{ po }}</span> }<span>@if (twin) { <span class="rg-narrow">· </span> }{{ shortSupplier(supplierName(row.order.supplierId)) }}</span>
+                              @if (row.order.partnerCustomerId != null) { <span class="pl-tag">Partner</span> }
+                              @if (po) { <span class="rg-wide">· {{ po }}</span> }</span>
+                            <span class="rg-sub rg-small">{{ shortContainer(row.order.containerType) }} · @if (!totals.cartons) { nog leeg } @else if (fill) { <span class="rg-fill__pct" [class]="'rg-fill--' + fill.tone">{{ fill.pct | num: 0 }} %</span> } @else { {{ totals.cbm | cbm }} }</span>
+                          </span>
                         </span>
-                        <span class="wk-td wk-td--wrap pl-cell pl-col-lading" role="cell">
-                          <span class="pl-main"><span class="pl-nw">{{ shortContainer(row.order.containerType) }}</span> · <span class="pl-nw">{{ row.costing.totals.cartons | num }} dozen</span></span>
-                          <span class="pl-sub"><span class="pl-nw">{{ row.costing.totals.cbm | cbm }}</span>@if (fillOf(row); as fill) { · <span [class]="'pl-fill pl-fill--' + fill.tone">{{ fill.pct | num: 0 }} %</span> }</span>
-                        </span>
-                        <span class="wk-td wk-td--wrap pl-cell" role="cell">
-                          <span class="pl-main pl-plan" [class.pl-muted]="row.order.status === 'CONCEPT'">{{ planningOf(row) }}</span>
-                          @if (row.order.status === 'ONTVANGEN' && row.order.stockBooked === false) { <span class="pl-sub pl-warn">nog bij te boeken</span> }
-                        </span>
-                        <span class="wk-td wk-td--wrap pl-cell" role="cell">
-                          @switch (pay?.state) {
-                            @case ('due') { <span class="pl-main pl-warn pl-nw">{{ pay!.nowEur | eur: 0 }} nu</span>@if (pay!.laterEur > 0) { <span class="pl-sub pl-nw">{{ pay!.laterEur | eur: 0 }} later</span> } }
-                            @case ('later') { <span class="pl-main">Niets nu</span><span class="pl-sub pl-nw">{{ pay!.laterEur | eur: 0 }} later</span> }
-                            @case ('paid') { <span class="pl-main pl-ok">Alles betaald</span> }
-                            @case ('concept') { <span class="pl-main pl-muted">—</span> }
-                            @default { <span class="pl-main pl-muted">—</span> }
+                        <span class="rg-cell rg-away" role="cell">
+                          @if (totals.cartons) {
+                            <span class="rg-fill" [class]="fill ? 'rg-fill--' + fill.tone : ''">{{ shortContainer(row.order.containerType) }}
+                              @if (fill) { <span class="rg-meter rg-wide" aria-hidden="true"><i [style.width.%]="fill.pct > 100 ? 100 : fill.pct"></i></span><span class="rg-fill__pct">{{ fill.pct | num: 0 }} %</span> }
+                            </span>
+                            <span class="rg-sub"><span class="rg-wide">{{ totals.cartons | num }} dozen · </span>{{ totals.cbm | cbm }}</span>
+                          } @else {
+                            <span class="rg-main rg-quiet">{{ shortContainer(row.order.containerType) }}</span>
+                            <span class="rg-sub">nog leeg</span>
                           }
                         </span>
-                        <span class="wk-td wk-td--num pl-total" role="cell">{{ row.costing.totals.totalEur | eur: 0 }}</span>
-                        <span class="wk-td pl-actions-cell" role="cell"></span>
-                        @if (row.attention?.length) {
-                          <span class="pl-attn" [attr.title]="row.attention!.join(' · ')">
-                            <b>{{ row.attention!.length }}</b>
-                            <span>{{ keepEuro(row.attention![0]) }}{{ row.attention!.length > 1 ? ' · +' + (row.attention!.length - 1) : '' }}</span>
-                          </span>
-                        }
+                        <span class="rg-cell" role="cell">
+                          <span class="rg-main" [class.rg-quiet]="row.order.status === 'CONCEPT'">{{ planningOf(row) }}</span>
+                          @if (rowTask(row); as task) { <span class="rg-sub rg-warn">{{ task }}</span> }
+                        </span>
+                        <span class="rg-cell" role="cell">
+                          @switch (pay?.state) {
+                            @case ('due') { <span class="rg-main rg-warn">{{ pay!.nowEur | eur: 0 }} nu</span>@if (pay!.laterEur > 0) { <span class="rg-sub">{{ pay!.laterEur | eur: 0 }} later</span> } }
+                            @case ('later') { <span class="rg-main rg-quiet">{{ pay!.laterEur | eur: 0 }} later</span> }
+                            @case ('paid') { <span class="rg-main rg-ok">betaald</span> }
+                            @default { <span class="rg-main rg-quiet" aria-label="Nog geen betaling">—</span> }
+                          }
+                        </span>
+                        <span class="rg-cell rg-total" role="cell">@if (totals.totalEur) { {{ totals.totalEur | eur: 0 }} } @else { <span class="rg-quiet">—</span> }</span>
+                        <span role="cell"></span>
                       </a>
-                      <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon register-look" type="button" aria-haspopup="dialog"
-                aria-label="Voorvertoning" title="Voorvertoning (spatie)" (click)="showPreview(row)"><app-icon name="eye" [size]="16" /></button>
-        <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon pl-more" type="button" aria-haspopup="menu"
-                              [attr.aria-label]="'Acties voor ' + containerName(row.order)" (click)="openRowMenu($event, row)"><app-icon name="more" [size]="16" /></button>
+                      <span class="rg-acts">
+                        <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon rg-look" type="button" aria-label="In het zijpaneel tonen" title="Zijpaneel (spatie)"
+                                (click)="togglePreview(row)"><app-icon name="eye" [size]="16" /></button>
+                        <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon" type="button" aria-haspopup="menu" [attr.aria-expanded]="rowMenu()?.row === row"
+                                [attr.aria-label]="'Acties voor ' + containerName(row.order)" title="Acties (rechtermuisknop)" (click)="openRowMenu($event, row)"><app-icon name="more" [size]="16" /></button>
+                      </span>
                       @if (row.order.status !== 'ONTVANGEN') {
                         <button class="swipe__delete" type="button" (click)="remove(row.order.id, row.order.number)"
                                 [disabled]="confirming() || deletingOrderId() === row.order.id"
@@ -287,11 +285,19 @@ function purchaseRegisterFilters(value: unknown): PurchaseRegisterFilters | null
                 }
               }
             </div>
-          </div>
+            <app-order-register-foot [count]="footCount()" [narrowed]="!!filterCount() || !!query().trim()" [figures]="footFigures()" (cleared)="clearFilters(); query.set('')" />
+          }
+        </div>
+        @if (panelRow(); as row) {
+          @if (docked()) {
+            <aside class="rg-side po-inspect" aria-label="Inkoopdossier"><ng-container *ngTemplateOutlet="dossier; context: { $implicit: row }" /></aside>
+          } @else {
+            <aside #drawer class="rg-side rg-side--drawer po-inspect" aria-label="Inkoopdossier"><ng-container *ngTemplateOutlet="dossier; context: { $implicit: row }" /></aside>
+          }
         }
       </div>
     } @else {
-      <div class="content pl pl--phone" [class.register-workspace--compact]="register.settings().compact">
+      <div class="content pl pl--phone">
         @if (!sideBySide()) {
           <ng-container *ngTemplateOutlet="phoneTabs" />
         } @else if (hosted) {
@@ -330,53 +336,7 @@ function purchaseRegisterFilters(value: unknown): PurchaseRegisterFilters | null
         }
 
         @if (sideOrder(); as row) {
-          @let detail = sideDetails()!;
-          @let totals = row.costing.totals;
-          @let order = row.order;
-          <aside class="register-side po-inspect" aria-label="Inkoopdossier">
-            <header>
-              <div><h2>{{ detail.title }}</h2><span>{{ statusLabel(order.status) }}</span></div>
-              <p>{{ supplierName(order.supplierId) }} · {{ order.orderDate | dateNl }}</p>
-              <nav aria-label="In dit dossier">
-                @for (view of dossierViews; track view.key) {
-                  <button type="button" [attr.aria-pressed]="dossierTab() === view.key" (click)="dossierTab.set(view.key); resetDossier()">{{ view.name }}</button>
-                }
-              </nav>
-            </header>
-            <div class="po-inspect__body" #dossierScroll tabindex="0" role="region" aria-label="Dossiergegevens">
-              @switch (dossierTab()) {
-                @case ('producten') {
-                  <div class="po-stat"><b>{{ totals.pieces | num }} stuks</b><span>{{ totals.cartons | num }} dozen · {{ totals.cbm | cbm }}</span></div>
-                  @if (row.costing.lines.length) {
-                    <app-purchase-preview-cargo [supplierId]="order.supplierId" [lines]="row.costing.lines" />
-                  } @else { <p>Nog geen producten toegevoegd.</p> }
-                }
-                @case ('betalingen') {
-                  <div class="po-stat"><b>{{ totals.totalEur | eur }}</b><span>Totaal geland</span></div>
-                  @if (paymentOf(row); as pay) {
-                    <div class="po-item">Nu te betalen<b>{{ pay.nowEur | eur }}</b></div>
-                    <div class="po-item">Later<b>{{ pay.laterEur | eur }}</b></div>
-                  }
-                  @for (message of row.attention; track $index) { <p class="po-attention">{{ message }}</p> }
-                  <a class="po-item" [routerLink]="['/purchasing', order.id]" [queryParams]="{tab:'kosten'}">Kosten bekijken <app-icon name="chevron-right" [size]="16"/></a>
-                }
-                @default {
-                  @for (fact of detail.facts; track fact.label) {
-                    @if (fact.label === 'Planning') {
-                      <app-purchase-preview-route [row]="row" [planning]="fact.value" />
-                    } @else {
-                      <div class="po-item"><span>{{ fact.label }}</span><b>{{ fact.value }}</b></div>
-                    }
-                  }
-                  <a class="po-item" [routerLink]="['/purchasing', order.id]" [queryParams]="{tab:'dossier'}">Dossier en documenten <app-icon name="chevron-right" [size]="16" /></a>
-                }
-              }
-            </div>
-            <footer>
-              <a class="btn" [routerLink]="['/purchasing', order.id]" [queryParams]="{tab: dossierTab()}">Openen</a>
-              <a class="btn btn--primary" [routerLink]="['/purchasing', order.id, 'edit']" [queryParams]="{tab: dossierTab()}">Bewerken</a>
-            </footer>
-          </aside>
+          <aside class="register-side po-inspect" aria-label="Inkoopdossier"><ng-container *ngTemplateOutlet="dossier; context: { $implicit: row }" /></aside>
         }
         <ng-container *ngTemplateOutlet="registerTools" />
 
@@ -399,6 +359,59 @@ function purchaseRegisterFilters(value: unknown): PurchaseRegisterFilters | null
         }
       </div>
     }
+
+    <!-- The order beside the list: the Duo's right page and the desk's side panel. -->
+    <ng-template #dossier let-row>
+      @let detail = sideDetails()!;
+      @let totals = row.costing.totals;
+      @let order = row.order;
+      <header>
+        <div>
+          <h2>{{ detail.title }}</h2><span>{{ statusLabel(order.status) }}</span>
+          @if (desktop.active()) { <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon po-close" type="button" aria-label="Zijpaneel sluiten" title="Sluiten (Esc)" (click)="closePanel()"><app-icon name="close" [size]="15" /></button> }
+        </div>
+        <p>@if (poHint(row); as po) { {{ po }} · }{{ supplierName(order.supplierId) }} · {{ order.orderDate | dateNl }}@if (order.partnerCustomerId != null) { <span class="pl-tag">Partner</span> }</p>
+        <nav aria-label="In dit dossier">
+          @for (view of dossierViews; track view.key) {
+            <button type="button" [attr.aria-pressed]="dossierTab() === view.key" (click)="dossierTab.set(view.key); resetDossier()">{{ view.name }}</button>
+          }
+        </nav>
+      </header>
+      <div class="po-inspect__body" #dossierScroll tabindex="0" role="region" aria-label="Dossiergegevens">
+        @switch (dossierTab()) {
+          @case ('producten') {
+            <div class="po-stat"><b>{{ totals.pieces | num }} stuks</b><span>{{ totals.cartons | num }} dozen · {{ totals.cbm | cbm }}</span></div>
+            @if (row.costing.lines.length) {
+              <app-purchase-preview-cargo [supplierId]="order.supplierId" [lines]="row.costing.lines" />
+            } @else { <p>Nog geen producten toegevoegd.</p> }
+          }
+          @case ('betalingen') {
+            <div class="po-stat"><b>{{ totals.totalEur | eur }}</b><span>Totaal geland</span></div>
+            @if (paymentOf(row); as pay) {
+              <div class="po-item">Nu te betalen<b>{{ pay.nowEur | eur }}</b></div>
+              <div class="po-item">Later<b>{{ pay.laterEur | eur }}</b></div>
+            }
+            @for (message of row.attention; track $index) { <p class="po-attention">{{ message }}</p> }
+            <a class="po-item" [routerLink]="['/purchasing', order.id]" [queryParams]="{tab:'kosten'}">Kosten bekijken <app-icon name="chevron-right" [size]="16"/></a>
+          }
+          @default {
+            @if (desktop.active()) { @for (message of row.attention; track $index) { <p class="po-attention">{{ keepEuro(message) }}</p> } }
+            @for (fact of detail.facts; track fact.label) {
+              @if (fact.label === 'Planning') {
+                <app-purchase-preview-route [row]="row" [planning]="fact.value" />
+              } @else {
+                <div class="po-item"><span>{{ fact.label }}</span><b>{{ fact.value }}</b></div>
+              }
+            }
+            <a class="po-item" [routerLink]="['/purchasing', order.id]" [queryParams]="{tab:'dossier'}">Dossier en documenten <app-icon name="chevron-right" [size]="16" /></a>
+          }
+        }
+      </div>
+      <footer>
+        <a class="btn" [routerLink]="['/purchasing', order.id]" [queryParams]="{tab: dossierTab()}">Openen</a>
+        <a class="btn btn--primary" [routerLink]="['/purchasing', order.id, 'edit']" [queryParams]="{tab: dossierTab()}">Bewerken</a>
+      </footer>
+    </ng-template>
 
     <!-- One phone section (Inkoop); the lead section and the rest are placed apart on the open Duo held sideways. -->
     <ng-template #phoneSection let-section>
@@ -451,7 +464,7 @@ function purchaseRegisterFilters(value: unknown): PurchaseRegisterFilters | null
                         <span class="pl-ptitle">{{ containerName(row.order) }}</span>
                         <span class="pl-psub pl-pwho"><span class="pl-mark" aria-hidden="true" [style.background]="mark.color">{{ mark.initials }}</span><span class="pl-pwho__name">{{ shortSupplier(supplierName(row.order.supplierId)) }}</span><span class="pl-pwho__facts">&nbsp;· {{ phoneContainer(row.order.containerType) }}@if (fillOf(row); as fill) { · <span [class]="'pl-fill--' + fill.tone">{{ fill.pct | num: 0 }} %</span> }</span>@if (row.order.partnerCustomerId != null) { <span class="pl-tag">Partner</span> }</span>
                         @if (row.attention?.length) {
-                          <span class="pl-pattn"><b>{{ row.attention!.length }}</b><span>{{ sideBySide() && register.settings().compact ? keepEuro(row.attention![0]) : keepEuro(row.attention!.join(' · ')) }}</span></span>
+                          <span class="pl-pattn"><b>{{ row.attention!.length }}</b><span>{{ keepEuro(row.attention!.join(' · ')) }}</span></span>
                         }
                       </span>
                       <span class="ios-cell__trail pl-ptrail">
@@ -696,6 +709,7 @@ export class PurchaseList {
   }
 
   private readonly canvas = inject(DuoCanvas);
+  private readonly workspace = inject(Workspace);
   private readonly selectedOrderId = signal<number | null>(null);
   readonly sideBySide = computed(() => this.canvas.pose() === 'side');
   readonly dossierViews = [
@@ -705,10 +719,10 @@ export class PurchaseList {
   private readonly dossierScroll = viewChild<ElementRef<HTMLElement>>('dossierScroll');
   resetDossier(): void { this.dossierScroll()?.nativeElement.scrollTo(0, 0); }
   readonly sideOrder = computed(() => {
-    if (!this.sideBySide()) return null;
+    if (!this.sideBySide() && !this.panelOpen()) return null;
     const visible = this.sections().flatMap(section => section.rows);
-    const selected = visible.find(item => item.order.id === this.selectedOrderId()) ?? visible[0];
-    return selected ?? null;
+    return visible.find(item => item.order.id === this.selectedOrderId())
+      ?? this.sections().find(section => !this.isFolded(section.key))?.rows[0] ?? visible[0] ?? null;
   });
   readonly sideDetails = computed(() => {
     const row = this.sideOrder();
@@ -723,9 +737,35 @@ export class PurchaseList {
     this.resetDossier();
   }
 
+  /** The desk shows a row in the side panel, the phone in a sheet. */
   showPreview(row: PurchaseOrderView): void {
-    this.preview.set(this.orderDetails(row));
+    if (!this.desktop.active()) { this.preview.set(this.orderDetails(row)); return; }
+    this.selectOrder(row.order.id);
+    this.showPanel(true);
   }
+  /** The space bar and the eye: once more closes it. */
+  togglePreview(row: PurchaseOrderView): void {
+    if (this.panelRow() === row) this.closePanel();
+    else this.showPreview(row);
+  }
+
+  private selectOrder(id: number): void {
+    this.openRow.set(null);
+    if (this.selectedOrderId() === id) return;
+    this.selectedOrderId.set(id);
+    this.resetDossier();
+  }
+
+  /* ---- the desk's side panel (order-register.ts: rowsFillPanel) */
+  private readonly drawer = viewChild<ElementRef<HTMLElement>>('drawer');
+  private readonly pageWidth = elementWidth(() => this.host.nativeElement);
+  readonly docked = computed(() => this.pageWidth() >= REGISTER_DOCK_MIN_PX);
+  /** On half a screen the title, the tabs, the search and Nieuw do not fit on one row. */
+  readonly twoRows = computed(() => this.desktop.active() && this.pageWidth() > 0 && this.pageWidth() < REGISTER_ONE_ROW_MIN_PX);
+  readonly panelOpen = computed(() => this.desktop.active() && this.register.panelOpen(this.docked()));
+  readonly panelRow = computed(() => this.panelOpen() ? this.sideOrder() : null);
+  showPanel(open: boolean): void { this.register.setPanel(open, this.docked()); }
+  closePanel(): void { this.showPanel(false); }
 
   private orderDetails(row: PurchaseOrderView): RegisterPreview | null {
     const order = row.order;
@@ -743,10 +783,10 @@ export class PurchaseList {
       route: ['/purchasing', order.id],
       facts: [
         { label: 'Planning', value: this.planningOf(row) + (order.status === 'ONTVANGEN' && order.stockBooked === false ? ' · voorraad nog te boeken' : '') },
-        { label: 'Lading', value: [this.shortContainer(order.containerType), number.transform(totals.cartons) + ' dozen',
-          new CbmPipe().transform(totals.cbm), fill ? number.transform(fill.pct, 0) + '% gevuld' : ''].filter(Boolean).join(' · ') },
+        { label: 'Lading', value: wholeParts([this.shortContainer(order.containerType), number.transform(totals.cartons) + ' dozen',
+          new CbmPipe().transform(totals.cbm), fill ? number.transform(fill.pct, 0) + '% gevuld' : ''].filter(Boolean).join(' · ')) },
         { label: 'Totaal geland', value: currency.transform(totals.totalEur) },
-        ...(payment ? [{ label: 'Betaling', value: payment }] : []),
+        ...(payment ? [{ label: 'Betaling', value: wholeParts(payment) }] : []),
       ],
       attention: row.attention,
     };
@@ -758,6 +798,7 @@ export class PurchaseList {
 
   readonly containerLabel = containerLabel;
   readonly containerName = containerName;
+  readonly containerTab = containerTab;
   readonly keepEuro = keepEuro;
   readonly shortSupplier = shortSupplier;
   readonly desktop = inject(DesktopViewport);
@@ -832,9 +873,15 @@ export class PurchaseList {
   /** One section per stage (Onderweg, Besteld, Calculaties, Ontvangen), with what it still asks now. */
   readonly sections = computed(() => {
     const stages = stageSections(this.filtered());
-    const fields = (row: PurchaseOrderView) => ({
-      name: containerName(row.order), date: row.order.orderDate ?? '', amount: row.costing.totals.totalEur,
-    });
+    const fields = (row: PurchaseOrderView) => {
+      const { order } = row, pay = this.paymentOf(row);
+      return {
+        name: containerName(order), date: order.orderDate ?? '', amount: row.costing.totals.totalEur,
+        planning: (order.status === 'ONTVANGEN' ? order.receivedOn : order.status === 'CONCEPT' ? null : order.expectedArrival) ?? '',
+        // What is due now leads; what comes later only orders the rest.
+        due: (pay?.nowEur ?? 0) + (pay?.laterEur ?? 0) / 1e9,
+      };
+    };
     const lead = stages[0];
     const sections = !this.register.settings().grouped && lead
       ? [{ ...lead, label: 'Containers', rows: stages.flatMap(stage => stage.rows) }]
@@ -842,6 +889,7 @@ export class PurchaseList {
     return sections.map(section => ({
       ...section, rows: this.register.sorted(section.rows, fields),
       nowEur: groupSums(section.rows.map(row => this.paymentOf(row))).nowEur,
+      totalEur: section.rows.reduce((sum, row) => sum + centUp(row.costing.totals.totalEur), 0),
       ...sectionHint(section.key, section.rows.map(row => row.order)),
     }));
   });
@@ -866,6 +914,29 @@ export class PurchaseList {
   toggleQuick(key: QuickFilter): void {
     this.statusFilter.set(this.statusFilter() === key ? 'ALL' : key);
   }
+  /** The desk bar's quick filters: only the ones that hold something, and the one that is on. */
+  readonly views = computed<RegisterView[]>(() => {
+    const tile = this.quick(), on = this.statusFilter();
+    const views: RegisterView[] = [{ id: 'ALL', label: 'Alles', value: this.ready() ? String(tile.all) : null, on: on === 'ALL' }];
+    if (!this.ready()) return views;
+    if (tile.due || on === 'DUE') views.push({ id: 'DUE', label: 'Nu te betalen', value: formatEur(tile.nowEur), warn: tile.nowEur > 0, on: on === 'DUE' });
+    if (tile.onderweg || on === 'ONDERWEG') {
+      views.push({ id: 'ONDERWEG', label: 'Onderweg', value: String(tile.onderweg), on: on === 'ONDERWEG', hint: tile.next ? `Eerste aankomst ${tile.next}` : null });
+    }
+    if (tile.attention || on === 'ATTENTION') views.push({ id: 'ATTENTION', label: 'Actie vereist', value: String(tile.attention), warn: tile.attention > 0, on: on === 'ATTENTION' });
+    return views;
+  });
+  pickView(id: string): void { this.toggleQuick(id as QuickFilter); }
+
+  /** The line under the rows: how many show, and what is still to pay after today. */
+  readonly footCount = computed(() => {
+    const shown = this.filtered().length, all = this.pile().length, word = all === 1 ? 'container' : 'containers';
+    return shown === all ? `${all} ${word}` : `${shown} van ${all} ${word}`;
+  });
+  readonly footFigures = computed<RegisterFigure[]>(() => {
+    const { laterEur } = groupSums(this.filtered().map((row) => this.paymentOf(row)));
+    return laterEur > 0 ? [{ label: 'Later te betalen', value: formatEur(laterEur) }] : [];
+  });
   /** The phone sheet's rows: the tiles as a list. */
   readonly quickOptions = computed(() => {
     const tile = this.quick();
@@ -893,7 +964,6 @@ export class PurchaseList {
     { id: 'active', label: 'Inkooporders', count: this.ready() ? this.activeOrders().length : null },
     { id: 'archive', label: 'Archief', count: this.ready() ? this.archivedOrders().length : null },
   ]);
-  readonly deskSubtitle = computed(() => this.ready() ? `${this.activeOrders().length} containercalculaties` : NOT_KNOWN_YET);
   /** One live summary on the left page, including any filters hidden in the toolbar. */
   readonly resultCaption = computed(() => {
     if (!this.ready()) return '';
@@ -920,13 +990,29 @@ export class PurchaseList {
 
   /** The PO number under the name, only when the name is not the number (F12). */
   poHint(row: PurchaseOrderView): string | null { return containerNumberHint(containerName(row.order), row.order.number) || null; }
+  /** The names that more than one container on this tab has. */
+  readonly twins = computed(() => {
+    const names = this.pile().map((row) => containerName(row.order));
+    return new Set(names.filter((name, at) => names.indexOf(name) !== at));
+  });
   /** What left the row (full supplier, maker, order day) as its tooltip. */
   rowTitle(row: PurchaseOrderView): string {
     return [this.supplierName(row.order.supplierId), row.order.number, row.createdBy?.displayName ? `door ${row.createdBy.displayName}` : null,
       `besteld ${new DateNlPipe().transform(row.order.orderDate)}`, statusLine(row.order)].filter(Boolean).join(' · ');
   }
+  /** The desk row's tooltip: the same, and everything that waits on us. */
+  rowTip(row: PurchaseOrderView): string {
+    return [this.rowTitle(row), ...(row.attention ?? []).map(keepEuro)].join('\n');
+  }
+  /** What waits on us besides paying, which the Betaling cell already says. */
+  rowTask(row: PurchaseOrderView): string | null {
+    if (row.order.status === 'ONTVANGEN' && row.order.stockBooked === false) return 'nog bij te boeken';
+    const reasons = (row.attention ?? []).filter((reason) => !isPaymentReason(reason));
+    if (!reasons.length) return null;
+    return (reasons[0] === 'Track & trace ontbreekt' ? 'geen track & trace' : reasons[0]) + (reasons.length > 1 ? ` +${reasons.length - 1}` : '');
+  }
   planningOf(row: PurchaseOrderView): string { return planningLine(row.order); }
-  markOf(supplierId: number): { initials: string; color: string } { return supplierMark(supplierId, this.supplierName(supplierId)); }
+  markOf(supplierId: number): PartyMark { return partyMark(supplierId, this.supplierName(supplierId)); }
   shortContainer(type: string | null | undefined): string {
     return CONTAINER_TYPES.find((option) => option.value === type)?.shortLabel ?? containerLabel(type);
   }
@@ -970,6 +1056,11 @@ export class PurchaseList {
   readonly compactBar = signal(false);
 
   constructor() {
+    drawerUnderHeader(this.drawer);
+    rowsFillPanel({
+      open: () => this.panelOpen(), show: (id) => this.selectOrder(id),
+      openDocument: (id) => void this.router.navigate(['/purchasing', id]),
+    });
     this.readSearch(this.route.snapshot.queryParamMap);
     // Attach list state only to this browser history entry. Back from a dossier
     // restores its list, while a fresh navigation still starts unfiltered.
@@ -983,11 +1074,8 @@ export class PurchaseList {
       this.archiveTab.set(state.archive);
     }
     effect(() => {
-      const row = this.sideOrder();
-      if (!row || !this.router.url.startsWith('/purchasing')) return;
-      const purchaseList = { owner: this.auth.username(), id: row.order.id, tab: this.dossierTab(), search: this.query(),
-        status: this.statusFilter(), supplier: this.supplierFilter(), archive: this.archiveTab() };
-      history.replaceState({ ...history.state, purchaseList }, '');
+      const state = this.tabState();
+      if ((this.sideOrder() || this.desktop.active()) && this.router.url.startsWith('/purchasing')) history.replaceState({ ...history.state, ...state }, '');
     });
     // Initial requests wait for suppliers. Later shortcuts reuse the loaded list.
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe(params => {
@@ -1066,6 +1154,12 @@ export class PurchaseList {
     const wasLoading = this.loading();
     this.loading.set(false);
     if (wasLoading) this.openRequestedCalculation();
+  }
+
+  /** What the list shows, for the browser history and its tab (WorkspaceTabs); never in storage. */
+  tabState(): Record<string, unknown> {
+    return { purchaseList: { owner: this.auth.username(), id: this.sideOrder()?.order.id ?? null, tab: this.dossierTab(), search: this.query(),
+      status: this.statusFilter(), supplier: this.supplierFilter(), archive: this.archiveTab() } };
   }
 
   /**
@@ -1251,13 +1345,14 @@ export class PurchaseList {
   /** Openen names the container in a line (N11); Archiveren or Terugzetten; Verwijderen… unless received. */
   rowMenuItems(row: PurchaseOrderView): ContextMenuItem[] {
     const order = row.order;
-    const total = formatEur(row.costing.totals.totalEur);
-    const received = order.status === 'ONTVANGEN' && order.receivedOn ? ` · ontvangen ${new DateNlPipe().transform(order.receivedOn)}` : '';
-    const maker = row.createdBy?.displayName ? ` · ${row.createdBy.displayName}` : '';
-    const po = containerNumberHint(containerName(order), order.number) ? ` · ${order.number}` : '';
+    const ordered = `besteld ${new DateNlPipe().transform(order.orderDate)}`, desk = this.desktop.active();
+    /* The hint says what the row leaves out: on the desk that is little. */
+    const hint = desk ? [this.poHint(row), ordered] : [this.supplierName(order.supplierId), this.poHint(row), row.createdBy?.displayName, ordered,
+      this.statusLabel(order.status), formatEur(row.costing.totals.totalEur), order.status === 'ONTVANGEN' && order.receivedOn && `ontvangen ${new DateNlPipe().transform(order.receivedOn)}`];
     const items: ContextMenuItem[] = [
-      { id: 'open', label: 'Openen', iconName: 'chevron-right', hint: `${this.supplierName(order.supplierId)}${po}${maker} · besteld ${new DateNlPipe().transform(order.orderDate)} · ${this.statusLabel(order.status)} · ${total}${received}` },
-      { id: 'preview', label: 'Voorvertoning', iconName: 'eye' },
+      { id: 'open', label: 'Openen', iconName: 'chevron-right', hint: hint.filter(Boolean).join(' · ') },
+      ...(this.desktop.active() ? [{ id: 'tab', label: 'Openen in nieuw tabblad', iconName: 'external' } satisfies ContextMenuItem] : []),
+      { id: 'preview', label: this.desktop.active() ? 'In het zijpaneel tonen' : 'Voorvertoning', iconName: 'eye' },
       { id: 'archive', label: order.archivedAt ? 'Terugzetten uit archief' : 'Archiveren', iconName: order.archivedAt ? 'restore' : 'archive',
         hint: order.archivedAt ? 'Terug naar de werklijst' : 'Uit de werklijst, naar het tabblad Archief', disabled: this.confirming() || this.archivingOrderId() !== null },
     ];
@@ -1271,6 +1366,7 @@ export class PurchaseList {
   pickRowMenu(item: ContextMenuItem, row: PurchaseOrderView): void {
     this.rowMenu.set(null);
     if (item.id === 'open') void this.router.navigate(['/purchasing', row.order.id]);
+    else if (item.id === 'tab') this.workspace.openTab(`/purchasing/${row.order.id}`, containerTab(row.order));
     else if (item.id === 'preview') this.showPreview(row);
     else if (item.id === 'archive') void this.toggleArchive(row);
     else if (item.id === 'delete') this.remove(row.order.id, row.order.number);
@@ -1482,14 +1578,11 @@ export class PurchaseList {
     } else if ((event.key === 'n' || event.key === 'N') && !event.shiftKey) {
       event.preventDefault();
       this.startNew();
-    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      const rows = [...this.host.nativeElement.querySelectorAll<HTMLElement>('.pl-row')];
-      if (!rows.length) return;
+    } else if (event.key === 'Escape' && this.panelRow()) {
       event.preventDefault();
-      const index = rows.indexOf(document.activeElement as HTMLElement);
-      const next = index < 0 ? (event.key === 'ArrowDown' ? 0 : rows.length - 1)
-        : Math.min(rows.length - 1, Math.max(0, index + (event.key === 'ArrowDown' ? 1 : -1)));
-      rows[next].focus();
+      this.closePanel();
+    } else {
+      walkRows(event, this.host.nativeElement);
     }
   }
 }

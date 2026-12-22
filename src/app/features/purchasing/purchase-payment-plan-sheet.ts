@@ -4,6 +4,7 @@ import { PAYMENT_TERMS, type Instalment, type PurchaseOrder } from '../../core/a
 import { EurPipe } from '../../shared/pipes';
 import { Sheet } from '../../shared/ui';
 import { instalmentsOf, paymentPlanError, paymentPlanLabel, planPreview, splitTotal, type PaymentPlanFields } from './payment-plan';
+import { patchDraft } from '../../shared/patch-draft';
 
 const MOMENT: Record<Instalment['due'], string> = { ORDERED: 'bij bestelling', SHIPPED: 'bij vertrek', FREIGHT: 'bij vertrek', ARRIVED: 'bij aankomst' };
 
@@ -19,14 +20,14 @@ const MOMENT: Record<Instalment['due'], string> = { ORDERED: 'bij bestelling', S
         @let value = draft();
         <label for="purchase-payment-plan">Verdeling</label>
         <select id="purchase-payment-plan" class="select" [ngModel]="value.paymentTerms" [disabled]="busy()"
-                (ngModelChange)="draft.set({ ...value, paymentTerms: $event })">
+                (ngModelChange)="patchDraft(draft, { paymentTerms: $event })">
           @for (option of options; track option.value) { <option [value]="option.value">{{ option.label }}</option> }
         </select>
         @if (value.paymentTerms === 'CUSTOM') {
           <div class="payment-plan-form__percentages">
-            <label>Bij bestelling <span><input class="input" type="number" inputmode="decimal" min="0" max="100" step="0.01" [ngModel]="value.payPctOrdered" [disabled]="busy()" (ngModelChange)="draft.set({ ...value, payPctOrdered: $event })" />%</span></label>
-            <label>Bij vertrek <span><input class="input" type="number" inputmode="decimal" min="0" max="100" step="0.01" [ngModel]="value.payPctShipped" [disabled]="busy()" (ngModelChange)="draft.set({ ...value, payPctShipped: $event })" />%</span></label>
-            <label>Bij aankomst <span><input class="input" type="number" inputmode="decimal" min="0" max="100" step="0.01" [ngModel]="value.payPctArrived" [disabled]="busy()" (ngModelChange)="draft.set({ ...value, payPctArrived: $event })" />%</span></label>
+            <label>Bij bestelling <span><input class="input" type="number" inputmode="decimal" min="0" max="100" step="0.01" [ngModel]="value.payPctOrdered" [disabled]="busy()" (ngModelChange)="patchDraft(draft, { payPctOrdered: $event })" />%</span></label>
+            <label>Bij vertrek <span><input class="input" type="number" inputmode="decimal" min="0" max="100" step="0.01" [ngModel]="value.payPctShipped" [disabled]="busy()" (ngModelChange)="patchDraft(draft, { payPctShipped: $event })" />%</span></label>
+            <label>Bij aankomst <span><input class="input" type="number" inputmode="decimal" min="0" max="100" step="0.01" [ngModel]="value.payPctArrived" [disabled]="busy()" (ngModelChange)="patchDraft(draft, { payPctArrived: $event })" />%</span></label>
           </div>
           <p class="payment-plan-form__total">Samen {{ total() }}%</p>
         }
@@ -71,6 +72,7 @@ const MOMENT: Record<Instalment['due'], string> = { ORDERED: 'bij bestelling', S
   `,
 })
 export class PurchasePaymentPlanSheet {
+  readonly patchDraft = patchDraft;
   readonly order = input.required<PurchaseOrder>();
   readonly busy = input(false);
   readonly error = input<string | null>(null);

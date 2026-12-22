@@ -37,6 +37,7 @@ export const GLOBAL_SHORTCUTS: readonly ShortcutRow[] = [
   { keys: ['?'], text: 'Deze lijst tonen' },
   { keys: ['⌘', 'K'], alt: ['Ctrl', 'K'], text: 'Zoek overal en maak onderdelen vast' },
   { keys: ['⌘', '⇧', 'K'], text: 'Vraag het je cijfers (AI)' },
+  { keys: ['⌘', 'klik'], alt: ['Ctrl', 'klik'], text: 'In een nieuw tabblad bovenaan openen (met ⇧ ga je er meteen heen)' },
   { keys: ['Esc'], text: 'Venster, menu of zoekveld sluiten' },
   { keys: ['⌘', 'S'], text: 'Opslaan in een offerte, inkooporder, product of de website-editor' },
   { keys: ['Tab'], alt: ['⇧', 'Tab'], text: 'Volgend of vorig veld' },

@@ -1,5 +1,5 @@
 import { salesStockGuide } from '../../core/api/sales-stock-guide';
-import { ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, input, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, afterRenderEffect, computed, input, output, signal, viewChild } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { AuthImage } from '../../core/api/auth-image';
 import type { Country, PricedLine, SalesOrderView } from '../../core/api/models';
@@ -27,16 +27,18 @@ import { isServiceTreatment } from './sales-vat-choice-state';
   selector: 'app-sales-list-preview',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [RouterLink, AuthImage, Icon, Segmented, CbmPipe, DateNlPipe, EurPipe, NumPipe, QuantityPipe, WeekNlPipe],
-  host: { role: 'complementary', 'aria-label': 'Verkoopdossier' },
+  host: { role: 'complementary', 'aria-label': 'Verkoopdossier', '[class.on-desk]': 'desk()' },
   template: `
     @let data = row();
     @let order = data.order;
     @let totals = data.priced.totals;
     @let snapshot = contents();
     <header>
-      <div><h2>{{ detail().title }}</h2><span>{{ status(data).label }}</span></div>
-      <p>{{ customer() }} · {{ order.orderDate | dateNl }}</p>
-      <app-segmented variant="ios" semantics="tabs" label="In dit verkoopdossier" controls="sales-inspection"
+      <div><h2>{{ desk() ? customer() : detail().title }}</h2><span>{{ status(data).label }}</span>
+        @if (desk()) { <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon" type="button" aria-label="Zijpaneel sluiten" title="Sluiten (Esc)" (click)="closed.emit()"><app-icon name="close" [size]="15" /></button> }
+      </div>
+      <p>{{ desk() ? detail().title : customer() }} · {{ order.orderDate | dateNl }}</p>
+      <app-segmented [variant]="desk() ? 'desk' : 'ios'" semantics="tabs" label="In dit verkoopdossier" controls="sales-inspection"
                      [options]="tabs()" [value]="tab()" (changed)="tab.set($event)" />
     </header>
     <div #body class="inspection" id="sales-inspection" tabindex="0" role="tabpanel"
@@ -152,6 +154,29 @@ import { isServiceTreatment } from './sales-vat-choice-state';
     .attention { color: var(--warn); }
     footer { border-top: 1px solid var(--line); padding: 10px; }
     footer a { flex: 1; min-height: 44px; }
+
+    /* The desk's side panel (styles/order-register.scss, .rg-side): the page's own measures, for a mouse. */
+    :host(.on-desk) header { padding: 14px 14px 0 16px; }
+    :host(.on-desk) header > div { align-items: flex-start; gap: 8px; }
+    :host(.on-desk) h2 { flex: 1; font-size: 15.5px; font-weight: 700; letter-spacing: -.01em; line-height: 1.3; }
+    :host(.on-desk) header > div > span { flex: none; padding: 3px 8px; border-radius: 99px; white-space: nowrap; }
+    :host(.on-desk) header > div > button { flex: none; margin: -3px -4px 0 0; color: var(--muted); }
+    :host(.on-desk) header p { margin: 3px 0 0; font-size: 12px; }
+    :host(.on-desk) app-segmented { display: grid; margin: 12px 2px 0 0; }
+    :host(.on-desk) .inspection { flex: 1; padding: 6px 16px 12px; }
+    :host(.on-desk) .fact { min-height: 0; padding: 8px 0; gap: 14px; }
+    :host(.on-desk) .fact:last-child { border-bottom: 0; }
+    :host(.on-desk) .fact > span:first-child { color: var(--muted); }
+    :host(.on-desk) .fact.product > span:nth-child(2) { color: var(--ink); }
+    :host(.on-desk) .fact strong { font-weight: 640; }
+    :host(.on-desk) b { max-width: 66%; font-weight: 600; }
+    :host(.on-desk) small { margin-top: 1px; }
+    :host(.on-desk) .thumb { width: 40px; height: 40px; border-radius: 9px; }
+    :host(.on-desk) .thumb img { width: 40px; height: 40px; }
+    :host(.on-desk) .inspection > p.attention { margin: 8px 0; padding: 7px 10px; border-radius: 9px; background: color-mix(in srgb, var(--warn) 11%, var(--surface)); font-weight: 600; }
+    :host(.on-desk) .attention { color: var(--warn-ink, var(--warn)); }
+    :host(.on-desk) footer { gap: 8px; padding: 10px 12px; }
+    :host(.on-desk) footer a { min-height: 32px; height: 32px; padding: 0 12px; font-size: 13px; }
   `,
 })
 export class SalesListPreview {
@@ -160,6 +185,9 @@ export class SalesListPreview {
   readonly detail = input.required<RegisterPreview>();
   readonly customer = input.required<string>();
   readonly countries = input.required<readonly Country[]>();
+  /** The side panel of the desk list: smaller controls, and a way to close it. */
+  readonly desk = input(false);
+  readonly closed = output<void>();
   readonly tab = signal('overview');
   readonly status = statusOf;
   readonly credit = isCreditNote;

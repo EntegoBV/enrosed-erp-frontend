@@ -179,7 +179,11 @@
     :is(app-sales-list .sl--phone, app-purchase-list .pl--phone, app-tica-page .tl--phone) {
       display: grid; grid-template-columns: auto minmax(160px, 1fr); column-gap: 8px; align-items: center; align-content: start; padding-top: 4px;
     }
-    :is(.sl--phone, .pl--phone, .tl--phone) > * { grid-column: 1 / -1; }
+    /* Inkoop has a second round button beside its search. */
+    app-purchase-list .pl--phone { grid-template-columns: auto minmax(230px, 1fr); }
+    app-purchase-list .pl--phone > .pl-quick { margin-top: 8px; }
+    /* .po-results is no box of its own here (studio-registers.scss): its groups are the rows of this grid. */
+    :is(:is(.sl--phone, .pl--phone, .tl--phone), .po-results) > * { grid-column: 1 / -1; }
     :is(.sl--phone > .sl-tabs, .pl--phone > .pl-tabs, .tl--phone > .tl-tabs) { grid-area: 1 / 1; width: auto; max-width: none; margin: 0; }
     :is(.sl--phone > .sl-isearch, .pl--phone > .pl-isearch, .tl--phone > .tl-isearch) { grid-area: 1 / 2; margin: 0; }
     :is(.sl-tabs, .pl-tabs, .tl-tabs) .ios-seg__count { display: none; }

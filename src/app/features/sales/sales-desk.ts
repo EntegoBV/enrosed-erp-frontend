@@ -109,7 +109,7 @@ interface JourneyStep {
     }
 
     @if (view(); as data) {
-      <app-page-header [title]="salesNumber(data.order)" [subtitle]="customerName()"
+      <app-page-header [title]="salesNumber(data.order)" [tabName]="customerName() + '\n' + salesNumber(data.order)" [subtitle]="customerName()"
                        [showBack]="true" [showBell]="false"
                        [titleEditable]="commercialEditable() && !!data.order.number && !data.order.goodsShippedAt"
                        (titleChange)="patch({ number: $event })">
@@ -181,7 +181,7 @@ interface JourneyStep {
                 @if (isCreditNoteDoc()) { · {{ creditReason() }}@if (data.creditedInvoiceNumber) { · Op factuur <a class="desk-hero__link" [routerLink]="['/sales', data.creditedInvoiceId]">{{ data.creditedInvoiceNumber }} ›</a> } }
                 @else if (isInvoiceDoc()) { · vervalt {{ data.order.invoiceDueDate ? (data.order.invoiceDueDate | dateNl) : '—' }} }
                 @else { · geldig tot {{ data.order.validUntil | dateNl }} }
-                @if (lastEvent(); as event) { · {{ event.summary }} ({{ event.at | dateTimeNl }}) }</p>
+                @if (lastEvent(); as event) { · {{ event.summary }} <span class="desk-hero__at">({{ event.at | dateTimeNl }})</span> }</p>
               @if (data.creditNotes?.length) {
                 <p class="desk-hero__meta desk-credit-meta">@for (note of data.creditNotes; track note.id) { <a class="desk-hero__link" [routerLink]="['/sales', note.id]">{{ note.status === 'CONCEPT' ? 'Creditnota in concept' + (note.number ? ' ' + note.number : '') : 'Gecrediteerd ' + (note.totalInclVatEur | eur) + ' · ' + note.number }} ›</a> }</p>
               }
@@ -1549,10 +1549,10 @@ interface JourneyStep {
     .desk-availability--restore{flex:none;margin:0;padding-inline:15px;border-color:#ddc69e;color:light-dark(#765017,var(--warn));background:light-dark(#fffaf1,var(--warn-soft))}
     @media(prefers-reduced-motion:reduce){.desk-availability{transition:none}}
 
-    .desk-hero__link{color:inherit;font-weight:650;text-decoration:underline;text-underline-offset:2px}.desk-hero__link:hover{opacity:.85}
+    .desk-hero__link{color:inherit;font-weight:650;text-decoration:underline;text-underline-offset:2px}.desk-hero__link:hover{opacity:.85}.desk-hero__at{white-space:nowrap}
     .status-reopen{min-height:44px;padding:6px 10px;border:1px solid currentColor;border-radius:12px;background:transparent;color:inherit;font:inherit;cursor:pointer}.status-reopen:focus-visible{outline:2px solid currentColor;outline-offset:3px}
     /* With a mouse as tall as the other steps: the bar stretches every step to the tallest, so a 44 px touch target made all of them ovals. */
-    @media(pointer:fine){.desk-status__step:has(.status-reopen){padding:0}.status-reopen{min-height:0;padding:4px 11px;border-radius:999px}}
+    @media(pointer:fine){.desk-status__step:has(.status-reopen){padding:0}.status-reopen{min-height:0;padding:4px 11px;border-radius:999px}.status-reopen:focus-visible{outline-offset:1px;border-radius:999px}}
     :host{display:block;min-width:0}
     /* showRail() scrolls the rail into view below 1440 px: clear of the sticky app bar. */
     .desk-rail{scroll-margin-top:calc(var(--appbar-h,62px) + 14px)}

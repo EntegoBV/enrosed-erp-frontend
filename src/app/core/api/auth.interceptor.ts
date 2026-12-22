@@ -52,7 +52,7 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
   flight?.bump(request.url);
   return next(outgoing).pipe(
     finalize(() => flight?.bump(request.url)),
-    tap(event => { if (tabs && event instanceof HttpResponse && event.ok) tabs.written(); }),
+    tap(event => { if (tabs && event instanceof HttpResponse && event.ok) tabs.written(request.method === 'DELETE' ? target.pathname : ''); }),
     catchError((error: HttpErrorResponse) => {
       if (error.status === 401 && isOurApi && !isPortal && !request.url.includes('/api/auth/me')) {
         auth.endSession(outgoing.headers.get('Authorization'));

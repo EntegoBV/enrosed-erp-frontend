@@ -4,23 +4,6 @@
    Inkoop, leveranciers, douane, producten, voorraad, catalogus: corrections for one screen each, on a computer with a
    mouse only. No rule here changes what a screen says or where it says it. */
 @include desk {
-  /* Inkoop (/purchasing): the list card sets no sticky offset, so its column head stuck at the window's top, under the
-     page header. The same contract as Verkoop (sales-list.scss): the head stops under the page header. */
-  app-purchase-list .pl-card {
-    --wk-sticky-top: var(--appbar-h, 0px);
-  }
-
-  /* Inkoop (/purchasing) at a 1070 px window: the six columns' minimum widths and gaps (styles/purchase-list.scss:58) add
-     up to 32 px more than the card, so the row ran past its right edge and the row's eye (Voorvertoning, drawn at a fixed
-     place from the row's right edge, styles/studio-registers.scss:110) sat on "Totaal geland". A narrower gap and a
-     first column that gives 12 px make the columns fit the card; every figure keeps its column. */
-  @container wk-pane (max-width: 819.98px) {
-    app-purchase-list .pl-table {
-      --wk-gap: 8px;
-      --wk-cols: minmax(182px, 2.6fr) minmax(138px, 1fr) minmax(112px, .8fr) minmax(100px, .8fr) 104px 64px;
-    }
-  }
-
   /* Leveranciers (/suppliers): the inspector's two actions were full-width bars stacked under the details
      (features/suppliers/supplier-inspector.scss: .actions grid). On the desk they are buttons as wide as their words,
      side by side in the same order, as in every other inspector. */

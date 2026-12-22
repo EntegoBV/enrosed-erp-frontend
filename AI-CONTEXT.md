@@ -36,6 +36,77 @@ exact values. A scheduled draft invoice links to the panel with `section=payment
 No read, route or ordinary re-split adopts new costs. Unchanged percentage terms keep their
 saved cents even if another term absorbed the cost difference.
 
+## Desk tabs (2026-12-22)
+
+Emre: "control click moet tab in de app openen niet een nieuwe tablad in browser". The strip above the page is a row of
+tabs, no longer a list of recent pages.
+
+- `core/platform/workspace.ts` owns them: `openTab(url, name, go)`, `goTo(url)`, `closeTab(id)`, `closeOthers`, `moveTab`,
+  `nameTab`; `strip` is the row. One tab per record (its card, its editor and its translations share it) and per menu page,
+  each in a fixed place. Instellingen is one tab whatever the section, and a page below a menu page (a count of the
+  Jaarinventaris) uses the tab of that page. A customer is a sheet on Klanten, so a second one points that tab to them.
+  A page he visits gets a tab by itself (six such at most, the one unseen for the longest gives way); one opened on
+  purpose or dragged stays until he closes it (24 in all). Closing the tab in front goes back to the page he saw before it.
+  Deleting a record closes its tab (`WorkspaceTabs.deleted`, from the interceptor).
+  sessionStorage holds ids only: `ids` as the row stands, `seen` in the order he saw them. Names of records live in memory.
+- `shared/workspace-strip.ts` + `styles/workspace-strip.scss` (lazy): the row, its menu, drag, "Alle tabbladen" when they do
+  not fit. It also listens for Ctrl-, Cmd- and middle clicks on every link of the ERP: such a link opens in a tab behind
+  the page, with Shift at once in front; an address without a tab (Dashboard, a new product) just opens. No link of the ERP
+  opens a browser window: that is "Openen in browservenster" in the menu of a tab. On a Mac Ctrl-click arrives as
+  `contextmenu`, so there it no longer opens a row's menu; the right button, two fingers and ⋯ do.
+- Mail, Kosten & bank, Documenten & media and the website keep the row out of sight (`[hidden]`), not away: a tab opened there
+  says so in a message with "Tonen". Links within such a workspace keep their own way (Mail picks mails with Ctrl).
+- A row that is no link says where it goes: `[attr.data-tab-url]`. `[attr.data-tab-name]` is what its tab is called until
+  the page is there; a page names its own tab with `[tabName]` on `app-page-header`. New record lists: give both.
+  A name is `'name'` or `'name\nnumber'`: an order always shows its number, a container (`containerTab`) or a product
+  (`productTab`) only when two open tabs start with the same twelve letters. A tab opened without a name asks for it once,
+  1,5 s after start.
+- `core/platform/workspace-tabs.ts` keeps pages alive (five minutes, not after a write). A page that has to be built again
+  gets its address, its `tabState()` (`history.state`, in memory) and its height back through `goTo`: Verkoop and Inkoop hold
+  search, filters and row, an order the part he was in (`takePlace`, once, so a reload starts as usual). An address with a
+  command (`COMMAND`, like `?apply=1`) runs once and is never kept.
+- `unsaved()` on a screen: while typing is not saved the layout stays as it is, also in a window made narrow
+  (`DesktopViewport.keep`). `unsavedChangesGuard` takes the focus from the field first, so what stands in it counts.
+  Signing out is `auth.signOut()`: it goes to the login page first, and "Annuleren" keeps him signed in.
+- The strip is sticky: `.main--tabs` raises `--appbar-h`. Sticky or fixed parts below the page header use that variable,
+  never 52 px. The row of tabs is no pane of the page: its scroll is never kept or put back with a page.
+
+## Desk lists: Verkoop and Inkoop (2026-12-22)
+
+Emre: the Compact button goes, never compact by default, and the lists need a real desktop feel. This replaces the desk
+parts of "Verkoop list (Inkoop recipe, 2026-10-19)" and of the Inkoop list. The phone and the Duo only lose Compact: their
+rows always have the normal height.
+
+- One look for both: `shared/order-register.ts` (`OrderRegisterBar`, `OrderRegisterColumn`, `OrderRegisterFoot`,
+  `rowsFillPanel`) and `styles/order-register.scss` (`.rg-*`), loaded with the lists. The bar holds what you can press
+  (quick filters, tools, Weergave, the side panel), the foot what you only read (count, sums). "Alles" puts every quick
+  filter off and is lit only when none is on. Column heads sort: first order, the other way round, the standard order. The
+  amount column says what the amount is ("Excl. btw", "Geland").
+- The tabs of the list stand right after the title, so they do not move under the pointer when a filter comes or goes.
+- Rows have two lines per cell at most, 60 px. Columns are `--wk-cols` per list, in three sizes of the panel (container
+  `rg`): under 860 px Inhoud goes on Facturen, Partners and Archief (the margin then stands under the amount), and the eye
+  button; under 720 px (half a screen) one column more goes (`.rg-away`) and what it said stands under another one
+  (`.rg-small`), the tools show their icon only. Under `REGISTER_ONE_ROW_MIN_PX` the tabs get a row of their own below the
+  title. Cells wrap or drop a part, they do not cut an amount. Two containers with one name show their PO number.
+- A task in a quote's Status takes the place of the date, but never of what he must know: expired ("verliep …"), "Vervallen"
+  or changed by the customer (`alwaysShown`). A credit note says what is still open first, then the rest (`creditParts`).
+- The lists print as a list: `@media print` in order-register.scss leaves the bar, the tabs and the panel out.
+- The side panel (space, the eye, the button on the bar) stands beside the rows from `REGISTER_DOCK_MIN_PX`, else it slides
+  over them. While it is open a click shows a row in it, a double click or Enter opens the document. Its links open the part
+  they name (`/purchasing/33?tab=kosten`).
+- The arrow keys, Home and End walk the rows (`walkRows`), from the row in the panel, and leave the panel's own keys alone; a
+  partner container has a menu at the pointer like every row.
+- `shared/party-mark.ts` gives a customer or supplier the same initials and colour everywhere.
+
+## Forms that patch a draft (2026-12-22)
+
+`(patch)="draft.set({ ...alias, ...$event })"` with a template alias (`@if (draft(); as alias)`) spreads the value of the
+last render: two changes before the next render lose the first one (a payment date typed and at once followed by the
+amount was sent as today). Always `patchDraft(draft, $event)` from `shared/patch-draft.ts`.
+
+A day that means today is `brusselsToday()` (`shared/product-incoming.ts`), never `new Date().toISOString().slice(0, 10)`:
+that is still yesterday until 01:00, in summer until 02:00 (a new payment got the wrong day, an invoice was late a day later).
+
 ## Standing conventions (agreed with the owner)
 
 - **Code and code comments in English; UI texts in Dutch.** Commit
@@ -250,9 +321,8 @@ it, and it adds no words.
   "Save page as"; a held Enter does not run on from a button into what it opened; the wheel scrolls the form and never
   steps the number field that has the focus, and the page behind a dialog stays where it is. The row gestures of Verkoop and
   Inkoop (two-finger swipe, mouse hold) are the app's own and are not touched.
-- Shell (`_shell`, `desk-shell.ts`): the recent strip gives every label its room (the × of a previous page comes over
-  its icon after a short rest; a middle click closes); toasts never cover a dialog's foot buttons; the fixed action bar
-  keeps inside the page card.
+- Shell (`_shell`, `desk-shell.ts`): toasts never cover a dialog's foot buttons; the fixed action bar keeps inside the
+  page card. The tabs above the page have their own section ("Desk tabs").
 - Areas (`_area-sales`, `_area-purchasing-products`, `_area-money-home`, `_area-workspaces-settings`): what only one
   area needs: finger-sized controls with a feature's own class, a popup that scrolled long while the window had room,
   a control drawn over text at 1070 px.
