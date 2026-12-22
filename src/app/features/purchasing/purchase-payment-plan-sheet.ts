@@ -66,7 +66,7 @@ const MOMENT: Record<Instalment['due'], string> = { ORDERED: 'bij bestelling', S
     .payment-plan-form__row { display: flex; justify-content: space-between; gap: 12px; padding: 9px 12px; font-size: 13px; font-variant-numeric: tabular-nums; }
     .payment-plan-form__row + .payment-plan-form__row { border-top: 1px solid var(--line); }
     .payment-plan-form__row--head { background: var(--surface-2); color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
-    .payment-plan-form .payment-plan-form__warning { padding: 12px; border-radius: 12px; background: var(--warn-soft); color: #7c450b; }
+    .payment-plan-form .payment-plan-form__warning { padding: 12px; border-radius: 12px; background: var(--warn-soft); color: var(--warn-ink); }
     .payment-plan-form .payment-plan-form__error { padding: 12px; border-radius: 12px; background: var(--danger-soft); color: var(--danger); }
   `,
 })

@@ -177,7 +177,7 @@ import { notificationTarget } from './notification-target';
       border: 2px solid var(--surface);
       border-radius: 9px;
       background: var(--danger);
-      color: #fff;
+      color: var(--surface);
       font-size: 10px;
       font-weight: 750;
       font-variant-numeric: tabular-nums;

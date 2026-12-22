@@ -1333,6 +1333,7 @@ export class SalesList {
     if (this.busy()) return;
     if (!this.newCustomer().company.trim()) {
       this.ui.toast('Bedrijfsnaam is verplicht', 'err');
+      document.getElementById('nc-company')?.focus();
       return;
     }
     /* The server refuses a customer without a VAT number: the same check as Klanten. */

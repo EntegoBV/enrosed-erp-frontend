@@ -45,7 +45,7 @@ const ASK_URL = ['/analyses', 'overview'];
     .ask__input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: 14px; }
     :host(.ask-host--phone) .ask__input { font-size: 16px; }
     :host(.ask-host--bar) .ask__input { font-size: 17px; }
-    .ask__send { display: inline-grid; place-items: center; flex: none; width: 30px; height: 30px; border: 0; border-radius: 9px; background: var(--rose); cursor: pointer; }
+    .ask__send { display: inline-grid; place-items: center; flex: none; width: 30px; height: 30px; border: 0; border-radius: 9px; background: var(--action); cursor: pointer; }
     :host(.ask-host--phone) .ask__send { width: 36px; height: 36px; }
     .ask__send app-icon { color: #fff; }
   `,

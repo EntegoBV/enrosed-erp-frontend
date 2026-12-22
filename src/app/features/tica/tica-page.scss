@@ -21,7 +21,11 @@ app-tica-page .tl-panel{min-width:0}
 
 /* ---- desk toolbar: the search gives way first; the import state is one pill with its refresh button */
 app-tica-page .tl-search{flex:none;width:260px;min-width:0}
-@media (max-width:1180px){app-tica-page .tl-search{width:170px}}
+@media (max-width:1180px){
+  app-tica-page .tl-search{width:170px}
+  app-tica-page .tl-search .wk-kbd{display:none}
+  app-tica-page .tl-search input:placeholder-shown{padding-right:6px}
+}
 @media (min-width: 1024px) and (max-width: 1279.98px), (min-width: 680px) and (max-width: 1279.98px) and (hover: hover) {app-tica-page .tl-wide{display:none}}
 app-tica-page .tl-sync{flex:none;gap:6px;padding-right:3px;white-space:nowrap}
 app-tica-page .tl-sync__go{display:grid;place-items:center;width:22px;height:22px;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;cursor:pointer}
@@ -81,7 +85,7 @@ app-tica-page .tl-rowwrap:hover .tl-more,app-tica-page .tl-rowwrap:focus-within 
 app-tica-page .tl-menu .cm__head{white-space:normal;overflow-wrap:anywhere}
 /* The amber line (Verkoop's): a sale whose stock waits on us, across the row under its cells. */
 app-tica-page .tl-attn{display:flex;grid-column:1/-1;align-items:baseline;gap:6px;min-width:0;margin:-4px 0 9px;color:var(--warn);font-size:12px;font-weight:650}
-app-tica-page .tl-attn b,app-tica-page .tl-pattn b{display:inline-grid;flex:none;place-items:center;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--warn);color:#fff;font-size:10px;font-weight:800}
+app-tica-page .tl-attn b,app-tica-page .tl-pattn b{display:inline-grid;flex:none;place-items:center;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--warn);color:var(--surface);font-size:10px;font-weight:800}
 app-tica-page .tl-attn span,app-tica-page .tl-pattn span{min-width:0;overflow-wrap:anywhere}
 
 /* ---- phone: segmented, search with the filter circle, quick chips, then inset sections */
@@ -92,12 +96,12 @@ app-tica-page .tl-isearch{margin:0 var(--ios-inset) 8px}
    spanning the 736 px column; the search keeps its full row with the filter circle at its right. */
 @media (min-width: 600px) and (max-width: 1023.98px) and (hover: none) { app-tica-page .tl--phone>.tl-tabs{max-width:480px} }
 app-tica-page .tl-ichips{margin-bottom:8px}
-app-tica-page .tl-ichip__badge--warn{background:var(--warn)}
-app-tica-page .ios-chip[aria-pressed=true] .tl-ichip__badge--warn{background:#fff;color:var(--warn)}
+app-tica-page .tl-ichip__badge--warn{background:var(--warn);color:var(--surface)}
+app-tica-page .ios-chip[aria-pressed=true] .tl-ichip__badge--warn{background:var(--surface);color:var(--warn)}
 app-tica-page .tl-filter{position:relative;display:grid;flex:none;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:color-mix(in srgb,var(--ink) 7%,transparent);color:var(--ink-2);cursor:pointer;-webkit-tap-highlight-color:transparent}
 app-tica-page .tl-filter--on{background:var(--rose-soft);color:var(--rose-dark)}
 app-tica-page .tl-filter:focus-visible{outline:3px solid color-mix(in srgb,var(--rose) 55%,transparent);outline-offset:2px}
-app-tica-page .tl-filter__badge{position:absolute;top:2px;right:0;display:grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--rose);box-shadow:0 0 0 2px var(--surface);color:#fff;font-size:10.5px;font-weight:800}
+app-tica-page .tl-filter__badge{position:absolute;top:2px;right:0;display:grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--action);box-shadow:0 0 0 2px var(--surface);color:#fff;font-size:10.5px;font-weight:800}
 app-tica-page .tl-loading{margin:0 var(--ios-inset)}
 app-tica-page .tl-section{margin-bottom:18px}
 app-tica-page .tl-shead{color:var(--ink-2);font-size:14px;font-weight:700;line-height:1.3}

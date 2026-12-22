@@ -28,8 +28,10 @@
   --done-fill: #126a56;
   --done-ink: #bcf6df;
   --warn: #97510b;
+  --warn-ink: #7c450b;
   --warn-soft: #fff3db;
   --danger: #ba354d;
+  --danger-ink: #83261e;
   --danger-soft: #ffebee;
   --blue: #1868af;
   --blue-soft: #e5f2ff;
@@ -102,8 +104,10 @@
   --done-fill: #164941;
   --done-ink: #b7f2e3;
   --warn: #ffc370;
+  --warn-ink: var(--warn);
   --warn-soft: #443120;
   --danger: #ff8da5;
+  --danger-ink: var(--danger);
   --danger-soft: #442534;
   --blue: #85c9ff;
   --blue-soft: #1e3854;

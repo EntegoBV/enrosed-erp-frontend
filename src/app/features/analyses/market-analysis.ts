@@ -517,9 +517,9 @@ const STORAGE_KEY = 'enrosed.market';
     .fr-tile strong{font-size:19px;font-weight:700;letter-spacing:-.01em}.fr-tile strong small{margin-left:2px;color:var(--muted);font-size:11px;font-weight:600}.fr-tile strong.is-empty{color:var(--muted-2)}
     .fr-tile__meta{color:var(--muted);font-size:10.5px}.fr-tile__meta b{font-weight:750}
     .fr-detail{display:grid;gap:14px;margin-top:14px;padding:16px 18px 18px;border-top:1px solid var(--line)}
-    .fr-detail__head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:8px 16px}
+    .fr-detail__head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px 16px}
     .fr-detail__head h3{margin:0;font-size:15px}.fr-detail__head p{margin:3px 0 0;color:var(--muted);font-size:11.5px}
-    .fr-detail__now{display:grid;justify-items:end;text-align:right}.fr-detail__now strong{font-size:26px;font-weight:700;letter-spacing:-.02em;line-height:1.1}.fr-detail__now span{color:var(--muted);font-size:11.5px}
+    .fr-detail__now{display:grid;flex:none;justify-items:end;text-align:right}.fr-detail__now strong{font-size:26px;font-weight:700;letter-spacing:-.02em;line-height:1.1}.fr-detail__now span{color:var(--muted);font-size:11.5px}
     .fr-reference{display:inline-flex;align-items:center;gap:8px;color:var(--ink-2);font-size:12px;cursor:pointer}.fr-reference input{accent-color:var(--rose)}
     .fr-horizons{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.fr-trend{margin:0;color:var(--ink-2);font-size:12.5px}
     .fr-horizon{display:grid;gap:2px;padding:9px 10px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}
@@ -570,6 +570,7 @@ const STORAGE_KEY = 'enrosed.market';
       .fx-pair__now strong { font-size: 29px; }
       .fr-group { padding-inline: 14px; }
       .fr-tile { padding: 12px; }
+      .fr-detail__head { flex-wrap: wrap; }
       .fr-detail__head > div { min-width: 0; }
       .fr-detail__now { justify-items: start; text-align: left; }
       .fr-horizons { gap: 8px; }

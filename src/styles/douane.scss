@@ -43,7 +43,7 @@ app-douane-page .dt-notes{border-top:1px solid var(--line)}
 app-douane-page .dt-note{padding:10px var(--wk-pad-x,16px);font-size:13px;line-height:1.45}
 app-douane-page .dt-note+.dt-note{border-top:1px solid var(--line)}
 app-douane-page .dt-note p{margin:0}
-app-douane-page .dt-note--warn{background:var(--warn-soft);color:#7c450b}
+app-douane-page .dt-note--warn{background:var(--warn-soft);color:var(--warn-ink)}
 app-douane-page .dt-products{display:grid;gap:2px;margin:6px 0 0;padding:0 0 0 18px}
 app-douane-page .dt-foot{margin:10px 4px 0;color:var(--muted);font-size:12.5px;line-height:1.45}
 

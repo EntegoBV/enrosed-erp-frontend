@@ -183,12 +183,12 @@ interface PhotoCompareView {
       border: 1.5px dashed var(--rose-mid); border-radius: 14px; background: var(--rose-soft); color: var(--rose-dark); cursor: pointer; }
     .pk-upload--off { opacity: .6; cursor: wait; }
     .pk--drop .pk-upload { border-style: solid; border-color: var(--rose); background: var(--rose-line); }
-    .pk-upload__icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--rose); color: #fff; }
+    .pk-upload__icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--action); color: #fff; }
     .pk-upload b { display: block; font-size: 14.5px; }
     .pk-upload small { display: block; font-size: 12.5px; line-height: 1.35; }
     .pk-file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
     .pk-intro { color: var(--ink-2); font-size: 13.5px; line-height: 1.5; }
-    .pk-note, .pk-foot { color: #6a615b; font-size: 12.5px; line-height: 1.45; }
+    .pk-note, .pk-foot { color: light-dark(#6a615b, var(--muted)); font-size: 12.5px; line-height: 1.45; }
     .pk-foot { font-size: 12px; }
     .pk-size { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 13px; font-weight: 650; }
     .pk-seg { flex: 1 1 240px; height: 44px; max-width: 360px; }
@@ -205,13 +205,13 @@ interface PhotoCompareView {
     .pk-tile__pic img:not([src]) { width: 100%; height: 100%; }
     .pk-tile__label { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 10px; color: var(--ink-2); font-size: 12.5px; font-weight: 600;
       line-height: 1.3; overflow-wrap: anywhere; }
-    .pk-tile__label--warn { color: #7c450b; }
+    .pk-tile__label--warn { color: var(--warn-ink); }
     .pk-tile__zoom { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 8px; border: 0;
       border-top: 1px solid var(--line); background: var(--surface-2); color: var(--ink); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
     .pk-tile__zoom app-icon { color: var(--ink-2); }
     .pk-tile--on { border-color: var(--rose); box-shadow: 0 0 0 2px var(--rose); }
     .pk-tile--on .pk-tile__label { background: var(--rose-soft); color: var(--rose-dark); font-weight: 700; }
-    .pk-tick { display: grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--rose); color: #fff; }
+    .pk-tick { display: grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--action); color: #fff; }
     .pk-auto { display: grid; justify-items: start; padding: 10px 12px 4px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2);
       color: var(--ink-2); font-size: 12.5px; line-height: 1.45; }
     .pk-auto p:only-child { padding-bottom: 6px; }
@@ -235,7 +235,7 @@ interface PhotoCompareView {
     .pk-cmp__none { display: grid; place-items: center; align-self: stretch; justify-self: stretch; border: 1.5px dashed var(--line-strong); border-radius: 10px;
       color: #6a615b; font-size: 13px; }
     .pk-cmp__nav { position: absolute; top: 50%; display: grid; place-items: center; width: 44px; height: 44px; margin-top: -22px; padding: 0;
-      border: 1px solid var(--line-strong); border-radius: 50%; background: #fff; color: var(--ink); box-shadow: var(--sh-1); cursor: pointer; }
+      border: 1px solid var(--line-strong); border-radius: 50%; background: var(--surface); color: var(--ink); box-shadow: var(--sh-1); cursor: pointer; }
     .pk-cmp__nav:disabled { opacity: .5; cursor: wait; }
     .pk-cmp__nav--prev { left: 8px; }
     .pk-cmp__nav--next { right: 8px; }

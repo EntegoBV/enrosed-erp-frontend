@@ -507,7 +507,7 @@ export interface PendingPhotoUploadResult {
       box-shadow: 0 1px 5px #0001;
     }
     .photo-card__primary {
-      background: var(--rose);
+      background: var(--action);
       color: white;
     }
     .photo-card__position {

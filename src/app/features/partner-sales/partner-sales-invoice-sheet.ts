@@ -135,10 +135,10 @@ export function invoiceable(report: StaffPartnerReport): boolean {
     .vi-steps button:disabled{cursor:default}
     .vi-steps span,.vi-steps__n{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--surface-2);color:var(--ink-2);font-size:11.5px}
     .vi-steps .is-on{color:var(--ink)}
-    .vi-steps .is-on span,.vi-steps .is-on .vi-steps__n{background:var(--rose);color:#fff}
+    .vi-steps .is-on span,.vi-steps .is-on .vi-steps__n{background:var(--action);color:#fff}
     .vi-partner{display:grid;gap:6px}
     .vi-label{color:var(--muted);font-size:12.5px;font-weight:650}
-    .vi-confirm{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 12px;border:1px solid #f0dcbc;border-radius:12px;background:var(--warn-soft);color:#7c450b;font-size:13px}
+    .vi-confirm{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 12px;border:1px solid #f0dcbc;border-radius:12px;background:var(--warn-soft);color:var(--warn-ink);font-size:13px}
     .vi-bad{margin:0;color:var(--danger);font-size:13px;font-weight:600;line-height:1.4}
     .vi-foot{margin:0;color:var(--muted);font-size:13px}
     .vi-wait{margin:0;color:var(--ink-2);font-size:13px;line-height:1.45}

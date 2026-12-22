@@ -75,6 +75,10 @@ digital signing, change proposals) served by the same app.
 - Motion: the tokens and mo-* utilities of styles/motion.scss (see "Shell
   and motion"); `.anim-rise` stays for opt-in blocks. Everything is
   instant under `prefers-reduced-motion`. `--muted` is #736a64 (AA).
+- Dark appearance (2026-12-22): `--rose`, `--ok`, `--warn`, `--danger` and `--blue` are pale there, made for text.
+  A fill under white text is `--action` (hover `--brand-deep`), what stands ON a filled signal colour is
+  `var(--surface)`, dark brown or red text on a soft tint is `--warn-ink` / `--danger-ink`. A fixed light colour without
+  a token gets its dark twin with `light-dark(light, dark)`. In light all of these are the colours they were.
 
 ## Workspace kit (2026-09)
 
@@ -103,7 +107,8 @@ the workspaces. All CSS lives in one global partial,
   (floating tab bar plus accessory button; tabs use replaceUrl),
   `[appSwipeActions]` (multi-action swipe rows, geometry in row-actions.ts),
   `app-wk-side-foot` (sidebar foot with "Terug naar …" and the account),
-  `keyContext()` (typing / overlay / scope checks for shortcuts),
+  `keyContext()` (typing / overlay / scope checks for shortcuts; a character typed while the focus only rests on the
+  shell's navigation belongs to the page, Enter, Space and arrows stay with the link),
   `elementWidth()` + `WK_DOCK_MIN_PX` (inspector docks at 1000 px of page
   host, else a drawer), `WorkspaceReturn` + `returnLabel()` in
   core/platform (remembers the ERP screen a workspace was opened from),
@@ -174,7 +179,8 @@ it, and it adds no words.
   (by `left`/`top`, a double click puts it back); the first focus goes to the first field in view when one stray key can
   do no harm there (an empty line of text, a search box, a customer or country picker), else to the dialog itself, and
   never to the ×, nor to a field in the lowest quarter (content that arrives later pushes it out of view); a click beside a dialog that stays answers with a ring; Cmd/Ctrl+Enter presses the one
-  main button of the top dialog (never a danger button, never under the 3D view, the lightbox or another layer). The
+  main button of the top dialog (never a danger button, never under the 3D view, the lightbox or another layer); one
+  button alone in a foot stands at the right in its own width. The
   confirm question is a narrow alert and keeps the app's first focus on Annuleren, for every question: many that are not
   marked `danger` still issue, book or give access. Meldingen and Tabel aanpassen open as a panel at their control (the list `LIGHT`:
   a sheet joins it only after it was looked at). The photo lightbox answers Escape and the arrow keys.
@@ -570,7 +576,9 @@ it, silently, at a moment when nothing can be lost.
   stack (`enrosed.nav.kept`: the native shell gets the same depth and
   replaces in place), the window's scroll position and the workspace panes'
   (`enrosed.build.scroll`). Not kept: a search older than 30 minutes,
-  unfolded groups, selections made by clicks.
+  unfolded groups, selections made by clicks. After a missing chunk the
+  fresh page also goes on to the page that was clicked, or steps back
+  (`NavHistory.failedNavigation` / `resume`, at most 2 minutes old).
 - **Two rules for new screens**: (1) an editor with unsaved state listens to
   `window:beforeunload` and only calls `preventDefault()` while dirty or
   busy; that is also the reload's question (`unsavedWork` dispatches a
@@ -4424,6 +4432,17 @@ contract `redesign/products/design.md` + `critique.md`).
 
 ## Gotchas learned the hard way
 
+- A button that is `[disabled]` while saving goes off at the next render only: a double click runs its method twice.
+  Every method that writes returns at once while its own write runs (`if (this.saving()) return;`, 2026-12-22).
+- A plain `<input type="date">` sends a change per typed digit (the years 0002, 0020, 0202) and none at all halfway:
+  a page that writes that back wipes the typing. Read it through `typedDay()` (shared/date-field.ts: null = not
+  finished) and bind `?? ''`, never null. `app-week-field` keeps what is typed until the field is left.
+- A save refused for an empty field puts the focus in that field. A control that is disabled during a save loses the
+  focus to `<body>`; `Sheet.hold` (shared/ui.ts) gives it back in every dialog on a computer.
+- The page header starts lower while the strip of open tabs is in view: a drawer under it takes its place from
+  `drawerUnderHeader()` (shared/workspace-layout.ts), never from a fixed `top`.
+- `DesktopViewport` keeps the screen's answer while the browser prints: the width of paper is no window.
+- Initial total after that round: 999.58 kB on `test` (997.31 before): 0.4 kB is left there; the build stops at 1,000 kB.
 - Angular dev server + wholesale file rewrites: scoped component CSS can
   go stale - restart `ng serve` when styles mysteriously stop applying.
 - `showPicker()` needs a visible input on iOS; date/week fields overlay a

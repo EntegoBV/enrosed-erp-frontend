@@ -55,7 +55,7 @@
 .shell--website .wk-side__back:hover{color:var(--ink)}
 .shell--website .wk-side__account{color:var(--muted)}
 .shell--website .wk-side__account button{border-color:var(--line-strong)}
-.shell--website .ws-env{border-color:var(--line-strong);color:#8a6a1c}
+.shell--website .ws-env{border-color:var(--line-strong);color:light-dark(#8a6a1c,var(--gold))}
 @media (min-width:900px){.shell--website .wk-side__count{background:var(--surface-2);color:var(--ink-2)}}
 .ws-side .wk-side__count--danger{background:#e0695f;color:#fff}
 .ws-side .wk-side__count--word{padding:0 7px;font-size:10.5px;font-weight:750;letter-spacing:.01em}

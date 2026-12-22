@@ -26,6 +26,10 @@
   /* a transaction suggested for a bill waiting in Odoo: a suggestion, not a link */
   .fin-inv-chip--suggested { border-style: dashed; background: transparent; }
   .fin-inv-banner { margin: 12px 12px 0; }
+  /* The toolbar's longest hint, "Nummer, naam, bedrag of container", whole: a wider field, open or folded, and the room of
+     the clear button, which is hidden while the hint shows. */
+  @container wk-bar (min-width: 900px) { .fin-toolbar--inv .wk-search { width: 264px; input:placeholder-shown { padding-right: 8px; } } }
+  .fin-toolbar--inv .wk-search input { &:focus, &:not(:placeholder-shown) { width: 264px; } &:focus:placeholder-shown { padding-right: 8px; } }
 
   .fin-inv__more--narrow { display: none; }
   @container wk-pane (max-width: 1023.98px) {

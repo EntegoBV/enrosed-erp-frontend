@@ -1,3 +1,4 @@
+import { typedDay } from '../../shared/date-field';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { BankingApi, BankMatch, BankStatementLine, ReceivedOdooInvoice, ReceivedOdooInvoicePreview } from '../../core/api/banking-api';
 import type { Currency, Payee, PurchaseDocument, PurchasePaymentRow, SalesOrderView, SalesPayment } from '../../core/api/models';
@@ -183,8 +184,8 @@ interface Koppeling { text: string; sub: string | null; reasons: string[]; open:
       @if (!compact()) { <app-bank-question place="transactions" /> }
       @if (phoneFiltersOpen()) {
         <div class="bank-period">
-          <label>Vanaf<input type="date" [value]="from()" (change)="from.set($any($event.target).value); shown.set(12)" /></label>
-          <label>Tot en met<input type="date" [value]="to()" (change)="to.set($any($event.target).value); shown.set(12)" /></label>
+          <label>Vanaf<input type="date" [value]="from()" (change)="from.set(typedDay($any($event.target)) ?? from()); shown.set(12)" /></label>
+          <label>Tot en met<input type="date" [value]="to()" (change)="to.set(typedDay($any($event.target)) ?? to()); shown.set(12)" /></label>
         </div>
       }
       @if (invalidPeriod()) { <p class="fin-error" role="alert">De einddatum moet op of na de begindatum liggen.</p> }
@@ -308,6 +309,7 @@ export class BankMovementPanel {
     event.preventDefault();
     void this.bankAssist.askQuestion(text, 'transactions');
   }
+  readonly typedDay = typedDay;
   readonly from = signal('');
   readonly to = signal('');
   readonly shown = signal(12);

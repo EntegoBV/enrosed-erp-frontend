@@ -1678,7 +1678,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
     .variant-editor-group { display: block; margin-top: -4px; }
     .variant-editor-card--error { border-color: #eddcb9; background: var(--warn-soft); }
     .variant-editor-card > div { display: grid; gap: 2px; min-width: 0; }
-    .variant-editor-card span { color: var(--brand); font-size: 9.5px; font-weight: 750;
+    .variant-editor-card span { color: var(--rose); font-size: 9.5px; font-weight: 750;
       letter-spacing: .06em; text-transform: uppercase; }
     .variant-editor-card b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
     .variant-editor-card small { color: var(--muted); font-size: 10.5px; line-height: 1.35; }
@@ -1962,7 +1962,7 @@ export class ProductEditor implements OnDestroy {
   async applyPublishFix(): Promise<void> {
     const plan = this.publishFix();
     const productId = this.draft().id;
-    if (!plan) return;
+    if (!plan || this.saving()) return;
     if (productId === null) {
       this.ui.toast('Maak het product eerst zonder familie aan; koppel daarna de variant.', 'err');
       return;
@@ -3807,7 +3807,7 @@ export class ProductEditor implements OnDestroy {
 
   /** Makes the copy and jumps straight to it, ready to adjust. */
   async copy(): Promise<void> {
-    if (this.agreementBusy() || this.translationDirty() || this.translationSaving()) return;
+    if (this.saving() || this.agreementBusy() || this.translationDirty() || this.translationSaving()) return;
     const source = this.draft();
     const conflict = this.copyVariantConflict();
     if (conflict) {

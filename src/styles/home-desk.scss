@@ -111,7 +111,7 @@ app-home-desk-agenda { display: block; }
    the specificity of the bare classes. */
 :where(app-home-desk) {
   .home-todo__head { display: flex; align-items: center; gap: 10px; padding: 14px 18px 10px; }
-  .wk-pill.home-todo__count { background: var(--ink); color: #fff; font-size: 12px; }
+  .wk-pill.home-todo__count { background: var(--ink); color: var(--surface); font-size: 12px; }
   .home-todo__why { margin-left: auto; white-space: nowrap; }
   .wk-popover.home-why { width: min(440px, calc(100vw - 48px)); max-width: none; }
   .home-why__lines { display: grid; gap: 8px; margin: 0; padding-left: 18px; color: var(--ink-2); font-size: 13px; line-height: 1.45; white-space: normal; }
@@ -189,7 +189,7 @@ app-home-desk-agenda { display: block; }
 .home-ag__day.is-empty .home-ag__empty { color: var(--muted-2); }
 .home-ag__dh { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; color: var(--muted); font-size: 12px; font-weight: 650; }
 .home-ag__dh b { color: var(--ink); font-size: 18px; font-weight: 750; }
-.is-today .home-ag__dh b { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--rose); color: #fff; font-size: 15px; }
+.is-today .home-ag__dh b { display: inline-grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--action); color: #fff; font-size: 15px; }
 .home-ag__dh em { margin-left: auto; color: var(--rose-dark); font-size: 11.5px; font-style: normal; }
 .home-ag__entries { display: grid; align-content: start; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .home-ag__chip { position: relative; display: grid; gap: 1px; width: 100%; min-width: 0; padding: 5px 8px 5px 11px; border: 0; border-radius: 8px;

@@ -260,7 +260,7 @@ function storeStudioView(view: CatalogueStudioView): void {
     .collection-all { display: flex; width: 100%; min-height: 80px; align-items: center; gap: 12px; padding: 16px; border: 1px solid var(--line-strong); border-radius: 15px; background: var(--surface-2); color: var(--ink); text-align: left; cursor: pointer; }
     .collection-all--selected { border-color: var(--rose-line); background: color-mix(in srgb, var(--rose-soft) 50%, var(--surface)); }
     .collection-all__mark { display: grid; width: 26px; height: 26px; flex: none; place-items: center; border: 1px solid var(--line-strong); border-radius: 50%; font-size: 15px; }
-    .collection-all--selected .collection-all__mark { background: var(--rose); border-color: var(--rose); color: #fff; }
+    .collection-all--selected .collection-all__mark { background: var(--action); border-color: var(--action); color: #fff; }
     .collection-all > span:last-child { display: grid; gap: 4px; }
     .collection-all b { font-size: 14px; font-weight: 720; }
     .collection-all small { color: var(--muted); font-size: 12px; line-height: 1.4; }

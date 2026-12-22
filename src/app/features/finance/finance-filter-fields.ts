@@ -44,7 +44,7 @@ import { FinancePurpose, NO_ACCOUNT } from './finance-url';
       <button [class]="state.desk() ? 'wk-link fin-reset' : 'fin-row-action'" type="button" (click)="reset()">Standaard herstellen</button>
     } @else {
       <div class="fin-field fin-field--stack"><span>Soort</span>
-        <app-segmented [variant]="variant()" label="Soort" [options]="directionOptions" [value]="location.dir" (changed)="state.go({ dir: $any($event) })" /></div>
+        <app-segmented class="fin-dir-seg" [variant]="variant()" label="Soort" [options]="directionOptions" [value]="location.dir" (changed)="state.go({ dir: $any($event) })" /></div>
       <label class="fin-field"><span>Waarvoor</span>
         <select class="select" [value]="location.purpose" (change)="state.go({ purpose: $any($event.target).value })">
           <option value="">Alles</option>

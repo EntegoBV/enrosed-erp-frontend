@@ -114,7 +114,7 @@ import {
     .ai { --cat: var(--muted); display: grid; align-content: start; }
     .ai-head { display: flex; align-items: flex-start; gap: 10px; padding: 16px 18px 12px; border-bottom: 1px solid var(--line); }
     .ai-head__text { flex: 1; min-width: 0; }
-    .ai-kicker { color: var(--cat); font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+    .ai-kicker { color: light-dark(var(--cat), color-mix(in srgb, var(--cat) 68%, var(--ink))); font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
     .ai-kicker--plain { color: var(--muted); }
     .ai-head h2 { margin: 4px 0; font-size: 17px; font-weight: 650; letter-spacing: -.01em; line-height: 1.3; overflow-wrap: anywhere; }
     .ai-head p { margin: 0; color: var(--muted); font-size: 12.5px; }

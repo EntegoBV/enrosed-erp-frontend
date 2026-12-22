@@ -409,7 +409,10 @@ export class DouanePage implements HasUnsavedChanges {
     if (!draft || this.saving()) return false;
     this.attempted.set(true);
     const errors = this.errors();
-    if (errors.code || errors.duty) return false;
+    if (errors.code || errors.duty) {
+      this.host.nativeElement.querySelector<HTMLElement>(errors.code ? '.dt-input--code' : '.dt-input--pct')?.focus();
+      return false;
+    }
     if (!draft.isNew && !this.changes().length) { this.cancel(); return true; }
     this.saving.set(true);
     try {

@@ -253,13 +253,16 @@ export class StockLocationList {
   }
 
   async save(): Promise<void> {
+    if (this.saving()) return;
     if (!this.draft().name.trim()) {
       this.ui.toast('Geef de locatie een naam', 'err');
+      document.getElementById('l-name')?.focus();
       return;
     }
     if (this.draft().publicPickupPoint
         && (!this.draft().publicPickupLabel?.trim() || !this.draft().publicPickupAddress?.trim())) {
       this.ui.toast('Vul voor het publieke afhaalpunt een klantnaam en adres in', 'err');
+      document.getElementById(this.draft().publicPickupLabel?.trim() ? 'l-pickup-address' : 'l-pickup-label')?.focus();
       return;
     }
     this.saving.set(true);

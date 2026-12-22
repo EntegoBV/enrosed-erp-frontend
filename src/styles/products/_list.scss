@@ -69,7 +69,7 @@ app-product-list .plp-demo__chev--open { transform: rotate(180deg); }
   app-product-list .plp-chips { margin-bottom: 4px; }
   app-product-list .plp-chip-count { color: var(--muted); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
   app-product-list .ios-chip[aria-pressed=true] .plp-chip-count { color: rgb(255 255 255 / 82%); }
-  app-product-list .plp-chip__badge--warn { background: var(--warn); }
+  app-product-list .plp-chip__badge--warn { background: var(--warn); color: var(--surface); }
   app-product-list .plp-warning {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
     margin: 0 var(--ios-inset) 14px; padding: 10px 12px; border-radius: 14px;

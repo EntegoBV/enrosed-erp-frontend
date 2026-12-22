@@ -180,7 +180,7 @@ const nl = (value: number): string => value.toLocaleString('nl-BE');
     .qt-row--off .qt-row__main { opacity: .55; }
     .qt-tick { display: grid; place-items: center; width: 28px; height: 28px; margin: -2px 0 0 -2px; padding: 0; border: 0; background: none; cursor: pointer; }
     .qt-tick i { display: grid; place-items: center; width: 20px; height: 20px; border: 1.5px solid var(--muted-2); border-radius: 5px; color: transparent; }
-    .qt-tick[aria-checked="true"] i { border-color: var(--rose); background: var(--rose); color: #fff; }
+    .qt-tick[aria-checked="true"] i { border-color: var(--action); background: var(--action); color: #fff; }
     .qt-row__main { display: grid; gap: 6px; min-width: 0; }
     .qt-said { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }
     .qt-low { margin-left: 6px; padding: 1px 7px; border-radius: 99px; background: var(--warn-soft); color: var(--warn); font-size: 11px; font-weight: 650; white-space: nowrap; }

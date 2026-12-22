@@ -29,20 +29,20 @@ app-product-desk .pd-aside b { color: var(--ink-2); font-variant-numeric: tabula
 app-product-desk .pd-price__build { display: grid; align-content: start; min-width: 0; }
 app-product-desk .pd-live__title { margin-top: 14px; }
 /* The source container now calculates another cost: one warn line on the card, a short warn sub under the cost figures. */
-app-product-desk .pd-drift { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: var(--warn-soft); color: #7c450b; font-size: 12.5px; line-height: 1.45; }
+app-product-desk .pd-drift { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--warn-ink); font-size: 12.5px; line-height: 1.45; }
 app-product-desk .pd-drift a { color: inherit; font-weight: 650; }
 app-product-desk .pdk-kpi .pdk-drift, app-product-desk .pdk-flow__step .pdk-drift { color: var(--warn); font-weight: 650; }
 /* The order number inside it would take the muted colour of '.pdk-kpi span'. */
 app-product-desk .pdk-drift .pdk-nw { color: inherit; }
 app-product-desk .pd-chain__row--margin { background: color-mix(in srgb, var(--ok) 9%, var(--surface)); }
-app-product-desk .pd-chain__row--margin i { background: var(--ok); color: #fff; }
+app-product-desk .pd-chain__row--margin i { background: var(--ok); color: var(--surface); }
 app-product-desk .pd-chain__row--margin b { color: var(--ok); font-weight: 750; }
 app-product-desk .pd-gallery { display: grid; gap: 6px; }
 app-product-desk .pd-gallery__stage { position: relative; }
 app-product-desk .pd-gallery__main { display: block; width: 100%; aspect-ratio: 1; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); cursor: zoom-in; }
 app-product-desk .pd-gallery__main img { display: block; width: 100%; height: 100%; object-fit: contain; }
 app-product-desk .pd-gallery__step {
-  position: absolute; top: 50%; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: rgb(255 255 255 / 85%);
+  position: absolute; top: 50%; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--surface) 85%, transparent);
   color: var(--ink); font-size: 18px; line-height: 1; box-shadow: var(--sh-1); cursor: pointer; transform: translateY(-50%); opacity: 0; transition: opacity var(--dur-1, .12s);
 }
 app-product-desk .pd-gallery__step--prev { left: 8px; }
@@ -70,10 +70,10 @@ app-product-desk .pd-fix { display: grid; gap: 8px; }
 app-product-desk .pd-fix__group { padding: 8px 12px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
 app-product-desk .pd-fix__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
 app-product-desk .pd-fix__head b { font-size: 12.5px; }
-app-product-desk .pd-fix__head b small { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--warn); color: #fff; font-size: 10px; font-weight: 750; }
+app-product-desk .pd-fix__head b small { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: var(--warn); color: var(--surface); font-size: 10px; font-weight: 750; }
 app-product-desk .pd-fix__group ul { margin: 0; padding: 0 0 0 16px; color: var(--ink-2); font-size: 12px; line-height: 1.5; }
 app-product-desk .pd-issues__list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-app-product-desk .pd-issues__list li { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 3px 12px; align-items: baseline; padding: 10px 12px; border: 1px solid #f0d2d9; border-left: 3px solid var(--rose); border-radius: 12px; background: #fff6f8; }
+app-product-desk .pd-issues__list li { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 3px 12px; align-items: baseline; padding: 10px 12px; border: 1px solid light-dark(#f0d2d9, var(--rose-line)); border-left: 3px solid var(--rose); border-radius: 12px; background: light-dark(#fff6f8, var(--rose-soft)); }
 app-product-desk .pd-issues__order { color: var(--rose-dark); font-size: 13px; font-weight: 750; text-decoration: none; }
 app-product-desk .pd-issues__order:hover { text-decoration: underline; }
 app-product-desk .pd-issues__when { color: var(--muted); font-size: 12px; }

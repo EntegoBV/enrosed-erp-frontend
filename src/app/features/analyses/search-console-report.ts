@@ -136,7 +136,7 @@ type SearchSort = 'clicks' | 'impressions' | 'ctr' | 'position';
   `,
   styles: `
     :host { display: block; min-width: 0; }
-    .sc-report { --sc-blue: #376ba9; --sc-purple: #7960b1; display: grid; gap: 16px; min-width: 0; }
+    .sc-report { --sc-blue: light-dark(#376ba9, color-mix(in srgb, #376ba9 68%, var(--ink))); --sc-purple: light-dark(#7960b1, color-mix(in srgb, #7960b1 68%, var(--ink))); display: grid; gap: 16px; min-width: 0; }
     .sc-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
     .sc-kpi { display: grid; gap: 7px; align-content: start; min-width: 0; padding: 18px; border: 1px solid var(--line); border-radius: 21px; background: var(--surface); }
     .sc-kpi > span { font-size: 12px; color: var(--muted); }

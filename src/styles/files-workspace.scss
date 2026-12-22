@@ -1,5 +1,5 @@
 /* A multi-file drag shows one label under the pointer (appended to body for the drag image). */
-body > .files-drag-ghost { position: fixed; top: -100px; left: -100px; padding: 6px 12px; border-radius: 999px; background: var(--rose); color: #fff; font: 700 12px var(--font); }
+body > .files-drag-ghost { position: fixed; top: -100px; left: -100px; padding: 6px 12px; border-radius: 999px; background: var(--action); color: #fff; font: 700 12px var(--font); }
 
 app-files-page#files-workspace {
   /* The views are wrappers only: .wk-page and .ios-page lay out against the page host. */
@@ -85,7 +85,7 @@ app-files-page#files-workspace {
     .files-table, .files-table.files-table--map { --wk-cols: 16px minmax(0, 1fr) 112px 64px; }
   }
   .files-row { cursor: default; user-select: none; -webkit-user-select: none; }
-  .files-row.wk-tr--drop .files-icon--folder { background: var(--rose); color: #fff; }
+  .files-row.wk-tr--drop .files-icon--folder { background: var(--action); color: #fff; }
   .files-name { display: flex; align-items: center; gap: 10px; }
   .files-thumb { display: block; flex: none; width: 28px; height: 28px; border-radius: 7px; background: var(--surface-2); object-fit: cover; }
   .files-name__text { min-width: 0; overflow: hidden; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
@@ -114,7 +114,7 @@ app-files-page#files-workspace {
   .files-tile--folder .files-tile__media { background: transparent; }
   .files-tile__badges { position: absolute; bottom: 6px; left: 6px; display: flex; gap: 4px; }
   .files-badge { display: inline-flex; align-items: center; gap: 3px; height: 20px; padding: 0 7px; border-radius: 999px; background: rgb(26 22 20 / 66%); color: #fff; font-size: 10.5px; font-weight: 700; }
-  .files-badge--ok { background: var(--ok); }
+  .files-badge--ok { background: var(--ok); color: var(--surface); }
   .files-tile__name { display: -webkit-box; overflow: hidden; font-size: 12.5px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .files-tile__meta { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
   @media (pointer: coarse) { .files-tile .wk-check { opacity: 1; } }

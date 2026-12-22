@@ -742,7 +742,7 @@ function storedScope(): 'temporary' | 'all' {
     .picker-family__select span { width: 24px; height: 24px; display: grid; place-items: center; border: 1.5px solid var(--line-strong);
       border-radius: 8px; background: var(--surface); font-size: 15px; font-weight: 800; }
     .picker-family__select--partial span { border-color: var(--rose); background: var(--rose-soft); }
-    .picker-family__select--all span { border-color: var(--rose); background: var(--rose); color: #fff; }
+    .picker-family__select--all span { border-color: var(--action); background: var(--action); color: #fff; }
     .picker-family__variants { border-top: 1px solid var(--line); background: var(--surface-2); box-shadow: inset 3px 0 var(--line-strong); }
     .picker-item--nested { min-height: 58px; padding-left: 14px!important; background: var(--surface-2); }
     .picker-item--nested:last-child { border-bottom: 0; }
@@ -758,7 +758,7 @@ function storedScope(): 'temporary' | 'all' {
     .picker-item__check { flex: 0 0 auto; width: 22px; height: 22px; display: inline-flex; align-items: center;
       justify-content: center; border: 1.5px solid var(--line-strong); border-radius: 6px; background: var(--surface);
       color: var(--rose-dark); font-size: 13px; font-weight: 800; }
-    .picker-item--selected .picker-item__check { border-color: var(--rose); background: var(--rose); color: #fff; }
+    .picker-item--selected .picker-item__check { border-color: var(--action); background: var(--action); color: #fff; }
     .picker-batch { display: grid; }
     .picker-batch__row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
     .picker-batch__body { flex: 1; min-width: 0; }
@@ -1145,6 +1145,8 @@ export class ProductPicker implements OnDestroy {
   confirmBatch(): void {
     if (!this.batchReady()) return;
     this.pickedMany.emit(this.batch());
+    /* The page closes this sheet at the next render: until then a second click finds nothing to add. */
+    this.selected.set(new Map());
   }
   /** When on, an empty search offers creating the product right there. */
   readonly allowCreate = input(false);
@@ -1174,6 +1176,7 @@ export class ProductPicker implements OnDestroy {
   }
 
   submitCreate(): void {
+    if (!this.createMode()) return;
     this.create.emit({
       name: this.draftName().trim(),
       lengthCm: this.draftL(), widthCm: this.draftW(), heightCm: this.draftH(),

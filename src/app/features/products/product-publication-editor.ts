@@ -423,7 +423,7 @@ interface FamilyFeaturedOption {
       height: 22px;
       place-items: center;
       border-radius: 50%;
-      background: var(--rose);
+      background: var(--action);
       color: #fff;
       font-size: 11px;
       font-weight: 800;

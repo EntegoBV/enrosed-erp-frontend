@@ -422,7 +422,7 @@ const TABLET_QUERY = '(hover: none) and (orientation: landscape) and (min-width:
     .pb3-card__text>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
     .pb3-card__colour{display:flex;align-items:center;gap:6px;color:var(--ink-2);font-weight:650}
     .pb3-card__colour .pb3-dot{width:10px;height:10px}.pb3-card__colour small{font-weight:500;color:var(--muted)}
-    .pb3-card__text .pb3-card__spill{color:#c2701a;font-weight:700}.pb3-card__text .pb3-card__spill--much{color:var(--danger,#b3261e)}.pb3-card__text .pb3-card__spill--ok{color:inherit;font-weight:inherit}
+    .pb3-card__text .pb3-card__spill{color:light-dark(#c2701a,var(--warn));font-weight:700}.pb3-card__text .pb3-card__spill--much{color:var(--danger,#b3261e)}.pb3-card__text .pb3-card__spill--ok{color:inherit;font-weight:inherit}
     .pb3-pick{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;max-width:calc(100% - 20px);padding:6px 6px 6px 8px;border:1px solid var(--line);border-radius:18px;background:color-mix(in srgb,var(--surface) 95%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 8px 28px rgb(40 28 18 / 16%);animation:pb3-in .15s ease-out}
     .pb3-pick__info{flex:0 1 auto;min-width:210px;max-width:300px;padding-right:4px}
     .pb3-pick__info .pb3-card__text b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

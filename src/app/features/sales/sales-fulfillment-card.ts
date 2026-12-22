@@ -37,7 +37,7 @@ import { WeekNlPipe } from '../../shared/pipes';
     .fulfillment__main { display:flex;align-items:center;gap:14px;flex-wrap:wrap }
     .fulfillment__parts { display:flex;align-items:center;gap:4px;flex:none }
     .fulfillment__parts span { display:grid;place-items:center;width:28px;height:28px;border:1px solid var(--rose-line);border-radius:50%;font-size:12px;color:var(--muted);background:var(--surface) }
-    .fulfillment__parts span.active { background:var(--rose);color:white;border-color:var(--rose) }
+    .fulfillment__parts span.active { background:var(--action);color:white;border-color:var(--action) }
     .fulfillment__parts i { width:10px;height:1px;background:var(--rose-line) }
     .fulfillment__copy { flex:1;min-width:170px }
     .fulfillment__copy>small { color:var(--muted);font-size:10px }

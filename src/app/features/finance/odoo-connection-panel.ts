@@ -157,7 +157,7 @@ import { OdooSyncState } from './odoo-sync-state';
     .odoo-document-value { text-align: right; font-variant-numeric: tabular-nums; }
     .odoo-document-foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
     .odoo-document-status { color: var(--muted); font-size: 11px; }
-    .odoo-document-status--error { color: #a32c2c; font-weight: 650; }
+    .odoo-document-status--error { color: light-dark(#a32c2c, var(--danger)); font-weight: 650; }
     .odoo-files { display: flex; flex-wrap: wrap; gap: 5px; }
     .odoo-file { display: inline-flex; gap: 5px; align-items: center; min-height: 28px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 7px; color: var(--ink-2); background: var(--surface); font: inherit; font-size: 10px; cursor: pointer; }
     .odoo-no-file { font-size: 10px; color: var(--muted); }

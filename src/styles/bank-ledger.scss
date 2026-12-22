@@ -182,7 +182,7 @@
   .fin-tx__why { display: block; overflow: hidden; color: var(--muted); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; }
   .fin-tx__find { color: var(--muted); font-weight: 600; &:hover { color: var(--rose-dark); } }
   .fin-tx-bar .fin-unbanked-chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 9px; border: 1px solid #f0dcbc; border-radius: 999px;
-    background: var(--warn-soft); color: #7c450b; font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
+    background: var(--warn-soft); color: var(--warn-ink); font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; }
   .fin-tx__saldo { color: var(--ink-2); font-size: 12px; line-height: 1.3; white-space: normal; }
   /* "Interne overboeking" is wider than the 112 px column: the chip takes two lines rather than cutting the word. */
   .fin-tx__status .wk-pill { height: auto; min-height: 20px; padding-block: 2px; line-height: 1.2; white-space: normal; }

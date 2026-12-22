@@ -86,7 +86,8 @@ export class SalesMenuGesture {
   };
 
   private readonly click = (event: MouseEvent): void => {
-    if (Date.now() > this.suppressClickUntil) return;
+    /* A click without a count comes from a key (Enter on the menu that just opened): a choice, not the press's own click. */
+    if (event.detail === 0 || Date.now() > this.suppressClickUntil) return;
     event.preventDefault(); event.stopImmediatePropagation();
   };
 

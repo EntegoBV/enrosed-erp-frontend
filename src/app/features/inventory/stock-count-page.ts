@@ -1032,6 +1032,7 @@ export class StockCountPage {
    * the list of the booking sheet.
    */
   private async saveSameReason(lineIds: readonly number[], choice: CountReasonChoice): Promise<void> {
+    if (this.working()) return;
     const countId = this.countId;
     const ids = new Set(lineIds);
     const lines = this.liveLines().filter((line) => ids.has(line.id) && lineState(line) === 'VERSCHIL_ZONDER_REDEN');

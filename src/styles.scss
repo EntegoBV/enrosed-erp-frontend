@@ -371,7 +371,7 @@ a { color: var(--rose); }
   border: 1px solid transparent;
   white-space: nowrap;
 }
-.badge--neutral { background: #f1ede9; color: var(--ink-2); border-color: var(--line); }
+.badge--neutral { background: light-dark(#f1ede9, var(--surface-2)); color: var(--ink-2); border-color: var(--line); }
 .badge--ok { background: var(--ok-soft); color: var(--ok); border-color: #c6e5d5; }
 .badge--warn { background: var(--warn-soft); color: var(--warn); border-color: #f0dcbc; }
 .badge--danger { background: var(--danger-soft); color: var(--danger); border-color: #efcdc9; }
@@ -386,7 +386,7 @@ a { color: var(--rose); }
   min-width: 26px;
   padding: 1px 6px;
   border-radius: 4px;
-  background: #f1ede9;
+  background: light-dark(#f1ede9, var(--surface-2));
   border: 1px solid var(--line);
   font-size: 10.5px;
   font-weight: 700;
@@ -409,7 +409,7 @@ a { color: var(--rose); }
   cursor: pointer;
   white-space: nowrap;
 }
-.chip.active { background: var(--rose); border-color: var(--rose); color: #fff; }
+.chip.active { background: var(--action); border-color: var(--action); color: #fff; }
 
 .chips {
   display: flex;
@@ -740,9 +740,9 @@ app-product-editor .variant-copy__options { display: grid; gap: 11px; }
 @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
   .overlay { padding: 0 var(--safe-r) 0 var(--safe-l); }
 }
-/* A touch screen focuses the card itself (Sheet, P48), also when nothing was touched (a deep link, a native button):
-   the card draws no ring. Its controls keep theirs. */
-@media (pointer: coarse) { .overlay > .sheet:focus { outline: none; } }
+/* A touch screen focuses the card itself (Sheet, P48), also when nothing was touched (a deep link, a native button),
+   and a computer when a step takes its own button along: the card draws no ring. Its controls keep theirs. */
+.overlay > .sheet:focus { outline: none; }
 @media (min-width: 600px) and (max-width: 1023.98px) and (hover: none) {
   .overlay { padding: 0 calc(var(--safe-r) + 16px) calc(var(--safe-b) + 12px) calc(var(--safe-l) + 16px); }
   /* The card stands 12 px above the home indicator, so its height leaves that, the top inset and 12 px at the top, in
@@ -765,10 +765,10 @@ app-product-editor .variant-copy__options { display: grid; gap: 11px; }
   right: calc(var(--safe-r) + 10px);
   bottom: calc(var(--tabbar-h) + var(--safe-b) + 18px);
   z-index: 25;
-  background: rgb(255 255 255 / 88%);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
   backdrop-filter: blur(18px) saturate(1.5);
   -webkit-backdrop-filter: blur(18px) saturate(1.5);
-  border: 1px solid rgb(255 255 255 / 60%);
+  border: 1px solid var(--glass-edge);
   border-radius: 20px;
   box-shadow: 0 8px 30px rgb(26 22 20 / 12%);
   padding: 10px 14px;
@@ -977,9 +977,9 @@ table.data tfoot td {
 .btn--accept {
   background: var(--ok);
   border-color: var(--ok);
-  color: #fff;
+  color: var(--surface);
 }
-.btn--accept:active { background: #145c39; }
+.btn--accept:active { background: light-dark(#145c39, var(--ok)); }
 .btn--quiet { color: var(--muted); }
 
 /* Status stepper: a container's life as a one-way street. */
@@ -1595,7 +1595,7 @@ button, .btn, input, select {
 .swipe--open-start .swipe__row { transform: translateX(76px); }
 .swipe__archive {
   position: absolute; top: 0; left: 0; bottom: 0; width: 76px;
-  border: 0; background: var(--ok, #2e7d4f); color: #fff;
+  border: 0; background: var(--ok, #2e7d4f); color: var(--surface);
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
   font: inherit; font-size: 10.5px; font-weight: 700; letter-spacing: .02em; cursor: pointer;
 }
@@ -1606,7 +1606,7 @@ button, .btn, input, select {
 .desk-action--danger b { color: var(--danger); }
 .swipe__delete {
   position: absolute; top: 0; right: 0; bottom: 0; width: 76px;
-  border: 0; background: var(--danger, #c0392b); color: #fff;
+  border: 0; background: var(--danger, #c0392b); color: var(--surface);
   display: flex; align-items: center; justify-content: center;
   cursor: pointer;
 }
@@ -2627,7 +2627,7 @@ app-content-translation-workspace .card + * { margin-top: 12px; }
   padding: 4px 9px;
   border: 1px solid var(--line);
   border-radius: 999px;
-  background: rgb(255 255 255 / 72%);
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
   color: var(--ink-2);
   font-size: 10.5px;
   font-weight: 700;
@@ -2881,9 +2881,9 @@ app-purchase-view .erp-workspace__sidebar .cost-hero__unit {
   align-items: center;
   gap: 8px;
   padding: 8px;
-  border: 1px solid rgb(255 255 255 / 72%);
+  border: 1px solid light-dark(rgb(255 255 255 / 72%), var(--glass-edge));
   border-radius: 20px;
-  background: rgb(255 255 255 / 84%);
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
   box-shadow: 0 12px 34px rgb(26 22 20 / 18%);
   backdrop-filter: blur(22px) saturate(1.55);
   -webkit-backdrop-filter: blur(22px) saturate(1.55);
@@ -3153,7 +3153,7 @@ a.desk-kpi{text-decoration:none}
 .desk-kpi--go{background:var(--rose);cursor:pointer}.desk-kpi--go:hover:not(:disabled){background:var(--rose-mid)}
 .desk-kpi--go small{color:rgb(255 255 255/.7)}.desk-kpi--go strong{font-size:15px}.desk-kpi--go span{color:rgb(255 255 255/.7)}
 .desk-attention{display:flex;align-items:center;gap:10px;margin-top:12px;padding:9px 14px;border:1px solid #eddcb9;border-radius:12px;background:var(--warn-soft);color:var(--ink-2);font-size:12.5px}
-.desk-attention b{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--warn);color:#fff;font-size:11px}
+.desk-attention b{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--warn);color:var(--surface);font-size:11px}
 .desk-attention span{flex:1;min-width:0}
 .desk-alert{margin:12px 16px 16px}.desk-alert--tight{border:1px solid #eddcb9;background:var(--warn-soft);color:var(--ink-2)}.desk-alert--tight .alert__icon{background:var(--warn);color:#fff}
 /* ---- body: table + rail */
@@ -3196,7 +3196,7 @@ a.desk-kpi{text-decoration:none}
 .desk-chain__row small{display:block;color:var(--muted);font-size:10.5px}.desk-chain__row b{font-variant-numeric:tabular-nums}
 .desk-chain__row--sub{background:var(--surface)}.desk-chain__row--sub b{font-weight:750}
 .desk-overhead{display:flex;align-items:center;gap:8px;margin-top:8px;padding:8px 12px;border-radius:12px;background:var(--rose-soft);color:var(--rose-dark);font-size:12px}.desk-overhead span{flex:1}.desk-overhead b{font-size:13px;font-variant-numeric:tabular-nums}.desk-overhead em{padding:2px 8px;border-radius:999px;background:var(--surface);font-size:11px;font-style:normal;font-weight:700}
-.desk-chain__row--total{background:var(--surface);font-size:13.5px}.desk-chain__row--total i{background:var(--rose);color:#fff}.desk-chain__row--total b{color:var(--rose-dark);font-weight:800}
+.desk-chain__row--total{background:var(--surface);font-size:13.5px}.desk-chain__row--total i{background:var(--action);color:#fff}.desk-chain__row--total b{color:var(--rose-dark);font-weight:800}
 .desk-actions{display:grid;border:1px solid var(--line);border-radius:12px;background:var(--surface);overflow:hidden}
 .desk-action{display:flex;align-items:center;gap:10px;padding:10px 12px;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}.desk-action+.desk-action{border-top:1px solid var(--line)}.desk-action:hover{background:var(--surface-2)}
 .desk-action span{display:grid;flex:1;min-width:0}.desk-action b{font-size:13px}.desk-action small{color:var(--muted);font-size:11px}.desk-action i{color:var(--muted);font-style:normal;font-size:18px}
@@ -3243,8 +3243,8 @@ a.desk-kpi{text-decoration:none}
 .workflow-nav__copy b { overflow:hidden;font-size:inherit;font-weight:700;line-height:1;text-overflow:ellipsis;white-space:nowrap }
 .workflow-nav__copy small { display:block;max-width:100%;overflow:hidden;color:var(--muted);font-size:9.5px;font-weight:600;line-height:1.1;text-overflow:ellipsis;white-space:nowrap }
 .workflow-nav .workflow-nav__active { background:var(--surface);color:var(--rose-dark);box-shadow:0 2px 8px rgb(26 22 20/.14),0 0 0 1px rgb(26 22 20/.05) }
-.workflow-nav .workflow-nav__active>.workflow-nav__mark { border-color:var(--rose);background:var(--rose);color:#fff }
-.workflow-nav .erp-workspace__section-link--complete>.workflow-nav__mark { border-color:var(--ok);background:var(--ok);color:#fff }
+.workflow-nav .workflow-nav__active>.workflow-nav__mark { border-color:var(--action);background:var(--action);color:#fff }
+.workflow-nav .erp-workspace__section-link--complete>.workflow-nav__mark { border-color:var(--ok);background:var(--ok);color:var(--surface) }
 .workflow-nav .erp-workspace__section-link--complete { color:var(--ink-2) }
 .workflow-nav .erp-workspace__section-link--attention>.workflow-nav__mark { border-color:var(--warn);background:var(--warn-soft);color:var(--warn) }
 @media (prefers-reduced-motion:reduce) { .workflow-nav button { transition:none } .workflow-nav button:active { transform:none } }

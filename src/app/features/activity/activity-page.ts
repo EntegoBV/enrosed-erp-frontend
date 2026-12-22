@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, HostListener, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivityApi } from '../../core/api/activity-api';
@@ -13,7 +13,7 @@ import { PageHeader } from '../../shared/page-header';
 import { SegmentOption, Segmented } from '../../shared/segmented';
 import { Skeleton } from '../../shared/skeleton';
 import { Sheet } from '../../shared/ui';
-import { WK_DOCK_MIN_PX, elementWidth } from '../../shared/workspace-layout';
+import { WK_DOCK_MIN_PX, drawerUnderHeader, elementWidth } from '../../shared/workspace-layout';
 import {
   activityActionLabel, activityCategory, activityCategoryColor, activityCategoryIcon, activityCategoryLabel, activityEntityLabel,
   activityQueryParams, activityRecordChip, activityRoute,
@@ -155,7 +155,7 @@ const MAX_EXTRA_PAGES = 4;
     <!-- Overlays at page-host level (trap rule): the desk drawer, the phone sheet and the actor menu -->
     @if (selectedRow(); as row) {
       @if (desktop.active() && !docked()) {
-        <aside class="wk-inspector wk-inspector--drawer log-drawer" aria-label="Details">
+        <aside #drawer class="wk-inspector wk-inspector--drawer log-drawer" aria-label="Details">
           <app-activity-inspector layout="drawer" [row]="row" [events]="items()" [ctx]="names.context()"
                                   (selectEvent)="selectEvent($event)" (filterEntity)="filterEntity($event)" (closed)="selectedKey.set(null)" />
         </aside>
@@ -224,6 +224,7 @@ export class ActivityPage {
   /** The detail docks beside the list when the page host is at least 1000 px wide; below, it is a drawer. */
   private readonly width = elementWidth(() => this.host.nativeElement.closest('.main') ?? this.host.nativeElement.querySelector('main'));
   readonly docked = computed(() => this.desktop.active() && this.width() >= WK_DOCK_MIN_PX);
+  private readonly drawer = viewChild<ElementRef<HTMLElement>>('drawer');
 
   readonly chips = CHIP_ORDER;
   private readonly query = toSignal(this.route.queryParamMap, { initialValue: this.route.snapshot.queryParamMap });
@@ -280,6 +281,7 @@ export class ActivityPage {
       const filters = this.filters();
       untracked(() => void this.load(filters));
     });
+    drawerUnderHeader(this.drawer);
   }
 
   /* ------------------------------------------------------------ filters */

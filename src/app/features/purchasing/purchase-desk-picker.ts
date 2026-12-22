@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Injector, afterNextRender, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuthImage } from '../../core/api/auth-image';
 import { Category, Product } from '../../core/api/models';
@@ -103,8 +103,12 @@ import { offerChip, offerPriceNote } from './purchase-supplier-version';
   styles: [`
     :host{display:contents}
     .pick{display:grid;grid-template-columns:190px minmax(0,1fr);gap:18px;align-items:start}
+    /* The search hint needs 220 px; in a narrower window the product lines need that room more. */
+    @media(min-width:1000px){.pick{grid-template-columns:220px minmax(0,1fr)}}
     .pick__side{position:sticky;top:0;display:grid;gap:10px}
-    .pick__search{width:100%}
+    .pick__search{width:100%}.pick__search::placeholder{font-size:13px}
+    /* A search field keeps room for its clear cross while that is not there: the hint needs it for its last letters. */
+    .pick__search:placeholder-shown{padding-right:6px}.pick__search:placeholder-shown::-webkit-search-cancel-button{display:none}
     .pick__cats{display:grid;gap:2px}.pick__cats button{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:7px 10px;border:0;border-radius:9px;background:transparent;color:var(--ink-2);font:inherit;font-size:12.5px;text-align:left;cursor:pointer}
     .pick__cats button b{color:var(--muted);font-size:11px}.pick__cats button.on{background:var(--rose-soft);color:var(--rose-dark);font-weight:650}.pick__cats button.on b{color:var(--rose-dark)}
     .pick__hint{margin:0;padding:0 10px;color:var(--muted);font-size:11px;line-height:1.4}
@@ -209,8 +213,15 @@ export class PurchaseDeskPicker {
     this.draft.update((draft) => new Map(draft).set(product.id!, Math.max(1, Math.floor(quantity || 1))));
   }
 
+  private readonly injector = inject(Injector);
+  /** Reported, its row not gone yet: a second click would put it on the container twice. */
+  private reported: Product | null = null;
+
   /** Reports the pick; the row leaves the list once the desk has it. */
   pick(product: Product): void {
+    if (this.reported === product) return;
+    this.reported = product;
+    afterNextRender(() => { this.reported = null; }, { injector: this.injector });
     this.picked.emit({ product, quantity: this.quantityOf(product) });
     this.draft.update((draft) => { const next = new Map(draft); next.delete(product.id!); return next; });
     this.added.update((count) => count + 1);

@@ -117,7 +117,7 @@ import { salesNumber } from '../../shared/sales-number';
             }
           } @else {
           <div class="form-grid">
-            <label class="field"><span>{{ draft.direction === 'REFUND' ? 'Terugbetaald bedrag (EUR)' : 'Ontvangen bedrag (EUR)' }}</span><input class="input" type="number" min="0.01" step="0.01" inputmode="decimal" [ngModel]="draft.amount" (ngModelChange)="patch({ amount: +$event })" /></label>
+            <label class="field"><span>{{ draft.direction === 'REFUND' ? 'Terugbetaald bedrag (EUR)' : 'Ontvangen bedrag (EUR)' }}</span><input class="input" id="receipt-amount" type="number" min="0.01" step="0.01" inputmode="decimal" [ngModel]="draft.amount" (ngModelChange)="patch({ amount: +$event })" /></label>
             <div class="field"><label>Bankdatum</label><app-date-field [value]="draft.day" (valueChange)="patch({ day: $event })" /></div>
             <label class="field"><span>Tijdstip</span><app-time-field [seconds]="true" [value]="draft.time" (valueChange)="patch({ time: $event || '' })" /></label>
             <label class="field"><span>Tijdzone van dit tijdstip</span><input class="input" list="receipt-time-zones" [ngModel]="draft.timeZone" (ngModelChange)="patch({ timeZone: $event })" /><datalist id="receipt-time-zones"><option value="Europe/Brussels"></option><option value="Europe/Amsterdam"></option><option value="UTC"></option><option value="Asia/Shanghai"></option></datalist></label>
@@ -363,7 +363,11 @@ export class SalesReceipts implements OnDestroy {
     const bank = this.selectedBank();
     if (bank) { await this.saveBankTransaction(bank, draft); return; }
     let body;
-    try { body = { ...receiptRequest(draft), bankAccount: receiptAccountValue(draft.bankAccount, this.configuredAccount(), this.originalAccount()) }; } catch (failure: unknown) { this.error.set((failure as Error).message); return; }
+    try { body = { ...receiptRequest(draft), bankAccount: receiptAccountValue(draft.bankAccount, this.configuredAccount(), this.originalAccount()) }; } catch (failure: unknown) {
+      this.error.set((failure as Error).message);
+      if (!(draft.amount > 0)) document.getElementById('receipt-amount')?.focus();
+      return;
+    }
     this.busy.set(true);
     try {
       const updated = draft.id ? await this.sales.updatePayment(this.view().order.id, draft.id, body) : await this.sales.addPayment(this.view().order.id, body);

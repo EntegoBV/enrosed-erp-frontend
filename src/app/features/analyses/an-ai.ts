@@ -182,7 +182,7 @@ export class AnAiState {
     .aq app-icon { flex: none; color: var(--rose, currentColor); }
     .aq__input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: inherit; font-size: 13.5px; }
     :host(.aq-host--phone) .aq__input { font-size: 16px; }
-    .aq__send { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border: 0; border-radius: 8px; background: var(--rose); color: #fff; cursor: pointer; }
+    .aq__send { display: inline-grid; place-items: center; flex: none; width: 28px; height: 28px; border: 0; border-radius: 8px; background: var(--action); color: #fff; cursor: pointer; }
     :host(.aq-host--phone) .aq__send { width: 34px; height: 34px; }
     .aq__send app-icon { color: #fff; }
   `,

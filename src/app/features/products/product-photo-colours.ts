@@ -80,7 +80,7 @@ import { OTHER_COLOURS_TEXTS, OtherColourRow } from './product-photos-state';
     .oc-row .oc-link { margin-left: auto; }
     .oc-row__none { color: var(--ink-2); font-size: 12.5px; line-height: 1.4; }
     .oc-row__pics { display: flex; gap: 12px; }
-    .oc-row figure { display: grid; justify-items: center; gap: 2px; margin: 0; color: #6a615b; font-size: 12px; }
+    .oc-row figure { display: grid; justify-items: center; gap: 2px; margin: 0; color: light-dark(#6a615b, var(--muted)); font-size: 12px; }
     .oc-row :is(img, .oc-row__dash) { width: 52px; height: 52px; border: 1px solid var(--line-strong); border-radius: 10px; background: #fff; object-fit: contain; }
     .oc-row .oc-row__dash { border-style: dashed; background: var(--surface-2); }
     .oc-link { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--rose-dark);

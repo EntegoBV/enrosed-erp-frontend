@@ -59,7 +59,7 @@ import { STATUS_BACK_LABEL, defaultStatusBack, type StatusBackOption, type Statu
     .back-sheet__choice span{display:grid;gap:2px;min-width:0}
     .back-sheet__choice small{color:var(--muted);font-size:12.5px}
     .back-sheet__lines{display:grid;gap:6px;margin:0;padding-left:18px;font-size:13.5px;line-height:1.45}
-    .back-sheet__blocked{margin:0;padding:10px 12px;border-radius:12px;background:var(--warn-soft);color:#7c450b;font-size:13px;line-height:1.45}
+    .back-sheet__blocked{margin:0;padding:10px 12px;border-radius:12px;background:var(--warn-soft);color:var(--warn-ink);font-size:13px;line-height:1.45}
     @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {.back-sheet{padding:0 16px}}
   `,
 })

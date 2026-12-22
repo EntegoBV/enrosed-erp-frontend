@@ -92,7 +92,7 @@ import { FinanceState } from './finance-state';
   `,
   /* The phone's TICA-btw line: the tint of the card's double-count banner, one line, a whole 44 pt row to press. */
   styles: `.fin-kaslijn-phone__tica { display: flex; align-items: center; width: 100%; min-height: 44px; margin: 6px 0; padding: 0 12px;
-    border: 0; border-radius: 12px; background: var(--warn-soft); color: #7c450b; font: inherit; font-size: 13.5px; font-weight: 650;
+    border: 0; border-radius: 12px; background: var(--warn-soft); color: var(--warn-ink); font: inherit; font-size: 13.5px; font-weight: 650;
     text-align: left; cursor: pointer; }`,
 })
 export class KaslijnCard {

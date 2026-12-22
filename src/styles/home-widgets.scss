@@ -144,7 +144,7 @@ app-home-website, app-home-markt, app-home-tica { display: contents; }
 .home-w__event-name { min-width: 0; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
 .home-w__event-name b { color: var(--ink); font-weight: 650; }
 @media (hover: hover) { .home-w__event:hover .home-w__event-name b { text-decoration: underline; text-underline-offset: 2px; } }
-.home-w__event-when { color: #3b76b3; font-weight: 650; white-space: nowrap; }
+.home-w__event-when { color: light-dark(#3b76b3, var(--blue)); font-weight: 650; white-space: nowrap; }
 .home-w__event-when.is-late { color: var(--warn); }
 .home-w__progress { grid-column: 1 / -1; height: 3px; overflow: hidden; border-radius: 2px; background: var(--line); }
 .home-w__progress > i { display: block; height: 100%; border-radius: inherit; background: #3b76b3; }

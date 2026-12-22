@@ -66,8 +66,12 @@
     .fin-toolbar--tx .wk-seg .wk-seg__opt { padding: 0 7px; }
     .fin-toolbar--tx .wk-seg__opt:has(.wk-seg__count) .wk-seg__dot { display: none; }
   }
-  /* The clear button is hidden while the placeholder shows: its 28 px go to "Bedrag, naam of mededeling" (whole at 240 px). */
+  /* The clear button is hidden while the placeholder shows: its 28 px go to "Bedrag, naam of mededeling" (whole at 240 px,
+     and at the 220 px the folded search opens to). */
   @container wk-bar (min-width: 900px) { .fin-toolbar--tx .wk-search input:placeholder-shown { padding-right: 8px; } }
+  .fin-toolbar--tx .wk-search input:focus:placeholder-shown { padding-right: 8px; }
+  /* So do the 13 px that a search field keeps for the browser's own cross (hidden by the desk kit, not without it). */
+  .fin-toolbar .wk-search input:placeholder-shown::-webkit-search-cancel-button { display: none; }
 
   /* ---- the inspector is 424 px for a transaction (other kinds keep 360) */
   .wk-body--split.fin-body--line { --wk-inspector-w: 424px; }
@@ -148,7 +152,7 @@
   .fin-kaslijn__head app-segmented { margin-left: auto; }
   .fin-kaslijn__more { flex: none; }
   .fin-kaslijn__banner { display: flex; align-items: center; gap: 8px; margin: 2px 16px 4px; padding: 4px 6px 4px 12px; border: 1px solid #f0dcbc; border-radius: 10px;
-    background: var(--warn-soft); color: #7c450b; font-size: 12.5px;
+    background: var(--warn-soft); color: var(--warn-ink); font-size: 12.5px;
     > app-icon { flex: none; color: var(--warn); } .wk-btn, .wk-link { flex: none; } }
   /* the whole sentence, on a second line when it needs one (nothing is cut at 1440; the fold keeps its first row) */
   .fin-kaslijn__banner-text { flex: 1; min-width: 0; line-height: 1.35; }

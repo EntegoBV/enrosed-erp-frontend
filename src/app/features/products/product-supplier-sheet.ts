@@ -216,6 +216,8 @@ export class ProductSupplierSheet implements OnInit {
     const error = rowFormError(form, row === null);
     if (error) {
       this.ui.toast(error, 'err');
+      const missing = row === null && form.supplierId == null ? 'psh-supplier' : form.exwPrice == null ? 'psh-exw' : null;
+      if (missing) document.getElementById(missing)?.focus();
       return;
     }
     await this.write(

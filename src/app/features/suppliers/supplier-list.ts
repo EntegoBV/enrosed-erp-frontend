@@ -833,7 +833,10 @@ export class SupplierList {
     if (this.saving()) return;
     this.saveAttempted.set(true);
     const supplier = this.draft();
-    if (!supplier.name.trim()) return;
+    if (!supplier.name.trim()) {
+      document.getElementById('s-name')?.focus();
+      return;
+    }
     this.saving.set(true);
     try {
       const saved = supplier.id === null ? await this.sourcing.createSupplier(supplier) : await this.sourcing.updateSupplier(supplier.id, supplier);

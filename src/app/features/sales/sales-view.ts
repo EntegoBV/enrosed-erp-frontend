@@ -1250,9 +1250,9 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
   `,
   styles: [`
     .delivery-3d{margin-top:12px}
-    .unavailable-model-label{color:#765017!important;font-weight:650}
+    .unavailable-model-label{color:light-dark(#765017,var(--warn))!important;font-weight:650}
     .sales-line--unavailable{background:color-mix(in srgb,var(--surface) 92%,#d59625)}
-    .line-unavailable{display:grid;gap:4px;margin-top:12px;padding:12px 14px;border:1px solid #e2cda8;border-radius:14px;background:#fffaf1;color:#765017}
+    .line-unavailable{display:grid;gap:4px;margin-top:12px;padding:12px 14px;border:1px solid #e2cda8;border-radius:14px;background:light-dark(#fffaf1,var(--warn-soft));color:light-dark(#765017,var(--warn))}
     .line-unavailable strong{font-size:13px}.line-unavailable span{font-size:12px}.line-unavailable small{font-size:11px}
 
     .sales-hero__link { color: inherit; font-weight: 650; text-decoration: underline; text-underline-offset: 2px; }
@@ -1300,7 +1300,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
     .profit-strip { display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px -3px -3px;padding:8px 11px;border-radius:10px;background:rgb(77 203 137/.12);color:#a8e8c6;font-size:10px }
     .profit-strip strong { font-size:13px;font-variant-numeric:tabular-nums }.profit-strip .profit-strip__negative { color:#ff9189 }
     .revision-alert { display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 12px;padding:14px;border:1px solid #ead49d;border-radius:var(--r);background:var(--gold-soft);box-shadow:var(--sh-1) }
-    .revision-alert__icon { display:grid;width:38px;height:38px;place-items:center;border-radius:12px;background:#fff;color:var(--gold);font-size:19px }
+    .revision-alert__icon { display:grid;width:38px;height:38px;place-items:center;border-radius:12px;background:var(--surface);color:var(--gold);font-size:19px }
     .revision-alert h2 { margin:2px 0 0;font-size:14px }.revision-alert p { margin:3px 0 0;color:var(--muted);font-size:11.5px;line-height:1.45 }.revision-alert .btn { grid-column:1/-1 }
     .sales-layout,.sales-main { display:grid;gap:12px;min-width:0 }
     .section-card,.totals-card { overflow:hidden;border:1px solid rgb(255 255 255/.75);border-radius:var(--r);background:var(--surface);box-shadow:var(--sh-1) }
@@ -1308,7 +1308,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
     .section-card h2,.totals-card h2 { margin:2px 0 0;font-size:15px;letter-spacing:-.01em }
     .section-count,.delivery-state { flex:0 0 auto;padding:5px 8px;border-radius:999px;background:var(--surface-2);color:var(--muted);font-size:10px;font-weight:700 }
     .line-head-tools { display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap }
-    .profit-mode { display:flex;padding:2px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2) }.profit-mode button { min-height:25px;border:0;border-radius:7px;background:transparent;padding:0 7px;color:var(--muted);font-size:9px;font-weight:720;cursor:pointer }.profit-mode .profit-mode__active { background:#fff;color:var(--ink);box-shadow:0 1px 4px rgb(39 33 31/.1) }
+    .profit-mode { display:flex;padding:2px;border:1px solid var(--line);border-radius:9px;background:var(--surface-2) }.profit-mode button { min-height:25px;border:0;border-radius:7px;background:transparent;padding:0 7px;color:var(--muted);font-size:9px;font-weight:720;cursor:pointer }.profit-mode .profit-mode__active { background:var(--surface);color:var(--ink);box-shadow:0 1px 4px rgb(39 33 31/.1) }
     .delivery-state { background:var(--ok-soft);color:var(--ok) }.delivery-state--open { background:var(--warn-soft);color:var(--warn) }
   `, `
     .product-lines { padding:0 0 4px }
@@ -1420,7 +1420,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
     .status-reopen { width:100%;min-height:44px;padding:5px;border:1px solid rgb(255 255 255/.55);border-radius:11px;background:rgb(255 255 255/.08);color:#fff;font:inherit;font-size:11px;white-space:normal;cursor:pointer }
     .status-reopen:disabled { opacity:.45;cursor:default }
     .status-reopen:focus-visible { outline:2px solid #fff;outline-offset:3px }
-    .hero-stepper .stepper__step--done .stepper__dot,.hero-stepper .stepper__step--now .stepper__dot { background:#fff;border-color:#fff;color:var(--rose-dark) }
+    .hero-stepper .stepper__step--done .stepper__dot,.hero-stepper .stepper__step--now .stepper__dot { background:#fff;border-color:#fff;color:var(--brand-deep) }
     .hero-stepper .stepper__step--done .stepper__label,.hero-stepper .stepper__step--now .stepper__label { color:#fff }
     .hero-stepper .stepper__step--now .stepper__label { font-weight:700 }
     .hero-stepper .stepper__line { background:rgb(255 255 255/.18) }
@@ -2304,6 +2304,7 @@ export class SalesView {
   }
 
   private async shipGoods(data: SalesOrderView): Promise<void> {
+    if (this.invoiceBusy()) return;
     this.invoiceBusy.set(true);
     try {
       this.view.set(await this.sales.shipGoods(data.order.id!));

@@ -224,6 +224,7 @@ export class CountryList {
     const country = this.draft();
     if (this.isNew() && country.code.length !== 2) {
       this.ui.toast('Landcode moet 2 letters zijn', 'err');
+      document.getElementById('k-code')?.focus();
       return;
     }
     this.saving.set(true);

@@ -76,13 +76,13 @@ import { Sheet, Ui } from './ui';
     .fp__folders button{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink-2);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
     .fp__folders button small{color:var(--muted);font-size:10.5px}.fp__folders button.on{border-color:var(--rose);background:var(--rose-soft);color:var(--rose-dark)}
     .fp__state{padding:24px 0;text-align:center}
-    .fp__grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;max-height:52vh;overflow-y:auto;padding:2px}
+    .fp__grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px;padding:2px}
     .fp__card{position:relative;display:grid;gap:6px;padding:6px;border:2px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;text-align:left;cursor:pointer}
     .fp__card:hover{border-color:var(--line-strong)}.fp__card.on{border-color:var(--rose);background:var(--rose-soft)}
     .fp__card img,.fp__card>i{display:block;width:100%;aspect-ratio:1;border-radius:8px;object-fit:cover;background:var(--surface-2)}
     .fp__card>i{display:grid;place-items:center;color:var(--muted);font-size:13px;font-style:normal;font-weight:800;letter-spacing:.06em;text-transform:uppercase}
     .fp__card span{display:grid;min-width:0}.fp__card b{overflow:hidden;font-size:12px;text-overflow:ellipsis;white-space:nowrap}.fp__card small{overflow:hidden;color:var(--muted);font-size:10.5px;text-overflow:ellipsis;white-space:nowrap}
-    .fp__card em{position:absolute;top:8px;right:8px;display:grid;width:22px;height:22px;place-items:center;border-radius:50%;background:var(--rose);color:#fff;font-size:12px;font-style:normal;font-weight:800}
+    .fp__card em{position:absolute;top:8px;right:8px;display:grid;width:22px;height:22px;place-items:center;border-radius:50%;background:var(--action);color:#fff;font-size:12px;font-style:normal;font-weight:800}
     .fp__count{color:var(--ok);font-size:12.5px;font-weight:650;text-align:center}
   `],
 })

@@ -275,7 +275,7 @@ app-purchase-payee-sheet .pp-row2 .ios-cell__title.payee-sheet__ptitle{display:-
 .pay-sheet__label,.settle-sheet__label{font-size:12px;font-weight:650}
 .pay-sheet__who .ios-seg__opt{padding-inline:2px;letter-spacing:-.01em}
 .pay-sheet__note,.settle-sheet__note{margin:0;color:var(--muted);font-size:12.5px;line-height:1.45}
-.pay-sheet__note--warn,.settle-sheet__note--warn{padding:10px 12px;border-radius:12px;background:var(--warn-soft);color:#7c450b}
+.pay-sheet__note--warn,.settle-sheet__note--warn{padding:10px 12px;border-radius:12px;background:var(--warn-soft);color:var(--warn-ink)}
 .pay-sheet__chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
 .pay-sheet__chip{display:grid;flex:none;min-width:88px;padding:7px 14px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px;font-weight:700;text-align:left;cursor:pointer}
 .pay-sheet__chip small{color:var(--muted);font-size:11px;font-weight:500}
@@ -451,7 +451,7 @@ app-purchase-reconciliation{display:block;min-width:0}
 .reconciliation__variance{display:flex;justify-content:space-between;gap:10px;margin:8px 0 0;padding:10px 12px;border-radius:10px;background:var(--surface-2);font-size:12px}
 .reconciliation__variance strong{flex-shrink:0;font-variant-numeric:tabular-nums}
 .reconciliation__variance small{display:block;margin-top:2px;font-size:11px;opacity:.8}
-.reconciliation__variance.is-higher{background:var(--warn-soft);color:#7c450b}
+.reconciliation__variance.is-higher{background:var(--warn-soft);color:var(--warn-ink)}
 .reconciliation__variance.is-lower{background:var(--ok-soft);color:var(--ok)}
 .reconciliation__variance.is-none{margin:8px 0 0;padding:0;background:none;color:var(--muted)}
 .reconciliation__note{margin:8px 0 0;color:var(--muted);font-size:11.5px;line-height:1.5}

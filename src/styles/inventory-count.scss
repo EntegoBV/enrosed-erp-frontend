@@ -27,7 +27,7 @@
 .inv-count__lead{display:grid;gap:4px;margin:0 4px 14px;color:var(--ink-2);font-size:13.5px;line-height:1.45}
 .inv-count__lead p{margin:0}
 .inv-count__quiet{margin:-6px 4px 12px;color:var(--muted);font-size:12.5px;line-height:1.45}
-.inv-count__offline{margin:0 0 12px;padding:8px 12px;border-radius:10px;background:var(--warn-soft);color:#7c450b;font-size:13px;font-weight:600;line-height:1.45}
+.inv-count__offline{margin:0 0 12px;padding:8px 12px;border-radius:10px;background:var(--warn-soft);color:var(--warn-ink);font-size:13px;font-weight:600;line-height:1.45}
 .inv-count__retry{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:12px 4px 0}
 .inv-banner{align-items:flex-start}
 .inv-banner__links{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px}
@@ -66,7 +66,7 @@ button.inv-chip{cursor:pointer}
  .inv-line__link{min-height:40px}}
 
 /* ---- open invoices and containers of a line (line, reason sheet, booking sheet) */
-.inv-docs{display:grid;gap:6px;min-width:0;margin-top:6px;padding:10px 12px;border-radius:12px;background:var(--warn-soft);color:#7c450b;font-size:13px;line-height:1.4;white-space:normal}
+.inv-docs{display:grid;gap:6px;min-width:0;margin-top:6px;padding:10px 12px;border-radius:12px;background:var(--warn-soft);color:var(--warn-ink);font-size:13px;line-height:1.4;white-space:normal}
 .inv-docs__text{margin:0;font-weight:650}
 .inv-docs__link{margin-left:4px;color:inherit;font-weight:650;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
 .inv-docs__hint{margin:0}
@@ -136,7 +136,7 @@ button.inv-chip{cursor:pointer}
 .inv-book__note{margin:0;color:var(--muted);font-size:13px;line-height:1.45}
 .inv-book__note--stop{color:var(--danger);font-weight:650}
 /* the server's refusal of "Telling boeken": stays above the summary until the next attempt */
-.inv-book__refused{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 12px;border-radius:12px;background:var(--danger-soft);color:#83261e;font-size:14px;font-weight:650;line-height:1.45}
+.inv-book__refused{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:10px 12px;border-radius:12px;background:var(--danger-soft);color:var(--danger-ink);font-size:14px;font-weight:650;line-height:1.45}
 .inv-book__refused span{flex:1 1 220px;min-width:0}
 @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
  .inv-reason,.inv-add__search,.inv-add__empty,.inv-add__alert,.inv-add__loading,.inv-book__alert,.inv-book__loading,.inv-book__summary{margin-inline:16px}

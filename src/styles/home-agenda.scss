@@ -27,7 +27,7 @@ app-agenda-page, app-agenda-month, app-agenda-strip, app-agenda-rows { display: 
 .home-day__dots { display: flex; align-items: center; justify-content: center; gap: 3px; height: 6px; color: var(--muted); font-size: 10px; }
 .home-day.is-out, .home-day.is-weekend .home-day__num { color: var(--muted-2); }
 .home-day.is-out .home-day__dots { opacity: .5; }
-.home-day.is-today .home-day__num { background: var(--rose); color: #fff; font-weight: 700; }
+.home-day.is-today .home-day__num { background: var(--action); color: #fff; font-weight: 700; }
 .home-day.is-today .home-day__wd { color: var(--rose-dark); }
 .home-day.is-selected .home-day__num { outline: 2px solid var(--rose); outline-offset: 1px; }
 .home-day.is-krap::after { content: ''; position: absolute; right: 7px; bottom: 1px; left: 7px; height: 2px; border-radius: 1px; background: #c7851d; }

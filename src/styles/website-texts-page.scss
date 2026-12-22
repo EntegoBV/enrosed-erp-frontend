@@ -11,7 +11,7 @@
 /* desk */
 .ws-texts-page .wk-body>app-content-translation-workspace{display:block;height:100%;min-height:0;overflow:hidden}
 .ws-texts-page .ws-sub .ws-long,.ws-texts-page .ws-sub .ws-short{white-space:nowrap}
-.ws-langbar__label{flex:none;color:#7c450b;font-size:12.5px;font-weight:650}
+.ws-langbar__label{flex:none;color:var(--warn-ink);font-size:12.5px;font-weight:650}
 .ws-langbar{background:var(--warn-soft);border-bottom-color:#f0dcbc}
 .ws-seo{--wk-cols:minmax(0,1.3fr) 84px minmax(0,1.2fr) minmax(0,.9fr) 16px;--wk-row-h:44px}
 .ws-seo-title{font-weight:500!important}

@@ -389,7 +389,7 @@ type Link = { path: string; query: Record<string, string> | null };
     .set-device span { color: var(--muted); }
     .set-phone { --ios-inset: 0px; }
     .set-phone__id { margin-bottom: 22px; }
-    .set-mark { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--rose); color: #fff; font-size: 22px; font-weight: 800; }
+    .set-mark { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--action); color: #fff; font-size: 22px; font-weight: 800; }
     .set-phone .ios-cell--tall .ios-cell__sub { white-space: normal; }
     .set-warn { color: var(--warn); font-weight: 600; }
   `,

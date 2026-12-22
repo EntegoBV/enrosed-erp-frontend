@@ -185,6 +185,10 @@ export type PurchaseQuotePricing = 'CUSTOMER' | 'COST';
     .pq__pricing { display: grid; gap: 10px; }
     .pq__hint { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
     .pq__markup { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
+    /* The label beside the field (above it on a phone), the hint below both. */
+    .pq__week { flex-wrap: wrap; align-items: baseline; }
+    .pq__week app-week-field { flex: 0 1 250px; }
+    .pq__week .pq__hint { flex-basis: 100%; }
     .pq__markup-field { display: inline-flex; align-items: center; gap: 6px; }
     .pq__markup-field .input { width: 84px; min-height: 40px; }
     .pq__markup-field i { color: var(--muted); font-style: normal; }
@@ -203,7 +207,7 @@ export type PurchaseQuotePricing = 'CUSTOMER' | 'COST';
     .pq__scope small { padding: 0 6px; border-radius: 999px; background: var(--rose-soft); color: var(--rose-dark); font-size: 10.5px; font-weight: 750; }
     .pq__quick { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
     .pq__quick button { min-width: 34px; padding: 4px 8px; border: 0; border-radius: 999px; background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
-    .pq__quick button.on { background: var(--rose); color: #fff; }
+    .pq__quick button.on { background: var(--action); color: #fff; }
     .pq__partner { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--rose-line); border-radius: 12px; background: var(--rose-soft); }
     .pq__partner-toggle { display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: start; gap: 10px; cursor: pointer; }
     .pq__partner-toggle input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--rose); }

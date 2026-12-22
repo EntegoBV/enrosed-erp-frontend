@@ -100,7 +100,7 @@ const FIRST_MOVES = 20;
     .pbs-figures { margin: 0; }
     .pbs-figures > div:last-child:nth-child(odd) { grid-column: 1 / -1; }
     .pbs-figures strong { font-size: 16px; white-space: normal; overflow-wrap: anywhere; }
-    .pbs-drift { margin: 0; padding: 9px 12px; border-radius: 12px; background: var(--warn-soft); color: #7c450b; font-size: 13px; line-height: 1.45; }
+    .pbs-drift { margin: 0; padding: 9px 12px; border-radius: 12px; background: var(--warn-soft); color: var(--warn-ink); font-size: 13px; line-height: 1.45; }
     .pbs-drift a { color: inherit; font-weight: 650; }
     .pbs-block { display: grid; min-width: 0; }
     .pbs-head { align-items: center; padding: 0 0 6px; }

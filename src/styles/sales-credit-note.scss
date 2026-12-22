@@ -2,7 +2,7 @@
 // Owned by the credit-note engineer; wk-*/ios-* kit classes are used bare, never restyled here.
 // Everything is scoped under its own cn-* / *--credit hook so nothing here leaks into the kit.
 
-:root { --cn-plum: #8157a3; --cn-plum-soft: color-mix(in srgb, #8157a3 12%, #fff); --cn-plum-line: color-mix(in srgb, #8157a3 35%, #fff); }
+:root { --cn-plum: light-dark(#8157a3, #b79fcc); --cn-plum-soft: color-mix(in srgb, #8157a3 12%, var(--surface)); --cn-plum-line: color-mix(in srgb, #8157a3 35%, var(--surface)); }
 
 /* ============================================================ the sheets */
 .cn-sheet { display: grid; gap: 18px; min-width: 0; }
@@ -54,7 +54,7 @@
 .cn-line__copy strong { font-size: 13px; overflow-wrap: anywhere; }
 .cn-line__copy small { color: var(--muted); font-size: 11px; }
 .cn-tag { display: inline-block; width: fit-content; margin-top: 2px; padding: 2px 7px; border-radius: 999px; background: var(--surface-2); color: var(--muted); font-size: 10.5px; font-style: normal; font-weight: 650; }
-.cn-tag--warn { background: var(--warn-soft); color: #765017; }
+.cn-tag--warn { background: var(--warn-soft); color: light-dark(#765017, var(--warn)); }
 .cn-line__invoiced, .cn-line__price, .cn-line__amount { display: grid; gap: 2px; text-align: right; font-variant-numeric: tabular-nums; min-width: 0; }
 /* the cell labels stay in the accessibility tree on a desk (the header row carries the visible words) and show on a phone */
 .cn-line__invoiced small, .cn-line__price small, .cn-line__amount small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; color: var(--muted); font-size: 9.5px; text-transform: uppercase; letter-spacing: .04em; }
