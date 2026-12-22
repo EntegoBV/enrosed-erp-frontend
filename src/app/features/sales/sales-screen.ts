@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, effect, inject, input, viewChild, ViewEncapsulation } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, input, untracked, viewChild, ViewEncapsulation } from '@angular/core';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { NavHistory } from '../../core/platform/nav-history-service';
+import { takePlace } from '../../core/platform/tab-place';
 import { SalesDesk } from './sales-desk';
 import { SalesEditor } from './sales-editor';
 import { SalesView } from './sales-view';
@@ -40,8 +41,16 @@ export class SalesScreen {
   private readonly desk = viewChild(SalesDesk);
   private readonly editor = viewChild(SalesEditor);
   private readonly readView = viewChild(SalesView);
+  /** Back by its tab, after it had to be built again: the part of the panel he was in, once. */
+  private place = takePlace<ReturnType<SalesDesk['railTab']>>('salesDesk');
 
   constructor() {
+    effect(() => {
+      const desk = this.desk(), place = this.place;
+      if (!desk || !place) return;
+      this.place = undefined;
+      untracked(() => desk.railTab.set(place));
+    });
     const history = inject(NavHistory);
     effect(() => {
       const view = (this.editor() ?? this.readView())?.view();
@@ -57,6 +66,10 @@ export class SalesScreen {
     const desk = this.desk();
     return !!desk?.view() && !desk.dirty() && !desk.saving() && !desk.loadError();
   }
+
+  /** For its tab, when the page has to be built again (WorkspaceTabs). */
+  tabState(): Record<string, unknown> { return { salesDesk: this.desk()?.railTab() }; }
+  unsaved(): boolean { return !!(this.desk() ?? this.editor())?.dirty(); }
 
   canDeactivate(): boolean | Promise<boolean> {
     const open = this.desk() ?? this.editor() ?? this.readView();

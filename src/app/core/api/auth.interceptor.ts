@@ -30,7 +30,7 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
     && !/\/(?:preview|calculate|validate|render|search)(?:\?|$)/.test(request.url);
   const tabs = mutation ? inject(WorkspaceTabs) : null;
   return next(outgoing).pipe(
-    tap(event => { if (tabs && event instanceof HttpResponse && event.ok) tabs.written(); }),
+    tap(event => { if (tabs && event instanceof HttpResponse && event.ok) tabs.written(request.method === 'DELETE' ? new URL(request.url, document.baseURI).pathname : ''); }),
     catchError((error: HttpErrorResponse) => {
       if (error.status === 401 && isOurApi && !isPortal && !request.url.includes('/api/auth/me')) {
         auth.endSession(outgoing.headers.get('Authorization'));

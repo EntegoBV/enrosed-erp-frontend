@@ -52,13 +52,17 @@ function write(key: string, value: unknown): void {
   } catch { /* The current workspace continues to work without storage. */ }
 }
 
-/** ↑ and ↓ between the rows of a desk list; with the focus on a row, Home and End go to the first and the last one. */
+/**
+ * ↑ and ↓ between the rows of a desk list, on from the row that has the focus or else the one in the side panel; with
+ * the focus on a row, Home and End go to the first and the last one. In the panel itself the keys scroll its text.
+ */
 export function walkRows(event: KeyboardEvent, list: HTMLElement): void {
-  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) || (event.target as Element | null)?.closest?.('.rg-side')) return;
   const rows = [...list.querySelectorAll<HTMLElement>('.rg-row, .rg-line .sales-container__toggle')];
-  const at = rows.indexOf(list.ownerDocument.activeElement as HTMLElement);
+  const focused = rows.indexOf(list.ownerDocument.activeElement as HTMLElement);
   // Without a row in focus Home and End keep scrolling the page.
-  if (!rows.length || (at < 0 && event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return;
+  if (!rows.length || (focused < 0 && event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return;
+  const at = focused < 0 ? rows.findIndex(row => row.matches('[aria-selected="true"], .is-picked *')) : focused;
   event.preventDefault();
   const step = event.key === 'ArrowDown' ? 1 : -1;
   const next = event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1

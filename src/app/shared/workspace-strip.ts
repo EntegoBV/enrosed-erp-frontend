@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, afterNextRender, afterRenderEffect, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { CatalogApi } from '../core/api/catalog-api';
+import { ProspectApi } from '../core/api/prospect-api';
 import { SalesApi } from '../core/api/sales-api';
 import { SourcingApi } from '../core/api/sourcing-api';
 import { Workspace } from '../core/platform/workspace';
@@ -9,6 +10,7 @@ import { ContextMenu, type ContextMenuItem } from './context-menu';
 import { Icon } from './icon';
 import { productTab } from './product-tab';
 import { salesNumber } from './sales-number';
+import { Ui } from './ui';
 
 /** This far a press may move and still be a click. */
 const DRAG_FROM_PX = 6;
@@ -21,6 +23,8 @@ const CTRL_IS_RIGHT_CLICK = /^Mac/.test(navigator.platform);
  * - Ctrl- or Cmd-click, or a middle click, on any link of the ERP opens it here, behind the page he is on; with Shift
  *   it comes forward at once. A row that is no link says where it goes with `data-tab-url`; `data-tab-name` is what its
  *   tab is called until the page is there. Links with their own window, a download or another site stay the browser's.
+ *   An address without a tab of its own (Home, 'Nieuw product' from the list) opens as with a plain click.
+ * Mail, Kosten & bank, Documenten & media and the website keep it out of sight: a tab opened there says so in a message.
  * It loads after the first screen; the bar keeps its height meanwhile.
  */
 @Component({
@@ -64,6 +68,9 @@ export class WorkspaceStrip {
   private readonly sales = inject(SalesApi);
   private readonly catalog = inject(CatalogApi);
   private readonly sourcing = inject(SourcingApi);
+  private readonly prospects = inject(ProspectApi);
+  private readonly router = inject(Router);
+  private readonly ui = inject(Ui);
   private readonly row = viewChild.required<ElementRef<HTMLElement>>('row');
   readonly atHome = computed(() => this.space.current()?.link === '/dashboard');
   /** More tabs than fit: the row scrolls, and a menu has them all. */
@@ -91,20 +98,23 @@ export class WorkspaceStrip {
       const from = event.target.closest<HTMLElement>('a[href], button, [data-tab-url]');
       let url = from?.dataset['tabUrl'];
       if (from instanceof HTMLAnchorElement) {
-        if (from.origin !== location.origin || from.hasAttribute('download') || (from.target && from.target !== '_self') || from.closest('.ws-tab')) return;
+        if (from.host !== location.host || from.hasAttribute('download') || (from.target && from.target !== '_self') || from.closest('.ws-tab')) return;
         url = from.pathname + from.search + from.hash;
       }
-      if (!url || !this.space.openTab(url, from!.dataset['tabName'] ?? null, event.shiftKey)) return;
+      // Within a workspace that has no row of tabs its own links keep their own way (Mail picks more mails with Ctrl).
+      if (!url || (!this.inSight() && url.split(/[/?#]/)[1] === location.pathname.split('/')[1])) return;
       // Before the browser opens a window of its own, and before the row's own handlers.
       event.preventDefault();
       event.stopImmediatePropagation();
+      if (!this.space.openTab(url, from!.dataset['tabName'] ?? null, event.shiftKey)) void this.router.navigateByUrl(url);
+      this.space.open.set(false);
     };
     const clicks = ['click', 'auxclick', 'contextmenu'] as const;
     for (const type of clicks) doc.addEventListener(type, follow, true);
     destroyed.onDestroy(() => { for (const type of clicks) doc.removeEventListener(type, follow, true); });
 
     afterNextRender(() => {
-      const size = new ResizeObserver(() => { this.measure(); this.reveal(); });
+      const size = new ResizeObserver(() => { this.measure(); this.reveal(this.space.arrived()?.id ?? this.space.current()?.id); });
       size.observe(this.row().nativeElement);
       destroyed.onDestroy(() => size.disconnect());
     });
@@ -112,15 +122,29 @@ export class WorkspaceStrip {
     const settled = signal(false), wait = setTimeout(() => settled.set(true), 1500);
     destroyed.onDestroy(() => clearTimeout(wait));
     effect(() => {
-      const bare = this.space.nameless().filter(id => !this.asked.has(id));
-      if (settled() && bare.length) untracked(() => void this.recallNames(bare));
+      const nameless = this.space.nameless(), bare = nameless.filter(id => !this.asked.has(id));
+      // Closed or named meanwhile: it may ask again when it comes back.
+      for (const id of this.asked) if (!nameless.includes(id)) this.asked.delete(id);
+      if (settled() && bare.length && this.inSight()) untracked(() => void this.recallNames(bare));
     });
+    effect(() => {
+      const fresh = this.space.arrived();
+      if (fresh && !this.inSight()) untracked(() => this.ui.toast(`${fresh.label} staat open in een tabblad`, 'ok', { label: 'Tonen', run: () => this.show(fresh.id) }));
+    });
+    // A new tab comes into sight, after that the one in front again. With his pointer on the row it stays as it is until
+    // another page comes in front: no tab slides away under a click.
+    let front: string | undefined;
     afterRenderEffect(() => {
       this.space.strip();
-      this.space.current();
-      this.space.arrived();
+      const here = this.space.current()?.id, fresh = this.space.arrived()?.id;
       this.measure();
-      this.reveal();
+      if (fresh) this.reveal(fresh);
+      else if (here !== front || !this.row().nativeElement.parentElement!.matches(':hover')) this.reveal(here);
+      front = here;
+    });
+    effect(() => {
+      const link = this.space.tabs.deleted();
+      if (link) untracked(() => this.space.forget(tab => tab.item.id === link));
     });
     // The new tab stands out for a moment, then it is one of the row.
     effect((onCleanup) => {
@@ -130,6 +154,7 @@ export class WorkspaceStrip {
     });
   }
 
+  private inSight(): boolean { return !!this.row().nativeElement.offsetParent; }
   private readonly asked = new Set<string>();
   /** After a reload, or from a link that does not say it, the tab of a record only knows its number. The lists have the name;
    *  each tab asks once, and without an answer the number stays. */
@@ -146,6 +171,7 @@ export class WorkspaceStrip {
           name('/sales/' + order.id, [company, salesNumber(order)].filter(Boolean).join('\n'));
         }
       }),
+      ...bare.filter(id => id.startsWith('/prospects/')).map(async id => name(id, (await this.prospects.detail(Number(id.split('/')[2]))).prospect.businessName)),
     ]);
   }
 
@@ -155,10 +181,9 @@ export class WorkspaceStrip {
     row.toggleAttribute('data-more-left', row.scrollLeft > 1);
     row.toggleAttribute('data-more-right', room - row.scrollLeft > 1);
   }
-  /** The tab in front, or the one that was just opened, within the row (never by scrolling the page). */
-  private reveal(): void {
-    const row = this.row().nativeElement;
-    const tab = row.querySelector<HTMLElement>('.ws-tab--new') ?? row.querySelector<HTMLElement>('.ws-tab--here');
+  /** Brings a tab into sight within the row (never by scrolling the page). */
+  private reveal(id: string | undefined): void {
+    const row = this.row().nativeElement, tab = row.querySelector<HTMLElement>(`.ws-tab[data-tab="${id}"]`);
     if (!tab) return;
     const left = tab.offsetLeft - row.offsetLeft, right = left + tab.offsetWidth;
     if (left < row.scrollLeft) row.scrollLeft = left - 24;
@@ -171,7 +196,7 @@ export class WorkspaceStrip {
   }
 
   go(event: MouseEvent, url: string, here: boolean): void {
-    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    // With Ctrl, Cmd or Shift as well: it is a tab already.
     event.preventDefault();
     if (!here) void this.space.goTo(url);
   }
@@ -199,8 +224,9 @@ export class WorkspaceStrip {
   pick(item: ContextMenuItem, id: string): void {
     this.menu.set(null);
     if (item.id === 'close') this.close(id);
-    else if (item.id === 'others') this.space.closeOthers(id);
-    else if (item.id === 'window') window.open(this.space.strip().find(tab => tab.id === id)?.url, '_blank', 'noopener');
+    else if (item.id === 'others') void this.space.closeOthers(id);
+    // The page in front as it stands now, with its own search or tab.
+    else if (item.id === 'window') window.open(id === this.space.current()?.id ? location.href : this.space.strip().find(tab => tab.id === id)?.url, '_blank', 'noopener');
   }
   openAll(event: Event): void {
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
@@ -208,7 +234,10 @@ export class WorkspaceStrip {
   }
   pickTab(item: ContextMenuItem): void {
     this.all.set(null);
-    const url = this.space.strip().find(tab => tab.id === item.id)?.url;
+    this.show(item.id);
+  }
+  private show(id: string): void {
+    const url = this.space.strip().find(tab => tab.id === id)?.url;
     if (url) void this.space.goTo(url);
   }
 

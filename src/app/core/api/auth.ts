@@ -183,7 +183,12 @@ export class Auth {
     this.showLogin();
   }
 
-  private showLogin(): void {
+  /** 'Afmelden': the open page may first ask about what he typed, and Annuleren there keeps him signed in. */
+  async signOut(): Promise<void> {
+    if (await this.showLogin() !== false) this.endSession();
+  }
+
+  private showLogin(): Promise<boolean> {
     // During a cold launch /auth/me can reject before the router has committed its first URL.
     const navigation = this.router.currentNavigation();
     const address = navigation?.finalUrl?.toString() ?? navigation?.initialUrl.toString()
@@ -191,7 +196,7 @@ export class Auth {
     // Scoped logins already default to APP_START. Never replay a previous action,
     // draft, private search or AI question through the login URL.
     const path = this.host.present ? '/login' : staffWorkspaceLoginPath(address);
-    void this.router.navigate([path], { replaceUrl: path !== '/login' });
+    return this.router.navigate([path], { replaceUrl: path !== '/login' });
   }
 
   logout(): void {

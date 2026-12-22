@@ -32,6 +32,7 @@ import type { HostActionEvent, HostPageInput } from '../../core/platform/host-br
 import { HostPage, HostStickyBand, menuRows } from '../../shared/host-page';
 import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
 import { Segmented, type SegmentOption } from '../../shared/segmented';
+import { productTab } from '../../shared/product-tab';
 import { HybridActions } from '../../shared/hybrid-actions';
 import { DuoCanvas } from '../../core/platform/duo-canvas';
 import type { MenuPoint } from '../../shared/context-menu-position';
@@ -172,6 +173,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
     @if (desktop.active()) {
     <app-page-header
       [title]="id() && id() !== 'new' ? 'Product bewerken' : 'Nieuw product'"
+      [tabName]="savedDraft() ? productTab(savedDraft()!) : null"
       [subtitle]="editorReady() ? (draft().colour || 'Productgegevens') : productLoadError() ? 'Niet geladen' : 'Product laden…'"
       [showBack]="true"
       [showBell]="false"
@@ -1833,6 +1835,7 @@ export class ProductEditor implements OnDestroy {
   readonly capitalize = capitalize;
   /** The selected editor section, shared by desktop navigation and the mobile picker. */
   readonly activeTab = signal('identity');
+  readonly productTab = productTab;
   readonly formWriteBusy = computed(() => this.saving() || this.photoUploading() || this.agreementBusy() || this.translationSaving() || this.sharedFieldsBusy() || !!this.channelPrices?.()?.saving());
   readonly channelPrices = viewChild(ProductChannelPrice);
   readonly toolbarBusy = computed(() => this.formWriteBusy() || this.stockSaving() || this.takingCode());
