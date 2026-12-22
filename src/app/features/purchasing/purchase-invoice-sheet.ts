@@ -80,7 +80,7 @@ function localIsoDay(date = new Date()): string {
         @if (action().note || action().noteFailed) { <app-ai-fill-note [note]="action().note ?? null" [failed]="action().noteFailed ?? null" /> }
         <div class="pay-sheet__who">
           <span class="pay-sheet__label">Bij wie?</span>
-          <app-segmented label="Bij wie?" [variant]="desk() ? 'desk' : 'ios'" [options]="payees" [value]="form.payee" (changed)="patch({ payee: $any($event) })" />
+          <app-segmented label="Bij wie?" [variant]="desk() ? 'desk' : 'ios'" [options]="payees" [value]="form.payee" (changed)="pickPayee($any($event))" />
         </div>
         <div class="form-grid pay-sheet__grid">
           <div class="field">
@@ -170,6 +170,8 @@ export class PurchaseInvoiceSheet {
   readonly inspectionAgreedEur = input(0);
   /** The order rate, for the live comparison of a USD/CNY invoice without its euro. */
   readonly eurOf = input<(amount: number, currency: Currency, payee: Payee) => number>((amount) => amount);
+  /** What the supplier invoices in: a new invoice of the supplier starts in it, any other in euro. */
+  readonly supplierCurrency = input<Currency>('EUR');
   readonly busy = input(false);
   readonly submit = output<InvoiceSheetSubmit>();
   readonly remove = output<PurchaseInvoice>();
@@ -200,7 +202,7 @@ export class PurchaseInvoiceSheet {
         return { payee: action.payee, number: read.number ?? '', invoiceDate: read.invoiceDate || localIsoDay(), amountInput: amountText(read.amount),
           currency: read.currency ?? 'EUR', amountEurInput: '', notes: '', file: read.file ?? null, replaceFile: false };
       }
-      return { payee: action.payee, number: '', invoiceDate: localIsoDay(), amountInput: '', currency: 'EUR', amountEurInput: '', notes: '',
+      return { payee: action.payee, number: '', invoiceDate: localIsoDay(), amountInput: '', currency: this.startCurrency(action.payee), amountEurInput: '', notes: '',
         file: null, replaceFile: false };
     }),
   });
@@ -283,6 +285,14 @@ export class PurchaseInvoiceSheet {
       file: keepFile ? null : form.file,
     };
   });
+
+  private startCurrency(payee: Payee): Currency { return payee === 'SUPPLIER' ? this.supplierCurrency() : 'EUR'; }
+  /** 'Bij wie?': the currency a new invoice started in follows the payee until an amount stands in it. */
+  pickPayee(payee: Payee): void {
+    const form = this.state(), action = this.action();
+    const follows = !action.invoice && !action.prefill && !form.amountInput && form.currency === this.startCurrency(form.payee);
+    this.patch({ payee, ...(follows ? { currency: this.startCurrency(payee) } : {}) });
+  }
 
   /** A changed USD/CNY amount drops the euro that belonged to the old one (as the payment sheet does): empty means the order rate. */
   setAmount(raw: string): void {

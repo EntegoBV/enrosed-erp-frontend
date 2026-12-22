@@ -24,6 +24,7 @@ import {
 import { messageOf } from '../../core/api/errors';
 import { isSettlementInvoice, partnerDocumentKind, separateCostPerPiece } from '../sales/partner-settlement';
 import { AuctionSettlementSheet, AuctionSheetLine } from '../sales/auction-settlement-sheet';
+import { SalesCreditNoteSheet } from '../sales/sales-credit-note-sheet';
 import { Fx } from '../../core/api/fx';
 import { PurchaseExtraSplit } from './purchase-extra-split';
 import { PurchasePartnerPanel } from './purchase-partner-panel';
@@ -90,8 +91,9 @@ import { LOAD_ERROR_FALLBACK, LoadError } from '../../shared/load-error';
 import { Sheet, Ui, escapeHtml } from '../../shared/ui';
 import { PAYMENT_TOLERANCE_EUR, instalmentsOf, paymentPlanLabel, splitTotal, paymentPlanError, type PaymentPlanFields } from './payment-plan';
 import { purchaseGroupSettled, purchaseInstalmentState } from './purchase-instalment-state';
-import { preservePurchaseDraft } from './purchase-payment-refresh';
+import { preservePurchaseDraft, reportedLine } from './purchase-payment-refresh';
 import { selectAfterFocus } from '../../shared/number-text';
+import { salesNumber } from '../../shared/sales-number';
 import { AmountPipe, CbmPipe, CurPipe, DateNlPipe, EurPipe, NumPipe, PctPipe, centUp, formatAmount, hasSubCents } from '../../shared/pipes';
 import { PurchaseRoundingNote } from './purchase-rounding-note';
 import { SupplierAddress } from '../../shared/supplier-address';
@@ -119,6 +121,7 @@ import { PurchaseActivity } from '../activity/purchase-activity';
 import { receiptLineMetrics, receiptMetrics } from '../analyses/receipt-metrics';
 import { cartonQuantityNotice } from '../../shared/carton-quantity-notice';
 import { productSalesUnit } from '../products/product-sales-unit';
+import { parseCount } from '../products/stock-booking';
 import { latestOwnFreightQuote, purchaseFxDefaults, purchaseFxReference } from './purchase-price-context';
 import { landedRangeText, purchaseLineSections } from './purchase-product-line-groups';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
@@ -158,6 +161,9 @@ interface ReceiveDraft {
     ordered: number;
     received: number;
     damaged: number;
+    /** The two counts as typed, once they are touched. */
+    receivedInput?: string;
+    damagedInput?: string;
     /** Frozen supplier/purchase value, not the full landed operational cost. */
     unitValueEur: number | null;
     /** What was wrong, noted at the shelf. */
@@ -176,9 +182,10 @@ function localIsoDay(date = new Date()): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-/** The container's price basis: DDP when every line says so, EXW otherwise. */
-function basisOf(order: PurchaseOrder): 'EXW' | 'DDP' {
-  return order.lines.length > 0 && order.lines.every((line) => (line.priceBasis ?? 'EXW') === 'DDP') ? 'DDP' : 'EXW';
+/** The container's price basis: DDP when every line says so, EXW otherwise; without lines the one chosen for them. */
+function basisOf(order: PurchaseOrder, chosen: 'EXW' | 'DDP' | null): 'EXW' | 'DDP' {
+  if (!order.lines.length) return chosen ?? 'EXW';
+  return order.lines.every((line) => (line.priceBasis ?? 'EXW') === 'DDP') ? 'DDP' : 'EXW';
 }
 
 const QUANTITY_UNIT_KEY = 'enrosed.purchase.quantityUnit';
@@ -190,7 +197,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
 @Component({
   selector: 'app-purchase-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PurchaseRoundingNote, PurchaseSalesLinks, Skeleton, LoadError, PurchaseQuoteSheet, PurchaseExtraSplit, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentOverview, PurchaseNacalcOverview, PurchasePaymentSheet, PurchaseBankLinkSheet, PurchaseInvoiceSheet, PurchaseSettleSheet, PurchaseSupplierCreditSheet, PurchaseFirstInstalmentSheet, PurchaseArrivalSheet, ContextMenu, PurchasePaymentPlanSheet, PaymentProofPicker, PurchasePartnerSheet, AuctionSettlementSheet, FormsModule, RouterLink, Diary, ProductPicker, DateField, Sheet, AuthImage,
+  imports: [PurchaseRoundingNote, PurchaseSalesLinks, Skeleton, LoadError, PurchaseQuoteSheet, PurchaseExtraSplit, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentOverview, PurchaseNacalcOverview, PurchasePaymentSheet, PurchaseBankLinkSheet, PurchaseInvoiceSheet, PurchaseSettleSheet, PurchaseSupplierCreditSheet, PurchaseFirstInstalmentSheet, PurchaseArrivalSheet, ContextMenu, PurchasePaymentPlanSheet, PaymentProofPicker, PurchasePartnerSheet, AuctionSettlementSheet, SalesCreditNoteSheet, FormsModule, RouterLink, Diary, ProductPicker, DateField, Sheet, AuthImage,
             SupplierAddress, PurchaseOrderedSuccess, PurchaseStatusSuccess, PurchaseStatusBackSheet, PurchaseApplyCostsSheet,
             PurchasePdfSheet, PurchaseActivity, AmountPipe, EurPipe, CurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, FilePicker,
             IosNav, Icon, Segmented, NgTemplateOutlet, PurchaseNavigation, HybridActions, PurchaseEditTools, SwipeActions, PurchaseNacalcGlance, PurchaseStepConfirmSheet, TrackingReferenceHint],
@@ -472,6 +479,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
               </section>
             }
             <div class="mpo-partner">
+              @if (partnerDocsFailed() && data.order.partnerCustomerId != null) { <p class="ios-section__foot" role="alert">Partnerdocumenten laden mislukt. <button class="linklike" type="button" (click)="onPartnerLinked()">Opnieuw</button></p> }
               <app-purchase-partner-panel [order]="data.order" [docs]="partnerDocs()" [advanceBasisEur]="data.costing.totals.totalWithSeparateCostsEur ?? null" [canQuote]="quoteLines().length > 0" [canAuction]="auctionLines().length > 0" (saved)="onPartnerSaved($event)" (quote)="quoteOpen.set(true)" (link)="partnerSheetOpen.set(true)" (auction)="auctionOpen.set(true)" (schedule)="jumpToSection('purchase-partner-section')" (unlink)="unlinkPartnerDoc($event)" />
             </div>
           </section>
@@ -596,7 +604,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                                   <span class="ios-cell__sub mpo-wrap">@if (rowPriceText(line.productId); as price) {<span class="mpo-nowrap">{{ price }}</span> · }<span class="mpo-nowrap">{{ line.landedUnitEur | eur }}{{ display ? ' /display' : '' }} geland</span></span>
                                 </span>
                                 <span class="mpo-line__qty">
-                                  <input class="mpo-input mpo-qty" [id]="'qty-' + line.productId" type="number" min="0" step="1" inputmode="numeric"
+                                  <input class="mpo-input mpo-qty" [id]="'qty-' + line.productId" type="text" inputmode="numeric" autocomplete="off"
                                          [attr.aria-label]="(byCarton() ? 'Aantal omdozen ' : 'Aantal stuks ') + line.productName" [disabled]="isReceived()"
                                          [ngModel]="quantityValue(line.productId, line.quantity)" (ngModelChange)="typeQuantity(line.productId, $event)"
                                          (blur)="leaveQuantity(line.productId)" /><span class="mpo-line__unit" aria-hidden="true">{{ byCarton() && !isReceived() ? 'dz' : 'st' }}</span>
@@ -825,7 +833,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
             </section>
             @if (data.costing.totals.separateCostsEur) {
               <section class="ios-section">
-                <div class="ios-section__head"><h2>In de stukprijs verdeeld</h2></div>
+                <div class="ios-section__head"><h2>{{ separateInPiece() ? 'In de stukprijs verdeeld' : 'Apart van de stukprijs' }}</h2></div>
                 <div class="ios-group">
                   @if (data.costing.totals.inspectionEur) {
                     <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__title">Inspectie</span></span>
@@ -882,7 +890,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
             <!-- Money in: a partner who co-finances the container. -->
             @if (data.order.partnerCustomerId != null) {
               <section class="mpo-host" id="purchase-partner-section" tabindex="-1" aria-label="Partnerfinanciering">
-                <app-purchase-partner-payments (quote)="quoteOpen.set(true)" (changed)="onPartnerLinked()" [order]="data.order" [docs]="partnerDocs()" [advanceBasisEur]="data.costing.totals.totalWithSeparateCostsEur ?? null" />
+                <app-purchase-partner-payments (quote)="quoteOpen.set(true)" (changed)="onPartnerLinked()" (creditNote)="creditNoteOpen.set(true)" [order]="data.order" [docs]="partnerDocs()" [advanceBasisEur]="data.costing.totals.totalWithSeparateCostsEur ?? null" />
               </section>
             }
           </section>
@@ -895,7 +903,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                 <button class="ios-section__link" type="button" (click)="noteEditing.set(!noteEditing())">{{ noteEditing() ? 'Klaar' : 'Bewerken' }}</button></div>
               <div class="ios-card mpo-diary">
                 @if (noteEditing()) {
-                  <textarea class="mpo-notes" rows="8" aria-label="Dagboek van de container" [ngModel]="data.order.notes" (ngModelChange)="patch({ notes: $event })"
+                  <textarea class="mpo-notes" rows="8" maxlength="2000" aria-label="Dagboek van de container" [ngModel]="data.order.notes" (ngModelChange)="patch({ notes: $event })"
                             placeholder="Afspraken, laadinstructies of aandachtspunten - ontvangst, bijboeken en betalingen schrijven zich hier vanzelf bij"></textarea>
                 } @else if (data.order.notes) {
                   <app-diary [notes]="data.order.notes" />
@@ -909,7 +917,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
             <section class="ios-section" id="purchase-files-section" tabindex="-1" aria-labelledby="purchase-files-title">
               @let docs = documents() ?? [];
               <div class="ios-section__head"><h2 id="purchase-files-title">Documenten</h2>
-                <span class="ios-section__trail">{{ docs.length }} {{ docs.length === 1 ? 'bestand' : 'bestanden' }}</span></div>
+                @if (!documentsFailed()) { <span class="ios-section__trail">{{ docs.length }} {{ docs.length === 1 ? 'bestand' : 'bestanden' }}</span> }</div>
               <div class="ios-group">
                 @for (doc of docs; track doc.id) {
                   <div class="ios-cell mpo-doc">
@@ -935,7 +943,12 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                     </span>
                   </div>
                 } @empty {
-                  <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__sub mpo-wrap">Nog geen bestanden bij deze container.</span></span></div>
+                  @if (documentsFailed()) {
+                    <div class="ios-cell" role="alert"><span class="ios-cell__body"><span class="ios-cell__sub mpo-wrap">Bestanden laden mislukt.</span></span>
+                      <button class="ios-capsule ios-capsule--sm" type="button" (click)="loadDocuments(data.order.id)">Opnieuw</button></div>
+                  } @else {
+                    <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__sub mpo-wrap">Nog geen bestanden bij deze container.</span></span></div>
+                  }
                 }
                 <button class="ios-cell ios-cell--action" type="button" (click)="openDocument()">Document toevoegen</button>
               </div>
@@ -1026,7 +1039,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                 <label class="ios-cell mpo-field-row" [attr.for]="'qty-sheet-' + line.productId">
                   <span class="ios-cell__body"><span class="ios-cell__title">{{ byCarton() && !isReceived() ? 'Aantal omdozen' : 'Aantal stuks' }}</span>
                     @if (byCarton() && !isReceived()) { <span class="ios-cell__sub">{{ piecesPerCarton(line.productId) | num }}/doos · {{ draftQuantity(line.productId, line.quantity) | num }} st</span> }</span>
-                  <span class="mpo-line__qty"><input class="mpo-input mpo-qty" [id]="'qty-sheet-' + line.productId" type="number" min="0" step="1" inputmode="numeric"
+                  <span class="mpo-line__qty"><input class="mpo-input mpo-qty" [id]="'qty-sheet-' + line.productId" type="text" inputmode="numeric" autocomplete="off"
                          [disabled]="isReceived()" [ngModel]="quantityValue(line.productId, line.quantity)" (ngModelChange)="typeQuantity(line.productId, $event)"
                          (blur)="leaveQuantity(line.productId)" /><span class="mpo-line__unit" aria-hidden="true">{{ byCarton() && !isReceived() ? 'dz' : 'st' }}</span></span>
                 </label>
@@ -1145,6 +1158,9 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                                       [costSharePct]="auctionCostShare()" [separateUnitEur]="separateUnitEur()" [profitSharePct]="auctionProfitShare()"
                                       (funding)="jumpToSection('purchase-partner-section')" (closed)="auctionOpen.set(false)" />
       }
+      @if (creditNoteOpen()) {
+        <app-sales-credit-note-sheet [purchaseOrderId]="data.order.id" (closed)="creditNoteOpen.set(false)" />
+      }
 
       @if (picking()) {
         <app-product-picker
@@ -1179,8 +1195,8 @@ function storedQuantityUnit(): 'piece' | 'carton' {
             <div class="ios-group">
               <label class="ios-cell mpo-field-row" for="issue-qty">
                 <span class="ios-cell__body"><span class="ios-cell__title">Aantal stuks</span></span>
-                <input class="mpo-input" id="issue-qty" type="number" min="1" step="1" inputmode="numeric" required
-                       [ngModel]="report.quantity || null" (ngModelChange)="issue.set({ ...report, quantity: +$event })" />
+                <input class="mpo-input" id="issue-qty" type="text" inputmode="numeric" autocomplete="off" required
+                       [ngModel]="report.quantityInput ?? ''" (ngModelChange)="typeIssueQuantity($event)" />
               </label>
             </div>
             <section class="ios-section">
@@ -1222,7 +1238,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
       }
       @if (paying(); as pay) {
         <app-purchase-payment-sheet [draft]="pay" [chips]="payChips()" [instalmentOptions]="paymentInstalmentOptions()"
-          [openHint]="payingOpenHint()" [overageEur]="payingOverage()" [draftEur]="paymentDraftEur()" [rateEur]="paymentRateEur()"
+          [openHint]="payingOpenHint()" [overageEur]="payingOverage()" [draftEur]="paymentDraftEur()" [rateEur]="paymentRateEur()" [eurOf]="invoiceEurOf"
           [originalPayee]="payingOriginal()?.payee ?? null" [originalSettles]="!!payingOriginal()?.settles"
           [busy]="payingBusy()" [loading]="paymentStateLoading()" [proofSlots]="proofSlots(pay.id)" [groupLabel]="paymentGroupLabel(pay.payee)" [creditOffset]="payingCreditOffset()"
           [cif]="paymentCif()" [transferEur]="paymentTransferEur()" [bankLinked]="payingOnBank()" [today]="bankToday()"
@@ -1241,7 +1257,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
       }
       @if (invoicing(); as invoiceAction) {
         <app-purchase-invoice-sheet [action]="invoiceAction" [invoices]="data.invoices ?? []" [agreed]="agreedByPayee()"
-          [inspectionAgreedEur]="data.order.inspectionCostEur ?? 0" [eurOf]="invoiceEurOf" [busy]="payingBusy()"
+          [inspectionAgreedEur]="data.order.inspectionCostEur ?? 0" [eurOf]="invoiceEurOf" [supplierCurrency]="supplier()?.currency ?? 'EUR'" [busy]="payingBusy()"
           (submit)="submitInvoice($event)" (remove)="removeInvoice($event)" (openFile)="openDocumentFile({ documentId: $event, name: null })" (cancel)="closeInvoice()" />
       }
       @if (crediting(); as credit) {
@@ -1322,7 +1338,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
       }
 
       @if (firstInstalmentPrompt(); as first) {
-        <app-purchase-first-instalment-sheet [prompt]="first" [supplierName]="supplierName()" [busy]="payingBusy()"
+        <app-purchase-first-instalment-sheet [prompt]="first" [supplierName]="supplierName()" [busy]="payingBusy()" [eurOf]="invoiceEurOf"
           (patch)="firstInstalmentPrompt.set({ ...first, ...$event })" (amountInput)="setFirstPaymentAmount($event)"
           (confirm)="confirmFirstInstalment()" (dismiss)="firstInstalmentPrompt.set(null)" />
       }
@@ -1363,13 +1379,13 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                     <span class="mpo-rline__sub"><b>besteld {{ line.ordered | num }}</b>@if (line.sku) { <span class="mpo-rline__sku" [title]="line.sku">&nbsp;· {{ line.sku }}</span> }</span>
                     <label class="receive-line__field">
                       <span>Ontvangen</span>
-                      <input class="mpo-input" type="number" min="0" step="1" inputmode="numeric"
-                             [ngModel]="line.received" (ngModelChange)="setReceived(line.productId, +$event)" (click)="$any($event.target).select()" />
+                      <input class="mpo-input" type="text" inputmode="numeric" autocomplete="off"
+                             [ngModel]="line.receivedInput ?? line.received" (ngModelChange)="typeCounts(line.productId, { receivedInput: $event })" (click)="$any($event.target).select()" />
                     </label>
                     <label class="receive-line__field">
                       <span>Beschadigd</span>
-                      <input class="mpo-input" type="number" min="0" step="1" inputmode="numeric"
-                             [ngModel]="line.damaged" (ngModelChange)="setDamaged(line.productId, +$event)" (click)="$any($event.target).select()" />
+                      <input class="mpo-input" type="text" inputmode="numeric" autocomplete="off"
+                             [ngModel]="line.damagedInput ?? line.damaged" (ngModelChange)="typeCounts(line.productId, { damagedInput: $event })" (click)="$any($event.target).select()" />
                     </label>
                     @if (line.received !== line.ordered || line.damaged > 0) {
                       <label class="receive-line__field receive-line__field--note">
@@ -1377,6 +1393,10 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                         <textarea class="mpo-input mpo-rline__note" rows="2" placeholder="bijv. glazen stolpen gebarsten, binnendoos te dun"
                                   [ngModel]="line.note" (ngModelChange)="setIssueNote(line.productId, $event)"></textarea>
                       </label>
+                    }
+                    @if (receiveProblem(line); as problem) {
+                      <span class="receive-line__note">{{ problem }}</span>
+                    } @else if (line.received !== line.ordered || line.damaged > 0) {
                       <span class="receive-line__note">
                         @if (line.received < line.ordered) { {{ line.ordered - line.received | num }} te weinig }
                         @if (line.received > line.ordered) { {{ line.received - line.ordered | num }} te veel }
@@ -1428,7 +1448,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
           </div>
           <div foot style="display:contents">
             <button class="btn" type="button" (click)="receiving.set(null)">Annuleren</button>
-            <button class="btn btn--primary" type="button" [disabled]="booking()" (click)="confirmReceive()">
+            <button class="btn btn--primary" type="button" [disabled]="booking() || receiveBlocked()" (click)="confirmReceive()">
               {{ booking() ? 'Bezig…' : (draft.bookStock ? 'Ontvangen en bijboeken' : 'Ontvangen') }}
             </button>
           </div>
@@ -2050,7 +2070,7 @@ export class PurchaseEditor {
     this.paymentPlanFailure.set(null);
     try {
       // Only the agreement is written. Other in-progress edits remain a local draft.
-      const fresh = await this.sourcing.updatePurchaseOrder(data.order.id, { ...baseline, ...changes });
+      const fresh = await this.sourcing.updatePurchaseOrder(data.order.id, await this.onTopOfStored({ ...baseline, ...changes }));
       if (this.view()?.order.id !== data.order.id) return;
       const draft = preservePurchaseDraft(this.view()!.order, baseline, fresh.order);
       ++this.previewVersion;
@@ -3880,7 +3900,7 @@ export class PurchaseEditor {
       const docs = await this.sourcing.documents(orderId);
       if (active()) { this.documents.set(docs); this.documentsFailed.set(false); }
     } catch {
-      // The dossier shows an empty list; the payments ledger treats the proofs as unknown.
+      // The dossier says so and offers to try again; the payments ledger treats the proofs as unknown.
       if (active()) { this.documents.set([]); this.documentsFailed.set(true); }
     }
   }
@@ -3888,6 +3908,8 @@ export class PurchaseEditor {
   /* ---- partner container --------------------------------------------- */
   /** Sales documents of a partner who co-orders this container at our landed cost: quote, invoice, settlement. */
   readonly partnerDocs = signal<SalesOrderView[]>([]);
+  /** They did not load: the empty list then does not mean that there are none. */
+  readonly partnerDocsFailed = signal(false);
   readonly relatedSalesDocs = signal<SalesOrderView[]>([]);
   readonly partnerCompany = signal('');
   readonly partnerSheetOpen = signal(false);
@@ -4039,7 +4061,7 @@ export class PurchaseEditor {
   unlinkPartnerDoc(doc: SalesOrderView): void {
     this.ui.confirm({
       title: 'Koppeling verwijderen',
-      message: `${doc.order.number} telt daarna niet meer als partnerdocument van deze container.`,
+      message: `${salesNumber(doc.order)} telt daarna niet meer als partnerdocument van deze container.`,
       confirmLabel: 'Ontkoppelen', danger: true,
     }, async () => {
       try {
@@ -4053,6 +4075,7 @@ export class PurchaseEditor {
   }
 
   protected async loadPartnerDocs(orderId: number): Promise<void> {
+    this.partnerDocsFailed.set(false);
     try {
       const all = await this.sales.orders();
       if (Number(this.id()) !== orderId) return;
@@ -4067,14 +4090,16 @@ export class PurchaseEditor {
       this.partnerCustomer.set(customer);
       this.partnerCompany.set(customer?.company ?? '');
     } catch {
+      if (Number(this.id()) !== orderId) return;
       this.partnerDocs.set([]);
+      this.partnerDocsFailed.set(true);
     }
   }
 
   /* ---- auction settlement ---------------------------------------------- */
   readonly partnerCustomer = signal<Customer | null>(null);
   readonly auctionOpen = signal(false);
-  /** Lead seam: the desk mounts app-sales-credit-note-sheet (partner mode) on this. */
+  /** The credit note sheet in partner mode, opened from the partner's payments. */
   readonly creditNoteOpen = signal(false);
   /** The container's products as they appear on the partner's auction statement. */
   /** Inspection and other costs kept apart from the piece price, per piece, for the settlement preview. */
@@ -4307,6 +4332,30 @@ export class PurchaseEditor {
     });
   }
 
+  /** The text stays as typed and the counts follow it ("1.200" is 1200); what is no whole number changes nothing. */
+  typeCounts(productId: number, typed: { receivedInput?: string; damagedInput?: string }): void {
+    this.receiving.update((draft) => draft && {
+      ...draft,
+      lines: draft.lines.map((line) => line.productId === productId ? { ...line, ...typed } : line),
+    });
+    const line = this.receiving()?.lines.find((row) => row.productId === productId);
+    const received = parseCount(line?.receivedInput);
+    const damaged = parseCount(line?.damagedInput);
+    if (received !== null) this.setReceived(productId, received);
+    /* Read again with every change: it stops at Ontvangen, which is 3, 31, 310 before it is 3100. */
+    if (damaged !== null) this.setDamaged(productId, damaged);
+  }
+
+  /** Why a line cannot be booked as typed; null when it can. */
+  receiveProblem(line: ReceiveDraft['lines'][number]): string | null {
+    const received = parseCount(line.receivedInput ?? line.received);
+    const damaged = parseCount(line.damagedInput ?? line.damaged);
+    if (received === null || damaged === null) return 'Vul een geheel aantal in';
+    return damaged > received ? 'Meer beschadigd dan ontvangen kan niet' : null;
+  }
+
+  readonly receiveBlocked = computed(() => !!this.receiving()?.lines.some((line) => this.receiveProblem(line)));
+
   receiptLineImpact(line: ReceiveDraft['lines'][number]): number | null {
     return receiptLineMetrics({
       orderedPieces: line.ordered,
@@ -4319,7 +4368,7 @@ export class PurchaseEditor {
   async confirmReceive(): Promise<void> {
     const data = this.view();
     const draft = this.receiving();
-    if (!data || !draft || this.booking()) return;
+    if (!data || !draft || this.booking() || this.receiveBlocked()) return;
     this.booking.set(true);
     try {
       const lines: ReceivedLine[] = draft.lines.map((line) => ({
@@ -4702,13 +4751,17 @@ export class PurchaseEditor {
     ++this.previewVersion;
     ++this.documentLoadVersion;
     this.documents.set(null);
+    this.documentsFailed.set(false);
     this.loadError.set(null);
     if (this.view()?.order.id !== orderId) {
       this.view.set(null);
       /* The Kostprijzen toepassen sheet was for the order being left. */
       this.applyFor.set(null);
       this.stockBatches.set(null);
+      this.quantityDrafts.set({});
     }
+    this.chosenBasis.set(null);
+    this.chosenCurrency.set(null);
     this.paymentStateError.set(null);
     this.paymentStateLoading.set(false);
     this.payments.set(null);
@@ -4871,6 +4924,19 @@ export class PurchaseEditor {
   }
 
   /**
+   * A container on its way or received also changes elsewhere: a report from the warehouse, a tracking number. It is read
+   * again and gets only the changes made here, or the counts of this page would come back and book stock.
+   */
+  private async onTopOfStored(order: PurchaseOrder): Promise<PurchaseOrder> {
+    const saved = JSON.parse(this.savedOrder()) as PurchaseOrder;
+    if (saved.status !== 'ONDERWEG' && saved.status !== 'ONTVANGEN') return order;
+    const { order: fresh } = await this.sourcing.purchaseOrder(order.id);
+    const next = preservePurchaseDraft(order, saved, fresh);
+    /* Received meanwhile: a quantity typed here is not a count of what came in. The server refuses on the old status. */
+    return fresh.status === 'ONTVANGEN' ? { ...next, status: order.status } : next;
+  }
+
+  /**
    * Writes the draft; the server answers with the order as it stands.
    * stepBack marks the one save that may put the status on an earlier step;
    * its caller says what happened, so the plain 'Opgeslagen' stays out.
@@ -4882,10 +4948,14 @@ export class PurchaseEditor {
       this.ui.toast('De Enrosed kost van de container staat in totaal onder nul; zet dat eerst recht', 'err');
       return null;
     }
+    /* Ctrl+S and the bar of the app do not leave the box: the old number would be saved under the text it still shows. */
+    const unread = Object.keys(this.quantityDrafts()).map(Number).filter((id) => this.quantityUnread(id));
+    if (unread.length) { unread.forEach((id) => this.leaveQuantity(id)); return null; }
     if (this.previewTimer !== null) { clearTimeout(this.previewTimer); this.previewTimer = null; }
     this.saving.set(true);
     try {
-      const result = await this.sourcing.updatePurchaseOrder(data.order.id, data.order, { stepBack: options.stepBack === true });
+      const order = await this.onTopOfStored(data.order);
+      const result = await this.sourcing.updatePurchaseOrder(data.order.id, order, { stepBack: options.stepBack === true });
       this.landAnswer(result, data.order);
       this.adjustments.set(result.adjustments ?? []);
       /* A damage report or a changed cost moves this container's batches (pieces left, value, stale): fetch them again. */
@@ -5041,6 +5111,8 @@ export class PurchaseEditor {
    * every complete number at once and the calculation catches up quietly.
    */
   readonly quantityDrafts = signal<Record<number, string>>({});
+  /** The pieces of a line from before the typing. */
+  private readonly quantityBefore = new Map<number, number>();
 
   /**
    * What the quantity boxes count: pieces, or whole omdozen. The order line
@@ -5071,7 +5143,7 @@ export class PurchaseEditor {
     if (draft !== undefined) return draft;
     const factor = this.quantityFactor(productId);
     const pieces = this.draftQuantity(productId, shown);
-    return factor === 1 ? pieces : Math.round((pieces / factor) * 100) / 100;
+    return factor === 1 ? pieces : String(Math.round((pieces / factor) * 100) / 100).replace('.', ',');
   }
 
   /** The quantity as the draft order has it, before the calculation caught up. */
@@ -5081,14 +5153,24 @@ export class PurchaseEditor {
 
   typeQuantity(productId: number, raw: string | number | null): void {
     if (this.isReceived()) return;
-    const text = raw === null || raw === undefined ? '' : String(raw).trim();
+    const text = raw === null || raw === undefined ? '' : String(raw);
+    if (this.quantityDrafts()[productId] === undefined) this.quantityBefore.set(productId, this.draftQuantity(productId, 0));
     this.quantityDrafts.update((drafts) => ({ ...drafts, [productId]: text }));
-    const parsed = Number(text);
-    if (text !== '' && Number.isInteger(parsed) && parsed >= 0) this.setLine(productId, { quantity: parsed * this.quantityFactor(productId) });
+    const count = parseCount(text);
+    /* No whole number (yet): back to the pieces from before, not the 1 that "1,200" starts with. */
+    const quantity = count === null ? this.quantityBefore.get(productId) : count * this.quantityFactor(productId);
+    if (quantity !== undefined && quantity !== this.orderLine(productId)?.quantity) this.setLine(productId, { quantity });
   }
 
-  /** An emptied box means "unchanged": the order line keeps its last complete number. */
+  /** The box holds text that is no whole number. */
+  private quantityUnread(productId: number): boolean {
+    const text = this.quantityDrafts()[productId];
+    return !!text?.trim() && parseCount(text) === null;
+  }
+
+  /** A box left empty or unreadable means "unchanged"; unreadable text is said, for the box shows the old number again. */
   leaveQuantity(productId: number): void {
+    if (this.quantityUnread(productId)) this.ui.toast('Vul een geheel aantal in.', 'err');
     this.quantityDrafts.update((drafts) => {
       if (!(productId in drafts)) return drafts;
       const next = { ...drafts };
@@ -5136,14 +5218,19 @@ export class PurchaseEditor {
     return currency === 'CNY' ? '¥' : currency === 'EUR' ? '€' : '$';
   }
 
-  /** The currency the container's prices are in: the first priced line, else the supplier's. */
+  /** The last choice of basis and currency, which only the lines store: it waits here for the first line and the first price. */
+  protected readonly chosenBasis = signal<'EXW' | 'DDP' | null>(null);
+  protected readonly chosenCurrency = signal<Currency | null>(null);
+
+  /** The currency the container's prices are in: the first priced line, else the one chosen here, else the supplier's. */
   readonly orderCurrency = computed<Currency>(() => {
     const priced = (this.view()?.order.lines ?? []).find((line) => line.exwPrice != null && line.exwCurrency);
-    return priced?.exwCurrency ?? this.supplier()?.currency ?? 'USD';
+    return priced?.exwCurrency ?? this.chosenCurrency() ?? this.supplier()?.currency ?? 'USD';
   });
 
   /** One currency for the whole container: every line with its own price follows. */
   setOrderCurrency(currency: Currency): void {
+    this.chosenCurrency.set(currency);
     this.enqueue((order) => ({
       ...order,
       lines: order.lines.map((line) => (line.exwPrice == null ? line : { ...line, exwCurrency: currency })),
@@ -5157,6 +5244,7 @@ export class PurchaseEditor {
    */
   setOrderBasis(basis: 'EXW' | 'CIF' | 'DDP'): void {
     const priceBasis = basis === 'DDP' ? 'DDP' : 'EXW';
+    this.chosenBasis.set(priceBasis);
     this.enqueue((order) => ({
       ...order,
       ...(basis === 'CIF' ? { freightViaSupplier: true } : order.freightViaSupplier ? { freightViaSupplier: null } : {}),
@@ -5226,7 +5314,9 @@ export class PurchaseEditor {
     }
   }
 
-  readonly issue = signal<{ productId: number; kind: 'DAMAGED' | 'SHORT'; quantity: number; note: string } | null>(null);
+  readonly issue = signal<{ productId: number; kind: 'DAMAGED' | 'SHORT'; quantity: number; quantityInput?: string; note: string } | null>(null);
+  /** The line as the last failed report sent it: the server may have booked it although its answer got lost. */
+  private reportTried: PurchaseOrderLine | null = null;
 
   readonly issueLine = computed(() => {
     const report = this.issue();
@@ -5239,13 +5329,39 @@ export class PurchaseEditor {
     this.issue.set({ productId, kind: 'DAMAGED', quantity: 0, note: line?.issueNote ?? '' });
   }
 
-  /** Writes the report into the lines and saves: the backend books the stock difference. */
+  /** The text stays as typed; what is no whole number counts as nothing to report. */
+  typeIssueQuantity(text: string): void {
+    this.issue.update((report) => report && { ...report, quantityInput: text, quantity: parseCount(text) ?? 0 });
+  }
+
+  /**
+   * Writes the report into the lines and saves: the backend books the stock difference. The order is read first, so the
+   * pieces come on top of what was reported elsewhere while this page was open.
+   */
   async confirmIssue(): Promise<void> {
     const report = this.issue();
-    const line = this.orderLine(report?.productId ?? -1);
-    if (!report || !line || !(report.quantity > 0) || this.saving()) return;
+    const id = this.view()?.order.id;
+    const shown = this.orderLine(report?.productId ?? -1);
+    if (!report || id === undefined || !shown || !(report.quantity > 0) || this.saving()) return;
+    this.saving.set(true);
+    try {
+      const fresh = await this.sourcing.purchaseOrder(id);
+      /* Another container, or the sheet was closed meanwhile: nothing is reported. */
+      if (this.view()?.order.id !== id || this.issue()?.productId !== report.productId) return;
+      this.landAnswer(fresh, JSON.parse(this.savedOrder()) as PurchaseOrder);
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'Melden mislukt'), 'err');
+      return;
+    } finally {
+      this.saving.set(false);
+    }
     const before = this.view()!.order;
-    const issueNote = report.note.trim() || line.issueNote || null;
+    const stored = this.orderLine(report.productId);
+    if (!stored) return;
+    const line = reportedLine(report.note, shown, stored, this.reportTried);
+    const issueNote = line.issueNote ?? null;
+    /* The remark as it goes out: trying again must not add it a second time. */
+    this.issue.set({ ...report, note: issueNote ?? '' });
     if (report.kind === 'DAMAGED') {
       const damaged = (line.damagedQuantity ?? 0) + report.quantity;
       if (damaged > line.quantity) { this.ui.toast('Meer beschadigd dan ontvangen kan niet', 'err'); return; }
@@ -5259,9 +5375,11 @@ export class PurchaseEditor {
     const sent = this.view()!.order;
     if (!(await this.save())) {
       /* The sheet stays open, and trying again must not count the same pieces twice. */
+      this.reportTried = sent.lines.find((row) => row.productId === report.productId) ?? null;
       this.takeBack(sent, before);
       return;
     }
+    this.reportTried = null;
     this.issue.set(null);
   }
 
@@ -5279,8 +5397,8 @@ export class PurchaseEditor {
   }
 
   readonly isDdp = computed(() => {
-    const lines = this.view()?.order.lines ?? [];
-    return lines.length > 0 && lines.every((line) => (line.priceBasis ?? 'EXW') === 'DDP');
+    const order = this.view()?.order;
+    return !!order && basisOf(order, this.chosenBasis()) === 'DDP';
   });
   /** CIF: EXW lines, and the supplier invoices the sea freight (and origin costs). */
   readonly isCif = computed(() => !this.isDdp() && !!this.view()?.order.freightViaSupplier);
@@ -5357,7 +5475,7 @@ export class PurchaseEditor {
         /* Added after ordering means nothing was agreed for it yet. */
         orderedQuantity: null,
         /* A DDP container stays DDP: a new line follows the others. */
-        priceBasis: basisOf(order) }],
+        priceBasis: basisOf(order, this.chosenBasis()) }],
     }));
   }
 
@@ -5370,7 +5488,7 @@ export class PurchaseEditor {
       lines: [...order.lines, ...choices.map((choice) => ({
         id: null, productId: choice.product.id!, quantity: choice.quantity,
         exwPrice: null, exwCurrency: null, extraUnitCost: null,
-        orderedQuantity: null, priceBasis: basisOf(order) }))],
+        orderedQuantity: null, priceBasis: basisOf(order, this.chosenBasis()) }))],
     }));
   }
 

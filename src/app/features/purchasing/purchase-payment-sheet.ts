@@ -139,6 +139,20 @@ export interface PurchasePaymentDraft {
   bankSplit?: boolean;
 }
 
+/**
+ * An amount in another currency while it still is one of the suggested euro
+ * amounts: at the order rate, to the nearest cent, so the payment lands on
+ * the suggestion again. Null for an amount that was typed.
+ */
+export function suggestionIn(currency: Currency, pay: { amount: number | null; currency: Currency }, suggestedEur: readonly number[],
+  eurOf: (amount: number, currency: Currency, payee: Payee) => number): number | null {
+  // A payment counts at the goods rate, whoever gets it.
+  const at = (eur: number, money: Currency) => Math.round(eur / (money === 'EUR' ? 1 : eurOf(1, money, 'SUPPLIER')) * 100) / 100;
+  const eur = suggestedEur.find(value => value > 0 && at(value, pay.currency) === pay.amount);
+  const amount = eur === undefined ? null : at(eur, currency);
+  return amount !== null && Number.isFinite(amount) && amount > 0 ? amount : null;
+}
+
 let nextSheetId = 0;
 
 /**
@@ -159,7 +173,7 @@ let nextSheetId = 0;
         <div class="pay-sheet__who" [attr.inert]="pay.bankLinkPending ? '' : null">
           <span class="pay-sheet__label">Aan wie?</span>
           <app-segmented label="Aan wie?" [variant]="desk() ? 'desk' : 'ios'" [options]="payeeOptions()"
-                         [value]="pay.payee" (changed)="payeeChange.emit($any($event))" />
+                         [value]="pay.payee" (changed)="pickPayee($any($event))" />
         </div>
         @if (creditOffset(); as offset) {
           <p class="pay-sheet__note" role="note">Verrekend tegoed{{ offset.sourceOrderNumber ? ' van ' + offset.sourceOrderNumber : '' }}: bedrag, munt en ontvanger horen bij dat tegoed. Verwijder deze betaling om de verrekening ongedaan te maken.</p>
@@ -454,7 +468,7 @@ let nextSheetId = 0;
               <div class="input-affix">
                 <input class="input num right" [id]="ids + '-amount'" type="text" inputmode="decimal" autocomplete="off" [disabled]="busy() || !!creditOffset() || (!!pay.bankTransaction && pay.currency === 'EUR') || linkedSingle() || linkingOne()"
                        [ngModel]="pay.amountInput" (ngModelChange)="amountInput.emit($event)" />
-                <select class="input-affix__suffix" aria-label="Munt" [disabled]="busy() || !!creditOffset() || !!pay.bankTransaction || linkedSingle() || linkingOne()" [ngModel]="pay.currency" (ngModelChange)="patch.emit({ currency: $event })">
+                <select class="input-affix__suffix" aria-label="Munt" [disabled]="busy() || !!creditOffset() || !!pay.bankTransaction || linkedSingle() || linkingOne()" [ngModel]="pay.currency" (ngModelChange)="pickCurrency($event)">
                   <option value="EUR">EUR</option><option value="USD">USD</option><option value="CNY">CNY</option>
                 </select>
               </div>
@@ -755,6 +769,8 @@ export class PurchasePaymentSheet {
   readonly draftEur = input(0);
   /** The foreign amount at the order rate: the placeholder and yardstick of 'Afgeschreven in euro'. */
   readonly rateEur = input(0);
+  /** The order rate, for a suggestion in USD or CNY. */
+  readonly eurOf = input<(amount: number, currency: Currency, payee: Payee) => number>((amount) => amount);
   /** The payee of the stored payment when editing, to warn about a move. */
   readonly originalPayee = input<Payee | null>(null);
   readonly originalSettles = input(false);
@@ -844,6 +860,21 @@ export class PurchasePaymentSheet {
     const term = due ? this.instalmentOptions().find(option => option.due === due)?.label ?? (due === 'FREIGHT' ? FREIGHT_TERM_LABEL : 'termijn ' + DUE_MOMENT[due]) : null;
     return `${term ? 'Telt voor ' + term : 'Automatisch'} · ${!pay.settles ? 'niet afgerekend' : due ? 'rekent termijn af' : 'rekent alles af'}`;
   });
+  /** The euro amounts the sheet suggests: what is open for the term or the payee, and 'Snel invullen'. */
+  private readonly suggestedEur = computed(() => [this.openHint()?.amountEur ?? 0, ...this.chips().map(chip => chip.amount)]);
+  /** A new payment's suggestion follows the currency; a typed amount stays as typed. */
+  pickCurrency(currency: Currency): void {
+    const pay = this.draft();
+    const amount = pay.id ? null : suggestionIn(currency, pay, this.suggestedEur(), this.eurOf());
+    this.patch.emit({ currency, ...(amount === null ? {} : { amount, amountInput: amountInputText(amount) }) });
+  }
+  /** The host puts another payee's open amount, in euro, over an untouched suggestion: one in USD or CNY goes back to euro first. */
+  pickPayee(payee: Payee): void {
+    const pay = this.draft();
+    const amount = pay.id || pay.currency === 'EUR' ? null : suggestionIn('EUR', pay, this.suggestedEur(), this.eurOf());
+    if (amount !== null) this.patch.emit({ currency: 'EUR', amount, amountInput: amountInputText(amount) });
+    this.payeeChange.emit(payee);
+  }
   /** The order-rate estimate as a typable placeholder, e.g. 18.450,00. */
   readonly rateText = computed(() => this.rateEur().toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   readonly rateHint = computed(() => `Leeg laten = orderkoers${this.rateEur() > 0 ? ' (' + formatEur(this.rateEur()) + ')' : ''}. Vul het afgeschreven bedrag in voor het echte koersverschil.`);
@@ -998,8 +1029,11 @@ export class PurchasePaymentSheet {
   ]);
   private readonly partEditsInvalid = computed(() => Object.values(this.draft().partEdits ?? {}).some(edit => edit.amount === null
     || (!!edit.amountEurInput && edit.amountEur === null)));
+  /** 'Afgeschreven in euro' holds something that is no amount. */
+  private readonly amountEurInvalid = computed(() => { const pay = this.draft(); return pay.currency !== 'EUR' && !!pay.amountEurInput && pay.amountEur === null; });
   /** Something typed or picked cannot be saved yet (a larger transaction waits for its choice, a share for parts that make the transaction). */
   readonly saveBlocked = computed(() => this.pendingPlan().kind === 'invalid' || this.pendingPlan().kind === 'higher' || this.shareBlocked() || this.partEditsInvalid() || this.foreignPartInvalid()
+    || this.amountEurInvalid()
     || (!!this.draft().inspectionSplitInput && !this.splitValid()) || this.newInvoiceInvalid()
     // The inspection is split off only after a carve or a split over several transactions is done (a later save).
     || (this.splitBlocked() && (this.draft().inspectionSplit ?? 0) > 0));
@@ -1461,7 +1495,7 @@ export class PurchasePaymentSheet {
     const parts = (pay.freightAmount ?? 0) + (pay.separateAmount ?? 0) + alsoTotalEur(pay.alsoParts);
     const goods = Math.round((total - parts) * 100) / 100;
     this.patch.emit({ bankTransaction: row, paidOn: bankTransactionDay(row), bankLinkError: '', bankSplit: false,
-      ...(pay.id || bankAmountsMatch(this.transferEur(), total) ? {} : pay.currency === 'EUR' ? { amount: goods, amountInput: amountInputText(goods) }
+      ...(pay.id || (bankAmountsMatch(this.transferEur(), total) && !this.amountEurInvalid()) ? {} : pay.currency === 'EUR' ? { amount: goods, amountInput: amountInputText(goods) }
         : { amountEur: total, amountEurInput: amountInputText(total) }) });
   }
   constructor() {

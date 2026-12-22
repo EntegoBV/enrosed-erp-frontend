@@ -1,10 +1,12 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, linkedSignal, output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import type { Currency } from '../../core/api/models';
+import type { Currency, Payee } from '../../core/api/models';
 import { DateField } from '../../shared/date-field';
 import { PaymentProofPicker } from '../../shared/payment-proof-picker';
 import { EurPipe } from '../../shared/pipes';
 import { Sheet } from '../../shared/ui';
+import { amountInputText } from './purchase-payment-amount';
+import { suggestionIn } from './purchase-payment-sheet';
 
 /** The editor's first-instalment prompt, as the sheet shows it. */
 export interface FirstInstalmentDraft {
@@ -29,7 +31,7 @@ export interface FirstInstalmentDraft {
     <app-sheet title="Eerste betaling" variant="ios" (closed)="dismiss.emit()">
       <div body class="first-sheet">
         <p>De bestelling staat vast. Volgens het betaalplan is nu <b>{{ first.label }}</b> aan de beurt:
-          <b>{{ first.amount | eur }}</b> aan {{ supplierName() }}.</p>
+          <b>{{ plannedEur() | eur }}</b> aan {{ supplierName() }}.</p>
         <p class="hint">Al betaald? Controleer hieronder het bedrag. In de volgende stap kun je een banktransactie kiezen of de betaling handmatig noteren. Nog niet betaald? Dan blijft de termijn open staan.</p>
         <div class="form-grid">
           <div class="field">
@@ -37,7 +39,7 @@ export interface FirstInstalmentDraft {
             <div class="input-affix">
               <input class="input num right" id="first-amount" type="text" inputmode="decimal" autocomplete="off" [disabled]="busy()"
                      [ngModel]="first.amountInput" (ngModelChange)="amountInput.emit($event)" />
-              <select class="input-affix__suffix" aria-label="Munt" [ngModel]="first.currency" (ngModelChange)="patch.emit({ currency: $event })">
+              <select class="input-affix__suffix" aria-label="Munt" [ngModel]="first.currency" (ngModelChange)="pickCurrency($event)">
                 <option value="EUR">EUR</option><option value="USD">USD</option><option value="CNY">CNY</option>
               </select>
             </div>
@@ -63,9 +65,22 @@ export interface FirstInstalmentDraft {
 export class PurchaseFirstInstalmentSheet {
   readonly prompt = input.required<FirstInstalmentDraft>();
   readonly supplierName = input('');
+  /** The order rate, for the planned amount in USD or CNY. */
+  readonly eurOf = input<(amount: number, currency: Currency, payee: Payee) => number>((amount) => amount);
   readonly busy = input(false);
   readonly patch = output<Partial<FirstInstalmentDraft>>();
   readonly amountInput = output<string>();
   readonly confirm = output<void>();
   readonly dismiss = output<void>();
+  /** What the plan asks, in euro: the amount the sheet opened with, whatever is typed after. */
+  readonly plannedEur = linkedSignal<FirstInstalmentDraft, number | null>({
+    source: () => this.prompt(),
+    computation: (first, previous) => (previous ? previous.value : first.amount),
+  });
+
+  /** The planned amount follows the currency; a typed amount stays as typed. */
+  pickCurrency(currency: Currency): void {
+    const amount = suggestionIn(currency, this.prompt(), [this.plannedEur() ?? 0], this.eurOf());
+    this.patch.emit({ currency, ...(amount === null ? {} : { amount, amountInput: amountInputText(amount) }) });
+  }
 }

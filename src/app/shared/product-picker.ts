@@ -14,6 +14,7 @@ import { PickerDetails } from './product-picker-details';
 import { PickerStock, cartonBreakdown } from './product-picker-stock';
 import { productSalesUnit, unitCount } from '../features/products/product-sales-unit';
 import { orderStepOf, orderStepSentence, unitsPerOrderStep } from '../features/products/product-order-step';
+import { parseCount } from '../features/products/stock-booking';
 import { COLOUR_SWATCHES, STANDARD_COLOURS } from '../core/api/geo';
 import {
   ProductPickerCategoryKey,
@@ -267,8 +268,8 @@ function storedScope(): 'temporary' | 'all' {
               <div class="studio-qty">
                 <button type="button" aria-label="Verlaag aantal" [disabled]="carton.value() <= defaultQuantity(product)"
                         (click)="stepChosenQuantity(product, -1)">−</button>
-                <input class="input num right" id="pick-qty" type="number" min="0" step="1" inputmode="numeric"
-                       [ngModel]="carton.value()" (ngModelChange)="carton.set(+$event)" />
+                <input class="input num right" id="pick-qty" type="text" inputmode="numeric" autocomplete="off"
+                       [ngModel]="countText(product, carton.value())" (ngModelChange)="carton.set(typedCount(product, $event))" />
                 <button type="button" aria-label="Verhoog aantal" (click)="stepChosenQuantity(product, 1)">+</button>
               </div>
               @if (carton.pending(); as note) {
@@ -406,9 +407,9 @@ function storedScope(): 'temporary' | 'all' {
                           <button type="button" [attr.aria-label]="'Verlaag aantal ' + entry.product.name"
                                   [disabled]="entry.quantity <= startQuantity(entry.product)"
                                   (click)="stepBatchQuantity(entry, -1)">−</button>
-                          <input class="input num right picker-batch__qty" type="number" min="0" step="1" inputmode="numeric"
+                          <input class="input num right picker-batch__qty" type="text" inputmode="numeric" autocomplete="off"
                                  [attr.aria-label]="'Aantal ' + (byCarton() ? 'omdozen' : salesUnit(entry.product).plural) + ' ' + variantLabel(entry.product) + ' van ' + group.name"
-                                 [ngModel]="entryQuantity(entry)" (ngModelChange)="typeBatchQuantity(entry, +$event)" />
+                                 [ngModel]="countText(entry.product, entryQuantity(entry))" (ngModelChange)="typeBatchQuantity(entry, $event)" />
                           <button type="button" [attr.aria-label]="'Verhoog aantal ' + entry.product.name"
                                   (click)="stepBatchQuantity(entry, 1)">+</button>
                         </div>
@@ -458,9 +459,9 @@ function storedScope(): 'temporary' | 'all' {
                   <button type="button" [attr.aria-label]="'Verlaag aantal ' + entry.product.name"
                           [disabled]="entry.quantity <= startQuantity(entry.product)"
                           (click)="stepBatchQuantity(entry, -1)">−</button>
-                  <input class="input num right picker-batch__qty" type="number" min="0" step="1" inputmode="numeric"
+                  <input class="input num right picker-batch__qty" type="text" inputmode="numeric" autocomplete="off"
                        [attr.aria-label]="'Aantal ' + (byCarton() ? 'omdozen' : salesUnit(entry.product).plural) + ' ' + entry.product.name"
-                       [ngModel]="entryQuantity(entry)" (ngModelChange)="typeBatchQuantity(entry, +$event)" />
+                       [ngModel]="countText(entry.product, entryQuantity(entry))" (ngModelChange)="typeBatchQuantity(entry, $event)" />
                   <button type="button" [attr.aria-label]="'Verhoog aantal ' + entry.product.name"
                           (click)="stepBatchQuantity(entry, 1)">+</button>
                 </div>
@@ -1161,8 +1162,24 @@ export class ProductPicker implements OnInit, OnDestroy {
     return this.byCarton() ? inCartons(entry.quantity, cartonUnits(entry.product)) : entry.quantity;
   }
 
-  typeBatchQuantity(entry: { product: Product; quantity: number }, raw: number): void {
-    this.setBatchQuantity(entry.product.id!, this.byCarton() ? raw * cartonUnits(entry.product) : raw);
+  typeBatchQuantity(entry: { product: Product; quantity: number }, text: string): void {
+    const count = this.typedCount(entry.product, text);
+    this.setBatchQuantity(entry.product.id!, this.byCarton() ? count * cartonUnits(entry.product) : count);
+  }
+
+  /** The counts as typed, per product. */
+  private readonly typedCounts = signal<ReadonlyMap<number, string>>(new Map());
+
+  /** Keeps the text and reads it: "1.200" is 1200; what is no whole number counts as 0, which cannot be added. */
+  typedCount(product: Product, text: string): number {
+    this.typedCounts.update((map) => new Map(map).set(product.id!, text));
+    return parseCount(text) ?? 0;
+  }
+
+  /** What a count box shows: the text as typed, or the number once − and + or a full carton changed it. */
+  countText(product: Product, count: number): string | number {
+    const typed = this.typedCounts().get(product.id!);
+    return typed !== undefined && (parseCount(typed) ?? 0) === count ? typed : count;
   }
 
   /** To omdozen: what does not fill its last omdoos goes up to a full one, so every box shows a whole number. */

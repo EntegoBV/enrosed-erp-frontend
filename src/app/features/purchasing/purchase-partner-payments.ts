@@ -5,6 +5,7 @@ import { SourcingApi } from '../../core/api/sourcing-api';
 import { SalesApi } from '../../core/api/sales-api';
 import { messageOf } from '../../core/api/errors';
 import { EurPipe, NumPipe } from '../../shared/pipes';
+import { salesNumber } from '../../shared/sales-number';
 import { SalesReceipts } from '../sales/sales-receipts';
 import { PartnerAdvanceSchedule } from './partner-advance-schedule';
 import { scheduleConceptNote } from './partner-advance-schedule-state';
@@ -52,7 +53,7 @@ import { pctLabel } from './purchase-nacalc-metrics';
                   @case ('credit') {
                     <p>{{ card.missing + card.damaged | num }} stuks minder ontvangen dan gefinancierd ({{ card.missing | num }} ontbreken · {{ card.damaged | num }} beschadigd). Voorschot gefinancierd {{ card.financedEur | eur }} · afgesproken deel na ontvangst {{ card.agreedEur | eur }} ({{ pctLabel(card.pct) }} van {{ card.basisEur | eur }}) · <b>{{ card.overEur | eur }} te veel</b>, excl. btw.</p>
                     @if (card.concept) {
-                      <p>Creditnota <a [routerLink]="['/sales', card.concept.id]">{{ card.concept.number }}</a> in concept · <a [routerLink]="['/sales', card.concept.id]">open ›</a></p>
+                      <p>Creditnota @if (card.concept.number) { <a [routerLink]="['/sales', card.concept.id]">{{ card.concept.number }}</a> } in concept · <a [routerLink]="['/sales', card.concept.id]">open ›</a></p>
                     } @else {
                       <button class="btn btn--primary" type="button" (click)="creditNote.emit()">Creditnota maken op {{ card.advanceNumber }}</button>
                     }
@@ -64,20 +65,20 @@ import { pctLabel } from './purchase-nacalc-metrics';
             }
             @if (hasCreditNotes(summary)) { <p class="partner-money__hint">Creditnota's verlagen het gefinancierde voorschot; de slotfactuur verrekent alleen wat overblijft.</p> }
             @if (invoices().length) {
-              <label class="invoice-picker"><span>Betaling bij een factuur noteren</span><select class="select" [disabled]="opening()" [value]="invoiceSelection() || ''" (change)="selectInvoice($any($event.target).value)"><option value="">Kies een factuur…</option>@for (doc of invoices(); track doc.id) { <option [value]="doc.id">{{ doc.number }} · {{ statusLabel[doc.status] }} · {{ doc.invoiceTotalEur | eur }}</option> }</select></label>
+              <label class="invoice-picker"><span>Betaling bij een factuur noteren</span><select class="select" [disabled]="opening()" [value]="invoiceSelection() || ''" (change)="selectInvoice($any($event.target).value)"><option value="">Kies een factuur…</option>@for (doc of invoices(); track doc.id) { <option [value]="doc.id">{{ salesNumber(doc) }} · {{ statusLabel[doc.status] }} · {{ doc.invoiceTotalEur | eur }}</option> }</select></label>
               <p class="partner-money__hint">Noteer het ontvangen bedrag met datum en tijdstip. De factuur moet daarvoor uitgegeven zijn.</p>
             } @else { <p class="money-empty">Er zijn nog geen facturen om betalingen bij te noteren. Maak eerst een voorschotfactuur bij een termijn hierboven.</p> }
             @if (opening()) { <p class="partner-money__hint" role="status">Factuurbetalingen laden…</p> }
-            @if (selected(); as selectedDoc) { <div class="partner-money__selected" #selectedInvoice tabindex="-1"><header><div><small>Betalingen bij factuur</small><b>{{ selectedDoc.order.number }}</b></div><button class="btn btn--sm" type="button" (click)="closeInvoice()">Sluiten</button></header><app-sales-receipts [view]="selectedDoc" (changed)="received($event)" /></div> }
+            @if (selected(); as selectedDoc) { <div class="partner-money__selected" #selectedInvoice tabindex="-1"><header><div><small>Betalingen bij factuur</small><b>{{ salesNumber(selectedDoc.order) }}</b></div><button class="btn btn--sm" type="button" (click)="closeInvoice()">Sluiten</button></header><app-sales-receipts [view]="selectedDoc" (changed)="received($event)" /></div> }
           </section>
 
           <div class="partner-money__details">
             <details><summary>Alle offertes &amp; facturen <span>{{ summary.documents.length }}</span></summary>
               <div class="partner-money__docs">@for (doc of summary.documents; track doc.id) {
                 @if (doc.docType === 'CREDITNOTA') {
-                  <article class="is-credit"><div><a [routerLink]="['/sales', doc.id]">{{ doc.number }}</a><small>Creditnota op {{ creditedNumber(doc, summary) }} · {{ creditStatus(doc) }}</small><b>− {{ absEur(doc.invoiceTotalEur) | eur }} <small>incl. btw</small></b>@if (doc.status !== 'CONCEPT') { <small>{{ offsetOf(doc) | eur }} verrekend · {{ doc.creditEur | eur }} tegoed</small> } @else { <small>Concept · nog niet uitgereikt</small> }</div><a class="btn btn--sm" [routerLink]="['/sales', doc.id]">Tegoed afhandelen</a></article>
+                  <article class="is-credit"><div><a [routerLink]="['/sales', doc.id]">{{ salesNumber(doc) }}</a><small>Creditnota op {{ creditedNumber(doc, summary) }} · {{ creditStatus(doc) }}</small><b>− {{ absEur(doc.invoiceTotalEur) | eur }} <small>incl. btw</small></b>@if (doc.status !== 'CONCEPT') { <small>{{ offsetOf(doc) | eur }} verrekend · {{ doc.creditEur | eur }} tegoed</small> } @else { <small>Concept · nog niet uitgereikt</small> }</div><a class="btn btn--sm" [routerLink]="['/sales', doc.id]">Tegoed afhandelen</a></article>
                 } @else {
-                <article><div><a [routerLink]="['/sales', doc.id]">{{ doc.number }}</a><small>{{ doc.purpose === 'PARTNER_SETTLEMENT' ? 'Veilingafrekening' : doc.docType === 'FACTUUR' ? 'Voorschotfactuur' : 'Voorschotofferte' }} · {{ statusLabel[doc.status] }}</small>@if (doc.docType === 'FACTUUR') { <b>{{ doc.invoiceTotalEur | eur }} <small>incl. btw</small></b> } @else { <small>Betaalafspraken · afrekening volgt later</small> }@if (doc.docType === 'FACTUUR') { @if (doc.status === 'CONCEPT') { <small>{{ conceptNote(doc) }}</small> } @else { <small>{{ doc.receivedEur | eur }} netto ontvangen · {{ doc.remainingEur | eur }} open</small> } }@if (doc.creditEur > 0) { <small>{{ doc.creditEur | eur }} credit</small> }</div>@if (doc.docType === 'FACTUUR') { <button class="btn btn--sm" type="button" [disabled]="opening()" (click)="open(doc.id)">Betalingen bekijken</button> }</article>
+                <article><div><a [routerLink]="['/sales', doc.id]">{{ salesNumber(doc) }}</a><small>{{ doc.purpose === 'PARTNER_SETTLEMENT' ? 'Veilingafrekening' : doc.docType === 'FACTUUR' ? 'Voorschotfactuur' : 'Voorschotofferte' }} · {{ statusLabel[doc.status] }}</small>@if (doc.docType === 'FACTUUR') { <b>{{ doc.invoiceTotalEur | eur }} <small>incl. btw</small></b> } @else { <small>Betaalafspraken · afrekening volgt later</small> }@if (doc.docType === 'FACTUUR') { @if (doc.status === 'CONCEPT') { <small>{{ conceptNote(doc) }}</small> } @else { <small>{{ doc.receivedEur | eur }} netto ontvangen · {{ doc.remainingEur | eur }} open</small> } }@if (doc.creditEur > 0) { <small>{{ doc.creditEur | eur }} credit</small> }</div>@if (doc.docType === 'FACTUUR') { <button class="btn btn--sm" type="button" [disabled]="opening()" (click)="open(doc.id)">Betalingen bekijken</button> }</article>
                 }
               } @empty { <p class="partner-money__hint">Nog geen partnerdocumenten gekoppeld.</p> }</div>
             </details>
@@ -154,6 +155,7 @@ export class PurchasePartnerPayments {
     return Math.round((this.summary()?.payments ?? []).filter((row) => row.salesOrderId === doc.id && row.offsetPaymentId != null).reduce((sum, row) => sum + Math.abs(row.amountEur), 0) * 100) / 100;
   }
   readonly statusLabel = STATUS_LABEL;
+  readonly salesNumber = salesNumber;
   readonly selected = signal<SalesOrderView | null>(null);
   readonly invoiceSelection = signal<number | null>(null);
   readonly loading = signal(false);

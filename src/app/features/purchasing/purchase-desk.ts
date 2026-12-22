@@ -431,7 +431,7 @@ export class PurchaseDeskStyles {}
                         </td>
                         <td class="c-qty num">
                           @if (editing() && !isReceived() && !byCarton()) {
-                            <input class="input num right desk-cell" type="number" min="0" step="1" inputmode="numeric"
+                            <input class="input num right desk-cell" type="text" inputmode="numeric" autocomplete="off"
                                    [attr.aria-label]="'Aantal ' + line.productName"
                                    [ngModel]="quantityValue(line.productId, line.quantity)"
                                    (ngModelChange)="typeQuantity(line.productId, $event)"
@@ -443,7 +443,7 @@ export class PurchaseDeskStyles {}
                         <td class="c-cartons num">
                           <!-- Per omdoos: the box moves here; the order line still keeps pieces. -->
                           @if (editing() && !isReceived() && byCarton()) {
-                            <input class="input num right desk-cell desk-cell--cartons" type="number" min="0" step="1" inputmode="numeric"
+                            <input class="input num right desk-cell desk-cell--cartons" type="text" inputmode="numeric" autocomplete="off"
                                    [attr.aria-label]="'Aantal omdozen ' + line.productName"
                                    [ngModel]="quantityValue(line.productId, line.quantity)"
                                    (ngModelChange)="typeQuantity(line.productId, $event)"
@@ -734,7 +734,8 @@ export class PurchaseDeskStyles {}
                   </div>
                   </section>
                   }
-                  <section class="pdk-sec pdk-sec--partner"><app-purchase-partner-panel [order]="data.order" [docs]="partnerDocs()" [advanceBasisEur]="data.costing.totals.totalWithSeparateCostsEur ?? null" [canQuote]="quoteLines().length > 0" [canAuction]="auctionLines().length > 0" (saved)="onPartnerSaved($event)" (quote)="quoteOpen.set(true)" (link)="partnerSheetOpen.set(true)" (auction)="auctionOpen.set(true)" (schedule)="openPartner()" (unlink)="unlinkPartnerDoc($event)" /></section>
+                  <section class="pdk-sec pdk-sec--partner">@if (partnerDocsFailed() && data.order.partnerCustomerId != null) { <p class="hint hint--warn" role="alert">Partnerdocumenten laden mislukt. <button class="linklike" type="button" (click)="onPartnerLinked()">Opnieuw</button></p> }
+                    <app-purchase-partner-panel [order]="data.order" [docs]="partnerDocs()" [advanceBasisEur]="data.costing.totals.totalWithSeparateCostsEur ?? null" [canQuote]="quoteLines().length > 0" [canAuction]="auctionLines().length > 0" (saved)="onPartnerSaved($event)" (quote)="quoteOpen.set(true)" (link)="partnerSheetOpen.set(true)" (auction)="auctionOpen.set(true)" (schedule)="openPartner()" (unlink)="unlinkPartnerDoc($event)" /></section>
                 }
 
                 @case ('costs') {
@@ -929,7 +930,7 @@ export class PurchaseDeskStyles {}
                       <header class="desk-dossier__head"><strong>Dagboek</strong>
                         <button class="linklike" type="button" (click)="noteEditing() ? finishNotes() : noteEditing.set(true)">{{ noteEditing() ? 'Klaar' : 'Bewerken' }}</button></header>
                       @if (noteEditing()) {
-                        <textarea class="textarea" rows="7" [ngModel]="data.order.notes" (ngModelChange)="patch({ notes: $event })"
+                        <textarea class="textarea" rows="7" maxlength="2000" [ngModel]="data.order.notes" (ngModelChange)="patch({ notes: $event })"
                                   placeholder="Afspraken, laadinstructies of aandachtspunten - ontvangst, bijboeken en betalingen schrijven zich hier vanzelf bij"></textarea>
                       } @else if (data.order.notes) {
                         <div class="desk-dossier__diary"><app-diary [notes]="data.order.notes" /></div>
@@ -956,13 +957,16 @@ export class PurchaseDeskStyles {}
                       }
                     </section>
                     <section>
-                      <header class="desk-dossier__head"><strong>Documenten <small>{{ (documents() ?? []).length }}</small></strong>
+                      <header class="desk-dossier__head"><strong>Documenten @if (!documentsFailed()) { <small>{{ (documents() ?? []).length }}</small> }</strong>
                         <span class="desk-dossier__head-actions"><a class="linklike" routerLink="/costs" [queryParams]="{ view: 'invoices', po: data.order.id }">Facturen ›</a>
                         <a class="linklike" routerLink="/files" [queryParams]="{ view: 'purchase', doel: data.order.id }">In Documenten &amp; media ›</a>
                         <button class="btn btn--sm" type="button" (click)="openDocument()">+ Document</button></span></header>
                       <button class="desk-drop" type="button" (click)="openDocument()" (dragover)="$event.preventDefault()" (drop)="dropDocument($event)">
                         <b>Sleep een bestand hierheen</b><small>of klik om te kiezen · PDF, foto of Office, tot 25 MB</small>
                       </button>
+                      @if (documentsFailed()) {
+                        <p class="desk-dossier__empty" role="alert">Bestanden laden mislukt. <button class="linklike" type="button" (click)="loadDocuments(data.order.id)">Opnieuw</button></p>
+                      }
                       @if (documents(); as docs) {
                         @if (docs.length) {
                           <ul class="desk-docs">
@@ -1225,8 +1229,8 @@ export class PurchaseDeskStyles {}
             </div>
             <div class="field mt-12">
               <label class="req" for="issue-qty">Aantal stuks</label>
-              <input class="input num right" id="issue-qty" type="number" min="1" step="1" inputmode="numeric"
-                     [ngModel]="report.quantity || null" (ngModelChange)="issue.set({ ...report, quantity: +$event })" />
+              <input class="input num right" id="issue-qty" type="text" inputmode="numeric" autocomplete="off"
+                     [ngModel]="report.quantityInput ?? ''" (ngModelChange)="typeIssueQuantity($event)" />
             </div>
             <div class="field mt-8">
               <label for="issue-note">Wat was er mis? <span class="opt"></span></label>
@@ -1272,7 +1276,7 @@ export class PurchaseDeskStyles {}
       }
       @if (paying(); as pay) {
         <app-purchase-payment-sheet [draft]="pay" [chips]="payChips()" [instalmentOptions]="paymentInstalmentOptions()"
-          [openHint]="payingOpenHint()" [overageEur]="payingOverage()" [draftEur]="paymentDraftEur()" [rateEur]="paymentRateEur()"
+          [openHint]="payingOpenHint()" [overageEur]="payingOverage()" [draftEur]="paymentDraftEur()" [rateEur]="paymentRateEur()" [eurOf]="invoiceEurOf"
           [originalPayee]="payingOriginal()?.payee ?? null" [originalSettles]="!!payingOriginal()?.settles"
           [busy]="payingBusy()" [loading]="paymentStateLoading()" [proofSlots]="proofSlots(pay.id)" [groupLabel]="paymentGroupLabel(pay.payee)" [creditOffset]="payingCreditOffset()"
           [cif]="paymentCif()" [transferEur]="paymentTransferEur()" [bankLinked]="payingOnBank()" [today]="bankToday()"
@@ -1291,7 +1295,7 @@ export class PurchaseDeskStyles {}
       }
       @if (invoicing(); as invoiceAction) {
         <app-purchase-invoice-sheet [action]="invoiceAction" [invoices]="data.invoices ?? []" [agreed]="agreedByPayee()"
-          [inspectionAgreedEur]="data.order.inspectionCostEur ?? 0" [eurOf]="invoiceEurOf" [busy]="payingBusy()"
+          [inspectionAgreedEur]="data.order.inspectionCostEur ?? 0" [eurOf]="invoiceEurOf" [supplierCurrency]="supplier()?.currency ?? 'EUR'" [busy]="payingBusy()"
           (submit)="submitInvoice($event)" (remove)="removeInvoice($event)" (openFile)="openDocumentFile({ documentId: $event, name: null })" (cancel)="closeInvoice()" />
       }
       @if (crediting(); as credit) {
@@ -1308,7 +1312,7 @@ export class PurchaseDeskStyles {}
         }
       }
       @if (firstInstalmentPrompt(); as first) {
-        <app-purchase-first-instalment-sheet [prompt]="first" [supplierName]="supplierName()" [busy]="payingBusy()"
+        <app-purchase-first-instalment-sheet [prompt]="first" [supplierName]="supplierName()" [busy]="payingBusy()" [eurOf]="invoiceEurOf"
           (patch)="firstInstalmentPrompt.set({ ...first, ...$event })" (amountInput)="setFirstPaymentAmount($event)"
           (confirm)="confirmFirstInstalment()" (dismiss)="firstInstalmentPrompt.set(null)" />
       }
@@ -1336,14 +1340,18 @@ export class PurchaseDeskStyles {}
                 <div class="receive-line" [class.receive-line--short]="line.received < line.ordered" [class.receive-line--damaged]="line.damaged > 0">
                   <div class="receive-line__name"><b>{{ line.name }}</b><small>{{ line.sku }} · besteld {{ line.ordered | num }}</small></div>
                   <label class="receive-line__field"><span>Ontvangen</span>
-                    <input class="input num right" type="number" min="0" step="1" inputmode="numeric" [ngModel]="line.received" (ngModelChange)="setReceived(line.productId, +$event)" (click)="$any($event.target).select()" /></label>
+                    <input class="input num right" type="text" inputmode="numeric" autocomplete="off" [ngModel]="line.receivedInput ?? line.received" (ngModelChange)="typeCounts(line.productId, { receivedInput: $event })" (click)="$any($event.target).select()" /></label>
                   <label class="receive-line__field"><span>Beschadigd</span>
-                    <input class="input num right" type="number" min="0" step="1" inputmode="numeric" [ngModel]="line.damaged" (ngModelChange)="setDamaged(line.productId, +$event)" (click)="$any($event.target).select()" /></label>
+                    <input class="input num right" type="text" inputmode="numeric" autocomplete="off" [ngModel]="line.damagedInput ?? line.damaged" (ngModelChange)="typeCounts(line.productId, { damagedInput: $event })" (click)="$any($event.target).select()" /></label>
                   @if (line.received !== line.ordered || line.damaged > 0) {
                     <!-- What went wrong, per deviating line, as on the phone (B14). -->
                     <label class="receive-line__field receive-line__field--note"><span>Wat was er mis?</span>
                       <input class="input" type="text" placeholder="bijv. glazen stolpen gebarsten, binnendoos te dun"
                              [ngModel]="line.note" (ngModelChange)="setIssueNote(line.productId, $event)" /></label>
+                  }
+                  @if (receiveProblem(line); as problem) {
+                    <span class="receive-line__note">{{ problem }}</span>
+                  } @else if (line.received !== line.ordered || line.damaged > 0) {
                     <span class="receive-line__note">
                       @if (line.received < line.ordered) { {{ line.ordered - line.received | num }} te weinig }
                       @if (line.received > line.ordered) { {{ line.received - line.ordered | num }} te veel }
@@ -1374,7 +1382,7 @@ export class PurchaseDeskStyles {}
           </div>
           <div foot style="display:contents">
             <button class="btn" type="button" (click)="receiving.set(null)">Annuleren</button>
-            <button class="btn btn--primary" type="button" [disabled]="booking()" (click)="confirmReceive()">{{ booking() ? 'Bezig…' : (draft.bookStock ? 'Ontvangen en bijboeken' : 'Ontvangen') }}</button>
+            <button class="btn btn--primary" type="button" [disabled]="booking() || receiveBlocked()" (click)="confirmReceive()">{{ booking() ? 'Bezig…' : (draft.bookStock ? 'Ontvangen en bijboeken' : 'Ontvangen') }}</button>
           </div>
         </app-sheet>
       }
@@ -2141,6 +2149,9 @@ export class PurchaseDesk extends PurchaseEditor {
       });
       return;
     }
+    /* A basis or currency chosen for lines that did not come is not stored: reading must not show it. */
+    this.chosenBasis.set(null);
+    this.chosenCurrency.set(null);
     this.editing.set(false);
   }
 

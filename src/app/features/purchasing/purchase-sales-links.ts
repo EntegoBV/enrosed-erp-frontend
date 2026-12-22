@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { SalesOrderView } from '../../core/api/models';
+import { salesNumber } from '../../shared/sales-number';
 import { salesDocumentKind } from '../sales/partner-settlement';
 import { isPartnerDocument } from '../sales/sales-payment-state';
 import { billingKind, pctText } from '../sales/sales-advance-billing';
@@ -18,7 +19,7 @@ import { statusOf } from '../sales/quote-status';
   template: `@if (shown().length) {
     <section aria-label="Verkoopdocumenten"><h3>Verkoopdocumenten</h3>
       @for (doc of shown(); track doc.order.id) {
-        <a [routerLink]="['/sales', doc.order.id]"><b>{{ doc.order.number }} · {{ kind(doc) }}</b><small>{{ sub(doc) }} · <span [class]="'status status--' + status(doc).cls">{{ status(doc).label }}</span></small></a>
+        <a [routerLink]="['/sales', doc.order.id]"><b>{{ salesNumber(doc.order) }} · {{ kind(doc) }}</b><small>{{ sub(doc) }} · <span [class]="'status status--' + status(doc).cls">{{ status(doc).label }}</span></small></a>
       }
     </section>
   }`,
@@ -31,6 +32,7 @@ export class PurchaseSalesLinks {
   readonly shown = computed(() => this.excludePartner()
     ? this.documents().filter(doc => !isPartnerDocument(doc.order)) : this.documents());
   readonly status = statusOf;
+  readonly salesNumber = salesNumber;
 
   kind(doc: SalesOrderView): string {
     const billing = billingKind(doc);

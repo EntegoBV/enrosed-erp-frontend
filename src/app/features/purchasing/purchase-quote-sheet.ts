@@ -9,6 +9,7 @@ import { SalesApi } from '../../core/api/sales-api';
 import { CustomerPicker } from '../../shared/customer-picker';
 import { EurPipe, NumPipe, WeekNlPipe } from '../../shared/pipes';
 import { brusselsToday } from '../../shared/product-incoming';
+import { salesNumber } from '../../shared/sales-number';
 import { WeekField, isoWeekOf } from '../../shared/week-field';
 import { Sheet, Ui } from '../../shared/ui';
 import { ContainerMarkupUnit, containerQuoteSubtotal, containerQuoteUnitPrice, validContainerMarkup } from './purchase-quote-pricing';
@@ -495,7 +496,7 @@ export class PurchaseQuoteSheet {
       if (partnerDeal && view.order.docType !== 'FACTUUR') throw new Error('De server heeft geen conceptfactuur teruggegeven. Vernieuw de app en bekijk de documenten op de inkooporder voordat je opnieuw probeert.');
       const count = view.order.lines.length + (view.order.extraLines ?? []).length;
       this.ui.toast(partnerDeal
-        ? `Voorschotfacturen klaar · ${view.order.number} geopend · niets verstuurd`
+        ? `Voorschotfacturen klaar · ${salesNumber(view.order)} geopend · niets verstuurd`
         : `Offerte ${view.order.number} gemaakt met ${count} regel${count === 1 ? '' : 's'}${atCost ? ' aan kostprijs' : ''}`, 'ok');
       this.closed.emit();
       await this.router.navigate(partnerDeal ? ['/sales', view.order.id] : ['/sales', view.order.id, 'edit']);

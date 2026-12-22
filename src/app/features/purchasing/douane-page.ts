@@ -1,9 +1,10 @@
-import { ChangeDetectionStrategy, Component, ElementRef, HostListener, ViewEncapsulation, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, ViewEncapsulation, computed, inject, signal, viewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { CatalogApi } from '../../core/api/catalog-api';
 import { messageOf } from '../../core/api/errors';
-import type { HsCode, Product } from '../../core/api/models';
+import type { HsCode, Product, PurchaseOrder } from '../../core/api/models';
+import { SourcingApi } from '../../core/api/sourcing-api';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import type { HasUnsavedChanges } from '../../core/guards/unsaved-changes.guard';
 import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
@@ -14,6 +15,7 @@ import { LOAD_ERROR_FALLBACK, LoadError } from '../../shared/load-error';
 import { PageHeader } from '../../shared/page-header';
 import { Skeleton } from '../../shared/skeleton';
 import { Sheet, Ui, confirmLeave, escapeHtml } from '../../shared/ui';
+import { containerName } from './container-name';
 import {
   changedFields, countByCode, formatHs, matchesTariff, mismatchWords, normalizeHs, oneLine, parsePct, pctInput, pctLabel, spellingMismatches, validateTariff, withoutCode,
 } from './douane-codes';
@@ -290,7 +292,9 @@ export class DouanePageStyles {}
 export class DouanePage implements HasUnsavedChanges {
   readonly desktop = inject(DesktopViewport);
   private readonly catalog = inject(CatalogApi);
+  private readonly sourcing = inject(SourcingApi);
   private readonly ui = inject(Ui);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly searchField = viewChild<ElementRef<HTMLInputElement>>('searchField');
   readonly formatHs = formatHs;
@@ -418,6 +422,14 @@ export class DouanePage implements HasUnsavedChanges {
     try {
       const body: HsCode = { id: draft.original?.id ?? null, code: draft.isNew ? draft.code.trim() : draft.original!.code,
         description: draft.description.trim() || null, dutyRatePct: parsePct(draft.dutyText) ?? 0 };
+      if (draft.isNew || body.dutyRatePct !== draft.original!.dutyRatePct) {
+        const recalculated = await this.recalculated(body.code, () => body.dutyRatePct);
+        /* Annuleren or another screen meanwhile: nothing was sent yet, so nothing is. */
+        if (this.destroyRef.destroyed || this.editing()?.key !== draft.key) return false;
+        if (recalculated && !(await new Promise<boolean>((resolve) => this.ui.confirm(
+          { title: 'Invoerrecht wijzigen?', message: `${recalculated} met ${pctInput(body.dutyRatePct)} % invoerrecht.`, confirmLabel: 'Opslaan' },
+          () => resolve(true), undefined, () => resolve(false))))) return false;
+      }
       const saved = await this.catalog.saveHsCode(body);
       const row: HsCode = { ...body, ...(saved ?? {}) };
       this.codes.update((codes) => draft.isNew ? [...codes, row] : codes.map((code) => code.code === draft.original!.code ? row : code));
@@ -434,11 +446,33 @@ export class DouanePage implements HasUnsavedChanges {
     }
   }
 
-  remove(code: HsCode): void {
+  /**
+   * The placed or received containers that get another duty, in words for the question before it; '' when none does.
+   * The server calculates every container with today's tariffs, also one that came in long ago.
+   */
+  private async recalculated(code: string, dutyPct: (order: PurchaseOrder) => number): Promise<string> {
+    const names = (await this.sourcing.purchaseOrders())
+      .filter(({ order, costing }) => order.status !== 'CONCEPT'
+        && costing.lines.some((line) => line.dutySource === code && line.dutyRatePct !== dutyPct(order)))
+      .map(({ order }) => escapeHtml(containerName(order)));
+    if (!names.length) return '';
+    const who = names.length > 3 ? `${names.length} containers` : names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} en ${names.at(-1)}`;
+    return `Al besteld of ontvangen met deze code: <b>${who}</b>. Die ${names.length === 1 ? 'wordt' : 'worden'} opnieuw berekend`;
+  }
+
+  async remove(code: HsCode): Promise<void> {
+    let recalculated: string;
+    try {
+      recalculated = await this.recalculated(code.code, (order) => order.defaultDutyRatePct);
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'Verwijderen mislukt'), 'err');
+      return;
+    }
+    if (this.destroyRef.destroyed) return;
     const count = this.counts().get(code.code) ?? 0;
     const who = count ? `<b>${this.productCount(count)}</b> ${count === 1 ? 'valt' : 'vallen'}` : 'Producten vallen';
     this.ui.confirm(
-      { title: 'Tariefcode verwijderen', message: `<b>${escapeHtml(formatHs(code.code))}</b> verwijderen? ${who} terug op het invoerrecht van de inkooporder.`,
+      { title: 'Tariefcode verwijderen', message: `<b>${escapeHtml(formatHs(code.code))}</b> verwijderen? ${who} terug op het invoerrecht van de inkooporder.${recalculated && ` ${recalculated}.`}`,
         confirmLabel: 'Verwijderen', danger: true },
       async () => {
         try {

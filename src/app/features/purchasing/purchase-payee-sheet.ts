@@ -209,7 +209,8 @@ import type { InvoiceRequest } from './purchase-payment-workbench';
       </div>
       <div foot style="display:contents">
         @if (item.dueNowEur > 0) {
-          <button class="btn btn--primary" type="button" [disabled]="busy()" (click)="act('add')">Noteer {{ item.dueNowEur | eur }}</button>
+          <!-- What the payment sheet opens on: one term, also when two are due. -->
+          <button class="btn btn--primary" type="button" [disabled]="busy()" (click)="act('add')">Noteer {{ (item.next?.now ? item.next!.amountEur : item.dueNowEur) | eur }}</button>
           @if (mode() === 'edit' && item.canSettle) { <button class="btn" type="button" [disabled]="busy()" (click)="act('settle')">Afrekenen…</button> }
         } @else if (mode() === 'edit' && item.canSettle) {
           <button class="btn btn--primary" type="button" [disabled]="busy()" (click)="act('settle')">

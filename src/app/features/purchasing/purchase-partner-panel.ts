@@ -7,6 +7,7 @@ import { SalesApi } from '../../core/api/sales-api';
 import { SourcingApi } from '../../core/api/sourcing-api';
 import { CustomerPicker } from '../../shared/customer-picker';
 import { DateNlPipe, EurPipe, NumPipe } from '../../shared/pipes';
+import { salesNumber } from '../../shared/sales-number';
 import { Ui } from '../../shared/ui';
 import { partnerDocumentKind } from '../sales/partner-settlement';
 import { STATUS_LABEL } from '../sales/quote-status';
@@ -31,7 +32,7 @@ import { pctLabel } from './purchase-nacalc-metrics';
           <span><b id="po-partner-title">Partnercontainer</b><small>{{ on() ? (partnerName() || 'partner') + ' bestelt mee' : editing() ? 'Wie bestelt mee, en wat is de afspraak?' : 'Standaard uit: we betalen de container zelf' }}</small></span>
         </label>
         @if (on() && !editing()) {
-          <button class="linklike" type="button" (click)="editing.set(true)">Afspraak wijzigen</button>
+          <button class="linklike" type="button" (click)="change()">Afspraak wijzigen</button>
         }
       </header>
 
@@ -42,8 +43,10 @@ import { pctLabel } from './purchase-nacalc-metrics';
               @if (partners().length) {
                 <app-customer-picker buttonId="po-partner-customer" label="Partner kiezen" placeholder="Kies de partner…"
                                      [customers]="partners()" [value]="draftCustomerId()" (changed)="pickCustomer($event)" />
+              } @else if (loadError(); as error) {
+                <p class="hint hint--warn" role="alert">{{ error }} <button class="linklike" type="button" (click)="loadCustomers()">Opnieuw</button></p>
               } @else {
-                <p class="hint">Nog geen partnerklant. Zet bij de klant "Partner" aan; dan staat hij hier.</p>
+                <p class="hint">{{ loading() ? 'Klanten laden…' : 'Nog geen partnerklant. Zet bij de klant "Partner" aan; dan staat hij hier.' }}</p>
               }
             </div>
             <div class="field">
@@ -82,11 +85,11 @@ import { pctLabel } from './purchase-nacalc-metrics';
             @for (deal of docs(); track deal.order.id) {
               <li>
                 <a class="po-partner__doc" [routerLink]="['/sales', deal.order.id]">
-                  <b>{{ deal.order.number }}</b>
+                  <b>{{ salesNumber(deal.order) }}</b>
                   <small>{{ kind(deal.order, deal.settlement?.finalSettlement) }} · {{ statusLabel[deal.order.status] }} · {{ deal.order.orderDate | dateNl }}{{ paidSuffix(deal) }}</small>
                 </a>
                 <span class="po-partner__amount">@if (deal.advanceAgreement) { Betaalafspraken } @else { {{ deal.priced.totals.total | eur }} }</span>
-                <button class="po-partner__unlink" type="button" [attr.aria-label]="'Koppeling van ' + deal.order.number + ' verwijderen'" title="Koppeling verwijderen" (click)="unlink.emit(deal)">×</button>
+                <button class="po-partner__unlink" type="button" [attr.aria-label]="'Koppeling van ' + salesNumber(deal.order) + ' verwijderen'" title="Koppeling verwijderen" (click)="unlink.emit(deal)">×</button>
               </li>
             }
           </ul>
@@ -156,7 +159,10 @@ export class PurchasePartnerPanel {
     return ' · nog niet betaald';
   }
   readonly kind = partnerDocumentKind;
+  readonly salesNumber = salesNumber;
   readonly customers = signal<Customer[]>([]);
+  readonly loading = signal(true);
+  readonly loadError = signal<string | null>(null);
   readonly busy = signal(false);
   readonly editing = signal(false);
   readonly draftCustomerId = signal<number | null>(null);
@@ -205,8 +211,12 @@ export class PurchasePartnerPanel {
     }
   }
 
-  private async loadCustomers(): Promise<void> {
-    try { this.customers.set(await this.sales.customers()); } catch { this.customers.set([]); }
+  async loadCustomers(): Promise<void> {
+    this.loading.set(true);
+    this.loadError.set(null);
+    try { this.customers.set(await this.sales.customers()); }
+    catch (failure: unknown) { this.loadError.set(messageOf(failure, 'Klanten laden mislukt')); }
+    finally { this.loading.set(false); }
   }
 
   /** The switch: on opens the form with the first partner customer; off ends the deal. */
@@ -224,6 +234,15 @@ export class PurchasePartnerPanel {
       return;
     }
     void this.persist(null, null, null, 'Geen partnercontainer meer');
+  }
+
+  /** The form starts from what this container agreed, not from an empty partner with 100 and 50 %. */
+  change(): void {
+    const order = this.order();
+    this.draftCustomerId.set(order.partnerCustomerId ?? null);
+    this.draftCostPct.set(order.partnerCostPct ?? 100);
+    this.draftSharePct.set(order.partnerSharePct ?? 50);
+    this.editing.set(true);
   }
 
   pickCustomer(id: number): void {

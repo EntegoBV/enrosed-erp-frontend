@@ -50,11 +50,14 @@ import { STATUS_LABEL } from '../sales/quote-status';
 import { isSettlementInvoice, partnerDocumentKind, separateCostPerPiece } from '../sales/partner-settlement';
 import { PAYMENT_TOLERANCE_EUR, instalmentsOf, paymentPlanLabel } from './payment-plan';
 import { PAYEE_LABEL, purchasePaymentLedger, type PurchasePaymentAction } from './purchase-payment-ledger';
+import { reportedLine } from './purchase-payment-refresh';
 import { purchaseGroupSettled, purchaseInstalmentState } from './purchase-instalment-state';
 import { AuctionSettlementSheet, AuctionSheetLine } from '../sales/auction-settlement-sheet';
 import { SalesCreditNoteSheet } from '../sales/sales-credit-note-sheet';
 import { cartonQuantityNotice } from '../../shared/carton-quantity-notice';
 import { productSalesUnit } from '../products/product-sales-unit';
+import { parseCount } from '../products/stock-booking';
+import { salesNumber } from '../../shared/sales-number';
 import { purchaseColourHex, purchaseLineSections } from './purchase-line-display';
 import { landedRangeText } from './purchase-product-line-groups';
 import { toggleProductGroup as nextProductGroupDisclosure } from '../../shared/product-group-disclosure';
@@ -415,6 +418,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
             </section>
 
             <div class="mpo-partner">
+              @if (partnerDocsFailed() && data.order.partnerCustomerId != null) { <p class="ios-section__foot" role="alert">Partnerdocumenten laden mislukt. <button class="linklike" type="button" (click)="reloadPartnerDocs()">Opnieuw</button></p> }
               <app-purchase-partner-panel [order]="data.order" [docs]="partnerDocs()" [advanceBasisEur]="data.costing.totals.totalWithSeparateCostsEur ?? null" [canQuote]="quoteLinesOf(data).length > 0" [canAuction]="auctionLines().length > 0" (saved)="onPartnerSaved($event)" (quote)="quoteOpen.set(true)" (link)="partnerSheetOpen.set(true)" (auction)="auctionOpen.set(true)" (schedule)="scrollToCard('purchase-partner-section', 'purchase-payments-section')" (unlink)="unlinkPartnerDoc($event)" />
             </div>
           </section>
@@ -695,7 +699,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
               <section class="ios-section" aria-labelledby="mpo-docs-title">
                 @let docs = documents() ?? [];
                 <div class="ios-section__head"><h2 id="mpo-docs-title">Documenten</h2>
-                  <span class="ios-section__trail">{{ docs.length }} {{ docs.length === 1 ? 'bestand' : 'bestanden' }}</span></div>
+                  @if (!documentsFailed()) { <span class="ios-section__trail">{{ docs.length }} {{ docs.length === 1 ? 'bestand' : 'bestanden' }}</span> }</div>
                 <div class="ios-group">
                   @for (doc of docs; track doc.id) {
                     <div class="ios-cell mpo-document">
@@ -713,7 +717,12 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                       }
                     </div>
                   } @empty {
-                    <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__sub mpo-wrap">Nog geen bestanden bij deze container.</span></span></div>
+                    @if (documentsFailed()) {
+                      <div class="ios-cell" role="alert"><span class="ios-cell__body"><span class="ios-cell__sub mpo-wrap">Bestanden laden mislukt.</span></span>
+                        <button class="ios-capsule ios-capsule--sm" type="button" (click)="reloadDocuments(data.order.id)">Opnieuw</button></div>
+                    } @else {
+                      <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__sub mpo-wrap">Nog geen bestanden bij deze container.</span></span></div>
+                    }
                   }
                   <a class="ios-cell" routerLink="/costs" [queryParams]="{ view: 'invoices', po: data.order.id }">
                     <span class="ios-cell__body"><span class="ios-cell__title mpo-link">Facturen</span></span>
@@ -884,8 +893,8 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
             <div class="ios-group">
               <label class="ios-cell mpo-field-row" for="pv-issue-qty">
                 <span class="ios-cell__body"><span class="ios-cell__title">Aantal stuks</span></span>
-                <input class="mpo-input" id="pv-issue-qty" type="number" min="1" step="1" inputmode="numeric" required
-                       [value]="report.quantity || ''" (input)="issue.set({ ...report, quantity: +$any($event.target).value })" />
+                <input class="mpo-input" id="pv-issue-qty" type="text" inputmode="numeric" autocomplete="off" required
+                       [value]="report.quantityInput ?? ''" (input)="typeIssueQuantity($any($event.target).value)" />
               </label>
             </div>
             <section class="ios-section">
@@ -1028,8 +1037,10 @@ export class PurchaseView {
 
   /* Damage or a shortage, reported from the phone at the shelf: the same
      line rewrite the desk does, saved as one order update. */
-  readonly issue = signal<{ productId: number; productName: string; kind: 'DAMAGED' | 'SHORT'; quantity: number; note: string } | null>(null);
+  readonly issue = signal<{ productId: number; productName: string; kind: 'DAMAGED' | 'SHORT'; quantity: number; quantityInput?: string; note: string } | null>(null);
   readonly issueBusy = signal(false);
+  /** The line as the last failed report sent it: the server may have booked it although its answer got lost. */
+  private reportTried: PurchaseOrderLine | null = null;
   readonly issueLine = computed<PurchaseOrderLine | null>(() => {
     const report = this.issue();
     if (!report) return null;
@@ -1041,30 +1052,49 @@ export class PurchaseView {
     this.issue.set({ productId, productName, kind: 'DAMAGED', quantity: 0, note: line?.issueNote ?? '' });
   }
 
+  /** The text stays as typed; what is no whole number counts as nothing to report. */
+  typeIssueQuantity(text: string): void {
+    this.issue.update((report) => report && { ...report, quantityInput: text, quantity: parseCount(text) ?? 0 });
+  }
+
+  /** The container is read first, so the pieces come on top of what was reported elsewhere while this page was open. */
   async confirmIssue(): Promise<void> {
-    const data = this.view();
+    const id = this.view()?.order.id;
     const report = this.issue();
-    const line = this.issueLine();
-    if (!data || !report || !line || !(report.quantity > 0) || this.issueBusy()) return;
-    let patch: Partial<PurchaseOrderLine>;
-    const issueNote = report.note.trim() || line.issueNote || null;
-    if (report.kind === 'DAMAGED') {
-      const damaged = (line.damagedQuantity ?? 0) + report.quantity;
-      if (damaged > line.quantity) { this.ui.toast('Meer beschadigd dan ontvangen kan niet', 'err'); return; }
-      patch = { damagedQuantity: damaged, issueNote };
-    } else {
-      const quantity = line.quantity - report.quantity;
-      if (quantity < 0) { this.ui.toast('Zoveel stuks staan er niet op de regel', 'err'); return; }
-      if (quantity < (line.damagedQuantity ?? 0)) { this.ui.toast('Minder dan het aantal beschadigde stuks kan niet', 'err'); return; }
-      patch = { quantity, issueNote };
-    }
+    const shown = this.issueLine();
+    if (id === undefined || !report || !shown || !(report.quantity > 0) || this.issueBusy()) return;
     this.issueBusy.set(true);
     try {
+      const fresh = await this.sourcing.purchaseOrder(id);
+      /* Another container, or the sheet was closed meanwhile: nothing is reported. */
+      if (this.view()?.order.id !== id || this.issue()?.productId !== report.productId) return;
+      this.view.set(fresh);
+      const stored = this.issueLine();
+      if (!stored) return;
+      const line = reportedLine(report.note, shown, stored, this.reportTried);
+      const issueNote = line.issueNote ?? null;
+      /* The remark as it goes out: trying again must not add it a second time. */
+      this.issue.set({ ...report, note: issueNote ?? '' });
+      let patch: Partial<PurchaseOrderLine>;
+      if (report.kind === 'DAMAGED') {
+        const damaged = (line.damagedQuantity ?? 0) + report.quantity;
+        if (damaged > line.quantity) { this.ui.toast('Meer beschadigd dan ontvangen kan niet', 'err'); return; }
+        patch = { damagedQuantity: damaged, issueNote };
+      } else {
+        const quantity = line.quantity - report.quantity;
+        if (quantity < 0) { this.ui.toast('Zoveel stuks staan er niet op de regel', 'err'); return; }
+        if (quantity < (line.damagedQuantity ?? 0)) { this.ui.toast('Minder dan het aantal beschadigde stuks kan niet', 'err'); return; }
+        patch = { quantity, issueNote };
+      }
       const order = {
-        ...data.order,
-        lines: data.order.lines.map((item) => item.productId === report.productId ? { ...item, ...patch } : item),
+        ...fresh.order,
+        lines: fresh.order.lines.map((item) => item.productId === report.productId ? { ...item, ...patch } : item),
       };
-      this.view.set(await this.sourcing.updatePurchaseOrder(data.order.id, order));
+      this.reportTried = { ...stored, ...patch };
+      const result = await this.sourcing.updatePurchaseOrder(id, order);
+      /* Another container may stand on the page by now. */
+      if (this.view()?.order.id === id) this.view.set(result);
+      this.reportTried = null;
       this.issue.set(null);
       this.ui.toast(report.kind === 'DAMAGED' ? 'Schade gemeld en uit de voorraad geboekt' : 'Tekort gemeld en uit de voorraad geboekt');
     } catch (failure: unknown) {
@@ -1112,6 +1142,8 @@ export class PurchaseView {
   readonly documentsFailed = signal(false);
   /** Sales documents of a partner who co-orders this container at our landed cost. */
   readonly partnerDocs = signal<SalesOrderView[]>([]);
+  /** They did not load: the empty list then does not mean that there are none. */
+  readonly partnerDocsFailed = signal(false);
   readonly relatedSalesDocs = signal<SalesOrderView[]>([]);
   /** The partner behind those documents, by company name. */
   readonly partnerCompany = signal('');
@@ -1137,6 +1169,7 @@ export class PurchaseView {
   readonly auctionProfitShare = computed(() => this.partnerDocs()[0]?.order.partnerSharePct ?? this.view()?.order.partnerSharePct ?? this.partnerCustomer()?.partnerSharePct ?? 50);
 
   private async loadPartnerDocs(id: number): Promise<void> {
+    this.partnerDocsFailed.set(false);
     try {
       const all = await this.lists.fresh('salesOrders');
       this.relatedSalesDocs.set(all.filter((view) => view.order.partnerPurchaseOrderId === id || view.order.sourcePurchaseOrderId === id));
@@ -1149,7 +1182,9 @@ export class PurchaseView {
       this.partnerCustomer.set(customer);
       this.partnerCompany.set(customer?.company ?? '');
     } catch {
+      if (Number(this.id()) !== id) return;
       this.partnerDocs.set([]);
+      this.partnerDocsFailed.set(true);
     }
   }
 
@@ -1329,7 +1364,7 @@ export class PurchaseView {
   unlinkPartnerDoc(doc: SalesOrderView): void {
     this.ui.confirm({
       title: 'Koppeling verwijderen',
-      message: `${doc.order.number} telt daarna niet meer als partnerdocument van deze container.`,
+      message: `${salesNumber(doc.order)} telt daarna niet meer als partnerdocument van deze container.`,
       confirmLabel: 'Ontkoppelen', danger: true,
     }, async () => {
       try {

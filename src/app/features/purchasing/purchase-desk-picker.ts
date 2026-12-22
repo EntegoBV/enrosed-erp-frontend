@@ -4,6 +4,7 @@ import { AuthImage } from '../../core/api/auth-image';
 import { Category, Product } from '../../core/api/models';
 import { Sheet } from '../../shared/ui';
 import { CurPipe, NumPipe } from '../../shared/pipes';
+import { parseCount } from '../products/stock-booking';
 import { colourHexOf, stripColour, variantOf } from './purchase-desk-format';
 import { offerChip, offerPriceNote } from './purchase-supplier-version';
 
@@ -74,16 +75,16 @@ import { offerChip, offerPriceNote } from './purchase-supplier-version';
                     </span>
                     <span class="pick__price">{{ product.exwPrice ?? 0 | cur: (product.exwCurrency ?? 'USD') }}<small>{{ offerPriceNote(product) }}</small></span>
                     <div class="studio-qty studio-qty--purchase">
-                      <button type="button" [disabled]="quantityOf(product) <= cartonOf(product)"
+                      <button type="button" [disabled]="(quantityOf(product) ?? 0) <= cartonOf(product)"
                               [attr.aria-label]="'Verlaag aantal ' + product.name" (click)="stepQuantity(product, -1)">−</button>
-                      <input class="input num right pick__qty" type="number" min="1" step="1" inputmode="numeric"
+                      <input class="input num right pick__qty" type="text" inputmode="numeric" autocomplete="off"
                            [attr.aria-label]="'Aantal ' + product.name"
-                           [ngModel]="quantityOf(product)" (ngModelChange)="setQuantity(product, +$event)"
+                           [ngModel]="quantityText(product)" (ngModelChange)="setQuantity(product, $event)"
                            (keydown.enter)="pick(product)" />
                       <button type="button" [attr.aria-label]="'Verhoog aantal ' + product.name"
                               (click)="stepQuantity(product, 1)">+</button>
                     </div>
-                    <button class="btn btn--sm btn--primary" type="button" (click)="pick(product)">Toevoegen</button>
+                    <button class="btn btn--sm btn--primary" type="button" [disabled]="quantityOf(product) === null" (click)="pick(product)">Toevoegen</button>
                   </div>
                 }
               </div>
@@ -145,8 +146,8 @@ export class PurchaseDeskPicker {
   readonly query = signal('');
   readonly category = signal<string | null>(null);
   readonly added = signal(0);
-  /** Quantities typed in the sheet, per product; a carton until changed. */
-  private readonly draft = signal<Map<number, number>>(new Map());
+  /** Quantities typed in the sheet, per product and as typed; a carton until changed. */
+  private readonly draft = signal<Map<number, string>>(new Map());
 
   /** Category → series → variants, narrowed by the search. */
   private readonly all = computed(() => {
@@ -200,17 +201,22 @@ export class PurchaseDeskPicker {
     return product.carton?.piecesPerCarton ?? 1;
   }
 
-  quantityOf(product: Product): number {
-    return this.draft().get(product.id!) ?? (this.cartonOf(product) || 1);
+  quantityText(product: Product): string {
+    return this.draft().get(product.id!) ?? String(this.cartonOf(product) || 1);
+  }
+
+  /** The pieces typed ("1.200" is 1200); null while that is no whole number of 1 or more. */
+  quantityOf(product: Product): number | null {
+    return parseCount(this.quantityText(product)) || null;
   }
 
   stepQuantity(product: Product, direction: -1 | 1): void {
     const carton = this.cartonOf(product) || 1;
-    this.setQuantity(product, Math.max(carton, this.quantityOf(product) + direction * carton));
+    this.setQuantity(product, String(Math.max(carton, (this.quantityOf(product) ?? 0) + direction * carton)));
   }
 
-  setQuantity(product: Product, quantity: number): void {
-    this.draft.update((draft) => new Map(draft).set(product.id!, Math.max(1, Math.floor(quantity || 1))));
+  setQuantity(product: Product, text: string): void {
+    this.draft.update((draft) => new Map(draft).set(product.id!, text));
   }
 
   private readonly injector = inject(Injector);
@@ -219,10 +225,11 @@ export class PurchaseDeskPicker {
 
   /** Reports the pick; the row leaves the list once the desk has it. */
   pick(product: Product): void {
-    if (this.reported === product) return;
+    const quantity = this.quantityOf(product);
+    if (quantity === null || this.reported === product) return;
     this.reported = product;
     afterNextRender(() => { this.reported = null; }, { injector: this.injector });
-    this.picked.emit({ product, quantity: this.quantityOf(product) });
+    this.picked.emit({ product, quantity });
     this.draft.update((draft) => { const next = new Map(draft); next.delete(product.id!); return next; });
     this.added.update((count) => count + 1);
   }

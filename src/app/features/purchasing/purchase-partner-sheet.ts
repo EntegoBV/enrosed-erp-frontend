@@ -3,6 +3,7 @@ import { messageOf } from '../../core/api/errors';
 import { Customer, PurchaseOrder, SalesOrderView } from '../../core/api/models';
 import { SalesApi } from '../../core/api/sales-api';
 import { DateNlPipe, EurPipe } from '../../shared/pipes';
+import { salesNumber } from '../../shared/sales-number';
 import { Sheet, Ui } from '../../shared/ui';
 import { isSettlementInvoice } from '../sales/partner-settlement';
 import { STATUS_LABEL } from '../sales/quote-status';
@@ -34,7 +35,7 @@ import { STATUS_LABEL } from '../sales/quote-status';
             @for (row of visible(); track row.order.id) {
               <li>
                 <button type="button" role="option" [attr.aria-selected]="chosen() === row.order.id" [class.is-on]="chosen() === row.order.id" (click)="chosen.set(row.order.id)">
-                  <b>{{ row.order.number }}</b>
+                  <b>{{ salesNumber(row.order) }}</b>
                   <small>{{ customerName(row.order.customerId) }} · {{ row.order.docType === 'FACTUUR' ? 'Factuur' : 'Offerte' }} · {{ statusLabel[row.order.status] }} · {{ row.order.orderDate | dateNl }}@if (row.order.partnerPurchaseOrderId && row.order.partnerPurchaseOrderId !== order().id) { · al aan een andere container gekoppeld }</small>
                   <span>{{ row.priced.totals.total | eur: 0 }}</span>
                 </button>
@@ -86,6 +87,7 @@ export class PurchasePartnerSheet {
   readonly linked = output<SalesOrderView>();
 
   readonly statusLabel = STATUS_LABEL;
+  readonly salesNumber = salesNumber;
   readonly loading = signal(true);
   readonly busy = signal(false);
   readonly query = signal('');
@@ -102,7 +104,7 @@ export class PurchasePartnerSheet {
         && row.order.status !== 'GEANNULEERD' && row.order.status !== 'AFGEWEZEN' && row.order.status !== 'VERLOPEN')
       .sort((left, right) => right.order.id - left.order.id);
     if (!needle) return rows;
-    return rows.filter((row) => normalise(`${row.order.number} ${this.customerName(row.order.customerId)}`).includes(needle));
+    return rows.filter((row) => normalise(`${salesNumber(row.order)} ${this.customerName(row.order.customerId)}`).includes(needle));
   });
   readonly visible = computed(() => this.matches().slice(0, SHOWN));
   readonly hidden = computed(() => Math.max(0, this.matches().length - SHOWN));
@@ -143,7 +145,7 @@ export class PurchasePartnerSheet {
       const view = await this.sales.setPartnerDeal(document.order.id, {
         purchaseOrderId: this.order().id, sharePct: this.sharePct(), reference: this.order().number,
       });
-      this.ui.toast(`${view.order.number} gekoppeld als partnerdocument`, 'ok');
+      this.ui.toast(`${salesNumber(view.order)} gekoppeld als partnerdocument`, 'ok');
       this.linked.emit(view);
       this.closed.emit();
     } catch (failure: unknown) {
