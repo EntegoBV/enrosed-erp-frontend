@@ -91,7 +91,7 @@ export function activePins(items: readonly PlannerItem[], today: string): Planne
 
 /** The pieces on an order: costing counts selling units, so an order in displays counts what its displays hold. */
 export function orderedPieces(row: PurchaseOrderView): number {
-  return row.reconciliation?.totals.orderedPieceQuantity ?? row.costing.totals.pieces;
+  return row.reconciliation?.totals?.orderedPieceQuantity ?? row.costing.totals.pieces;
 }
 
 /** Actual milestones remain history; only active, unreceived orders can be expected. */

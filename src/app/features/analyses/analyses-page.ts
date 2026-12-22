@@ -2782,7 +2782,7 @@ export class AnalysesPage {
     };
   }
 
-  /** What he typed and did not save yet survives a reload (another row's Bewaren, Vernieuwen, a filter); an unchanged field follows the new report. */
+  /** What was typed and not saved yet survives a reload (another row's Bewaren, Vernieuwen, a filter); an unchanged field follows the new report. */
   private acceptReport(report: ReceiptVarianceReport): void {
     const stored = new Map(this.report().rows.map((row) => [this.valueKey(row), row.receiptUnitValueEur]));
     this.valueDrafts.update((drafts) => Object.fromEntries(Object.entries(drafts).filter(([key, text]) => parseValue(text) !== stored.get(key))));

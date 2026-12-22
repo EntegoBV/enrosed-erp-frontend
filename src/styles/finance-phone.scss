@@ -49,7 +49,8 @@
     .fin-cost-list-totals[open] summary::after { content: '−'; }
     .fin-cost-list-totals summary strong { margin-left: auto; white-space: nowrap; font-size: 14px; font-variant-numeric: tabular-nums; }
     .fin-cost-list-totals summary small { color: var(--muted); font-size: 10px; font-weight: 400; }
-    .fin-cost-list-totals .ios-figures { margin: 0; padding: 8px 0 16px; }
+    /* the ground of these figures is the colour of their hairlines: as padding, or beside a fifth one (Verlegd), it stood there as a grey block */
+    .fin-cost-list-totals .ios-figures { margin: 8px 0 16px; > :last-child:nth-child(odd) { grid-column: 1 / -1; } }
     .fin-cost-cell { display: grid; grid-template-columns: 30px minmax(0,1fr) auto; gap: 5px 9px; padding-block: 13px; }
     .fin-cost-cell > .ios-cell__lead { align-self: start; padding-top: 2px; }
     .fin-cost-cell > .ios-cell__trail { align-self: start; max-width: none; }

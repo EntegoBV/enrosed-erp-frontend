@@ -518,13 +518,13 @@ export class InvoiceReadingState {
     this.focusRow.set(next?.id ?? null);
   }
 
-  /** The list and its readings are kept nowhere else: closing asks first while an invoice is not booked. */
+  /** The list and its readings are kept nowhere else: closing asks first while an invoice is not booked. A row that is in the books already is no loss. */
   closeBatch(): void {
     const close = (): void => {
       this.batch.set([]);
       this.openRow.set(null);
     };
-    const left = this.batch().filter((row) => row.status !== 'done').length;
+    const left = this.batch().filter((row) => row.status !== 'done' && !row.proposal?.duplicate && !row.proposal?.bookedOnContainer).length;
     if (!left) { close(); return; }
     this.ui.confirm({
       title: 'Facturen lezen sluiten', message: `Nog ${left} ${left === 1 ? 'factuur' : 'facturen'} niet geboekt. Sluiten wist de lijst.`,

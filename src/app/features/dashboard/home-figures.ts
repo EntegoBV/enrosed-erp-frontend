@@ -232,6 +232,8 @@ export interface BriefingInput {
   /** The first forecast day below zero (CashHeadline.belowZeroFrom), with today to tell "nu" from a later day. */
   belowZeroFrom?: string | null;
   today?: string;
+  /** The bank now: still above zero, it is what falls due today that takes it below. */
+  startEur?: number | null;
 }
 
 /** "3 tot 11 november", "28 oktober tot 3 november". */
@@ -290,7 +292,7 @@ export function briefing(input: BriefingInput): BriefingPart[] {
   } else if (zero !== null && !zeroNow) {
     parts.push({ text: ` De bank zakt op ${weekdayDayLong(zero)} onder nul.` });
   }
-  if (zeroNow) parts.push({ text: ' De bank staat nu onder nul.' });
+  if (zeroNow) parts.push({ text: (input.startEur ?? -1) < 0 ? ' De bank staat nu onder nul.' : ' De bank zakt vandaag onder nul.' });
   return parts;
 }
 

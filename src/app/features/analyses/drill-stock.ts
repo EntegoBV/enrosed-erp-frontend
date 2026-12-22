@@ -130,8 +130,8 @@ export function reorderView(rows: readonly ReorderRow[], figure: number, today: 
   unitText: UnitText, days: number, sold?: { pieces: number; skus: number }): DrillView {
   return {
     id: 'stock.reorder', title: 'Raakt op', scope: 'Vandaag · binnen 8 weken op, met wat onderweg is',
-    /* The pace behind it (the old Verkooptempo sub): what was invoiced in those days, over how many SKU's. */
-    summary: sold ? `${count(sold.pieces)} gefactureerd in ${days} dagen · ${count(sold.skus)} ${sold.skus === 1 ? 'SKU' : 'SKU’s'} · zonder TICA`
+    /* The pace behind it (the old Verkooptempo sub): what was sold in those days, over how many SKU's. */
+    summary: sold ? `${count(sold.pieces)} verkocht in ${days} dagen · ${count(sold.skus)} ${sold.skus === 1 ? 'SKU' : 'SKU’s'} · zonder TICA`
       : `tempo over ${days} dagen, zonder TICA`,
     rows: rows.map((row) => {
       const supplier = supplierOf(row.supplierId);

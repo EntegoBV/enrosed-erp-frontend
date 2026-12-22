@@ -498,8 +498,10 @@ export function cashForecastInput(sources: CashForecastSources): CashForecastInp
     }
     if (order.status !== 'GEACCEPTEERD' || (order.purpose && order.purpose !== 'STANDARD')) continue;
     if (view.invoicedAsId && view.invoiceStatus !== 'CONCEPT') continue;
+    /* What an advance's issued credit notes gave back is on the quote again, as the slotfactuur counts it (sales-advance-billing advancedExcl). */
     const advances = (view.advanceInvoices ?? []).filter((advance) => advance.status !== 'CONCEPT' && advance.status !== 'GEANNULEERD')
-      .reduce((sum, advance) => sum + cents(advance.totalInclVatEur), 0);
+      .reduce((sum, advance) => sum + Math.round(cents(advance.totalInclVatEur)
+        * (advance.amountExclEur > 0 ? Math.max(0, 1 - Math.abs(advance.creditedExclEur ?? 0) / advance.amountExclEur) : 1)), 0);
     const amount = totalIncl - advances;
     if (amount <= 0 || totalIncl <= 0) continue;
     const deliveries = (view.priced?.lines ?? []).map((line) => isoDay(line.deliveryDate)).filter((day): day is Iso => !!day).sort();

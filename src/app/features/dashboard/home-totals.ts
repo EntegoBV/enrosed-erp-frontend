@@ -13,10 +13,11 @@ import { counted } from './widgets/home-w';
   template: `
     <ul aria-label="Financieel overzicht">
       @for (metric of metrics(); track metric.label) {
+        @let value = amount(metric.value);
         <li>
           <a [routerLink]="metric.link" [queryParams]="metric.query">
             <span class="label">{{ metric.label }}</span>
-            <strong>{{ amount(metric.value) }}</strong>
+            <strong [style.--n]="value.length">{{ value }}</strong>
             <span class="caption">{{ metric.caption }}</span>
           </a>
         </li>
@@ -33,6 +34,7 @@ import { counted } from './widgets/home-w';
       margin: 0;
       list-style: none;
     }
+    li { container-type: inline-size; }
     a {
       display: grid;
       align-content: start;
@@ -51,13 +53,14 @@ import { counted } from './widgets/home-w';
     .label { font-size: 13px; font-weight: 580; }
     .caption { font-size: 12px; }
     .label, .caption { color: var(--muted); line-height: 1.3; }
+    /* One line at every width: only an amount too long for its tile (30 px is its padding and border) gets smaller; the captions stay level. */
     strong {
-      font-size: 24px;
+      font-size: min(24px, calc((100cqi - 30px) / (var(--n) * .54)));
       font-weight: 740;
       font-variant-numeric: tabular-nums;
-      line-height: 1.2;
+      line-height: 28.8px;
       letter-spacing: -.025em;
-      overflow-wrap: anywhere;
+      white-space: nowrap;
     }
     @media (max-width: 899.98px) {
       ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }

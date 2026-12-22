@@ -93,7 +93,7 @@ export class HomeWorkspace {
       agenda: planner.loaded() && !planner.error() ? 'ok' : planner.error() ? 'failed' : 'loading',
       events: planner.items().filter((item) => item.kind === 'EVENT' && item.onDate === today),
       tight: cash.state === 'ready' ? cash.tight : null,
-      belowZeroFrom: cash.state === 'ready' ? cash.belowZeroFrom : null, today,
+      belowZeroFrom: cash.state === 'ready' ? cash.belowZeroFrom : null, today, startEur: cash.startEur,
     });
   });
 }

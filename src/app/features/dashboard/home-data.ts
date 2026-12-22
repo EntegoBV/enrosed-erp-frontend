@@ -249,7 +249,7 @@ export class HomeData {
     return sources ? vooruitblikOf(sources) : null;
   });
 
-  /** The desk Kas card's "Te betalen, 30 dagen" and "Nog te ontvangen", each null when a source behind it failed (never a partial sum). */
+  /** The desk Kas card's "Te betalen" and "Nog te ontvangen", each null when a source behind it failed (never a partial sum). */
   readonly outlookFigures = computed(() => {
     const states = this.states();
     const words = this.cashData.warnings();
