@@ -1573,6 +1573,12 @@ button, .btn, input, select {
     min-height: 44px;
   }
   .cal-nav { min-width: 44px; }
+  /* A text link keeps its size and also answers just above and below its words. Never sideways: that could make a box scroll. */
+  :where(.linklike, .wk-link, .an-link, .ios-section__link, .sales-hero__link, .quote-hero__link, .desk-hero__link, .cat-card__count, .pcp-edit) {
+    position: relative;
+    &::after { content: ''; position: absolute; inset: -8px 0; }
+  }
+  .ios-section__link::after { inset-block: -13px; }
 }
 
 /* Bottom chrome honours the iPhone safe area; buttons under the home

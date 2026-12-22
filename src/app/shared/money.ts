@@ -40,9 +40,12 @@ function format(value: number, decimals: number, currency: string | null, locale
   return formatter.format(value);
 }
 
-/** An amount in any currency with two decimals, rounded up: "€ 17,28", "$ 0,99". */
+/** An amount in any currency with two decimals, rounded up: "€ 17,28", "$ 0,99"; below zero "− € 17,28". */
 export function formatMoney(value: number | null | undefined, currency: string = 'EUR', locale = LOCALE): string {
-  return format(centUp(value), MONEY_DECIMALS, currency, locale);
+  const amount = centUp(value);
+  /* As Analyses and the lists write it (signed-eur.ts); in Dutch Intl puts the sign behind the euro: "€ -17,28". */
+  if (amount < 0 && locale.startsWith('nl')) return `−\u00a0${format(-amount, MONEY_DECIMALS, currency, locale)}`;
+  return format(amount, MONEY_DECIMALS, currency, locale);
 }
 
 /** An amount in euro with two decimals, rounded up: "€ 17,28". */
