@@ -134,12 +134,15 @@ interface IssueGroup { key: string; label: string; action: string; link: unknown
           </div>
 
           <div class="pdk-strip" aria-label="Kerncijfers">
-            <button class="pdk-kpi" type="button" (click)="scrollTo('pd-stock')">
+            <button class="pdk-kpi" type="button" (click)="stockFailed() && !stockLevels() ? retryStock() : scrollTo('pd-stock')">
               <small>Voorraad</small>
               @if (stockLevels()) {
                 <strong [class.is-bad]="stockTotal() <= 0 && !stockLooseTotal()">{{ stockTotal() | num }}<em>{{ unitWord(product, stockTotal()) }}</em></strong>
                 @if (stockLooseTotal()) { <span>+ {{ looseText(stockLooseTotal(), product) }}</span> }
                 <span>@for (part of stockSplit(); track $index) {@if (!$first) { · }<span class="pdk-nw">{{ part }}</span>}</span>
+              } @else if (stockFailed()) {
+                <strong>—</strong>
+                <span>{{ stockRetrying() ? 'laden…' : 'niet geladen · opnieuw ›' }}</span>
               } @else if (product.inventoryKnown) {
                 <strong [class.is-bad]="product.stockQuantity <= 0">{{ product.stockQuantity | num }}<em>{{ unitWord(product, product.stockQuantity) }}</em></strong>
                 <span>—</span>
@@ -550,7 +553,7 @@ interface IssueGroup { key: string; label: string; action: string; link: unknown
         <section class="pdk-card" id="pd-stock" aria-labelledby="pd-stock-title">
           <div class="pdk-card__head">
             <div><h2 id="pd-stock-title">Voorraad</h2><p>Per locatie, in {{ salesUnit(product).plural }} · klik een locatie voor een hertelling</p></div>
-            <b class="pdk-total" [class.is-bad]="stockTotal() <= 0 && !stockLooseTotal()">@if (stockLevels()) { {{ stockAmount({quantity: stockTotal(), loosePieces: stockLooseTotal()}, product) }} } @else { — }</b>
+            <b class="pdk-total" [class.is-bad]="!!stockLevels() && stockTotal() <= 0 && !stockLooseTotal()">@if (stockLevels()) { {{ stockAmount({quantity: stockTotal(), loosePieces: stockLooseTotal()}, product) }} } @else { — }</b>
           </div>
           @if (stockLevels(); as levels) {
             <div class="pdk-levels">
@@ -564,6 +567,8 @@ interface IssueGroup { key: string; label: string; action: string; link: unknown
                 <p class="pd-empty">Nog geen voorraadlocaties.</p>
               }
             </div>
+          } @else if (stockFailed()) {
+            <p class="pd-empty" role="alert">Voorraad niet geladen. <button class="linklike" type="button" [disabled]="stockRetrying()" (click)="retryStock()">{{ stockRetrying() ? 'laden…' : 'Opnieuw proberen' }}</button></p>
           } @else {
             <app-skeleton kind="lines" [rows]="2" />
           }
@@ -608,6 +613,8 @@ interface IssueGroup { key: string; label: string; action: string; link: unknown
             } @else {
               <p class="pd-empty pd-empty--gap">Nog geen voorraadbewegingen.</p>
             }
+          } @else if (stockHistoryFailed()) {
+            <p class="pd-empty pd-empty--gap" role="alert">Bewegingen niet geladen. <button class="linklike" type="button" [disabled]="stockRetrying()" (click)="retryStock()">{{ stockRetrying() ? 'laden…' : 'Opnieuw proberen' }}</button></p>
           }
         </section>
       </ng-template>

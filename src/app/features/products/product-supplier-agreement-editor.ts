@@ -1087,12 +1087,12 @@ export class ProductSupplierAgreementEditor implements OnDestroy {
     this.photos.set([...before.filter((photo) => !scopeIds.has(photo.id)), ...movedScope]);
     this.mutating.set(true);
     try {
-      const saved = await this.catalog.reorderSupplierAgreementPhotos(
+      await this.catalog.reorderSupplierAgreementPhotos(
         productId,
         supplierAgreementOrderIds(movedScope),
         this.persistedSupplierId(),
       );
-      this.replaceSupplierPhotos(saved);
+      /* The new order comes with this read; it is also what keeps the captions typed and not saved yet. */
       await this.loadPhotos(productId, this.supplierId()!, true);
     } catch (failure: unknown) {
       this.photos.set(before);

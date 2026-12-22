@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, model, output, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import type {
@@ -45,6 +45,16 @@ interface Question {
   save: (result: DecisionSheetResult) => void;
   remove?: () => void;
 }
+
+/** What is typed under "Zonder waarde" and not saved yet: per product, and the shared date (null = the proposed one) and source. */
+export interface OpeningDraft {
+  quantities: Record<number, string>;
+  values: Record<number, string>;
+  date: string | null;
+  source: string;
+}
+
+export const EMPTY_OPENING: OpeningDraft = { quantities: {}, values: {}, date: null, source: '' };
 
 const NO_CATEGORY = 'Zonder categorie';
 const ROLE_LABEL: Record<ClosingContainer['role'], string> = {
@@ -175,12 +185,12 @@ const cents = (eur: number) => Math.round(eur * 100);
               <div class="inv-unvalued__shared">
                 <div class="field">
                   <label for="inv-opening-date">Datum van deze waarde</label>
-                  <app-date-field fieldId="inv-opening-date" [value]="openingDate()" (valueChange)="openingDateInput.set($event)" />
+                  <app-date-field fieldId="inv-opening-date" [value]="openingDate()" (valueChange)="patchOpening({ date: $event })" />
                   @if (dateError(); as error) { <span class="hint inv-hint--stop">{{ error }}</span> }
                 </div>
                 <div class="field">
                   <label for="inv-opening-source">Bron</label>
-                  <input class="input" id="inv-opening-source" type="text" maxlength="255" autocomplete="off" placeholder="bijv. inventaris 31/12/2025 van de boekhouder" [value]="source()" (input)="source.set($any($event.target).value)" />
+                  <input class="input" id="inv-opening-source" type="text" maxlength="255" autocomplete="off" placeholder="bijv. inventaris 31/12/2025 van de boekhouder" [value]="opening().source" (input)="patchOpening({ source: $any($event.target).value })" />
                 </div>
               </div>
             }
@@ -212,7 +222,7 @@ const cents = (eur: number) => Math.round(eur * 100);
                     <span class="wk-td wk-td--num inv-unvalued__cell" role="cell">
                       <input class="inv-field" type="text" inputmode="decimal" autocomplete="off" placeholder="€"
                              [attr.aria-label]="'Waarde per ' + unitOf(article).singular + ' ' + article.productName"
-                             [disabled]="!editable() || busy()" [value]="values()[article.productId] ?? ''" (input)="setValue(article, $any($event.target).value)" />
+                             [disabled]="!editable() || busy()" [value]="opening().values[article.productId] ?? ''" (input)="setValue(article, $any($event.target).value)" />
                       <span class="inv-unvalued__unit">per {{ unitOf(article).singular }}</span>
                     </span>
                   </div>
@@ -606,12 +616,8 @@ export class ClosingStepValue {
   readonly credit$ = signal<{ container: ClosingContainer; credit: Credit } | null>(null);
   readonly question = signal<Question | null>(null);
 
-  /* The table "Zonder waarde": what was typed per product, the shared date and source. */
-  readonly quantities = signal<Record<number, string>>({});
-  readonly values = signal<Record<number, string>>({});
-  readonly openingDateInput = signal<string | null>(null);
-  readonly source = signal('');
-  private openingSent = false;
+  /** The table "Zonder waarde". The page keeps what is typed: this step is gone as soon as another one is opened. */
+  readonly opening = model.required<OpeningDraft>();
 
   readonly billedChoices = BILLED_CHOICES;
   readonly editable = computed(() => this.view().status === 'CONCEPT');
@@ -643,12 +649,12 @@ export class ClosingStepValue {
   readonly current = computed(() => this.view().containers.filter((container) => container.role !== 'VORIG'));
   readonly previous = computed(() => this.view().containers.filter((container) => container.role === 'VORIG'));
 
-  readonly openingDate = computed(() => this.openingDateInput() ?? defaultOpeningDate(this.view()));
+  readonly openingDate = computed(() => this.opening().date ?? defaultOpeningDate(this.view()));
   readonly dateError = computed(() => openingDateError(this.view(), this.openingDate()));
   /** The rows with a value typed in; a row without one is simply not saved. */
-  readonly filled = computed(() => this.unvalued().filter((article) => (this.values()[article.productId] ?? '').trim() !== ''));
+  readonly filled = computed(() => this.unvalued().filter((article) => (this.opening().values[article.productId] ?? '').trim() !== ''));
   readonly canSaveOpening = computed(() => {
-    if (this.busy() || this.dateError() || !this.source().trim() || !this.filled().length) return false;
+    if (this.busy() || this.dateError() || !this.opening().source.trim() || !this.filled().length) return false;
     return this.filled().every((article) => this.openingRow(article) !== null);
   });
   readonly unvaluedHead = computed(() =>
@@ -663,11 +669,6 @@ export class ClosingStepValue {
       this.accrual.set(null);
       this.credit$.set(null);
       this.question.set(null);
-      if (this.openingSent) {
-        this.openingSent = false;
-        this.quantities.set({});
-        this.values.set({});
-      }
     });
   }
 
@@ -915,12 +916,12 @@ export class ClosingStepValue {
   }
 
   quantityText(article: ClosingArticle): string {
-    return this.quantities()[article.productId] ?? decimalText(openingQuantity(article.unvaluedQuantity, this.replaced(article)));
+    return this.opening().quantities[article.productId] ?? decimalText(openingQuantity(article.unvaluedQuantity, this.replaced(article)));
   }
 
   /** Why a filled row cannot be saved, said in the row; null for an empty or a readable row. */
   rowError(article: ClosingArticle): string | null {
-    const value = this.values()[article.productId] ?? '';
+    const value = this.opening().values[article.productId] ?? '';
     if (!value.trim()) return null;
     const quantity = parseDecimal(this.quantityText(article));
     if (quantity === null || !Number.isInteger(quantity) || quantity < 1) return 'Vul een geheel aantal van 1 of meer in.';
@@ -939,18 +940,22 @@ export class ClosingStepValue {
     return `Gelezen als ${row.quantity.toLocaleString('nl-BE')} x ${this.eur.transform(row.unitValueEur)} = ${this.eur.transform(total)}`;
   }
 
+  patchOpening(changes: Partial<OpeningDraft>): void {
+    this.opening.update((draft) => ({ ...draft, ...changes }));
+  }
+
   setQuantity(article: ClosingArticle, text: string): void {
-    this.quantities.update((all) => ({ ...all, [article.productId]: text }));
+    this.patchOpening({ quantities: { ...this.opening().quantities, [article.productId]: text } });
   }
 
   setValue(article: ClosingArticle, text: string): void {
-    this.values.update((all) => ({ ...all, [article.productId]: text }));
+    this.patchOpening({ values: { ...this.opening().values, [article.productId]: text } });
   }
 
   /** The row a filled line becomes, or null while its quantity or value cannot be read. */
   private openingRow(article: ClosingArticle): OpeningLayerWrite['rows'][number] | null {
     const quantity = parseDecimal(this.quantityText(article));
-    const unitValueEur = parseDecimal(this.values()[article.productId] ?? '');
+    const unitValueEur = parseDecimal(this.opening().values[article.productId] ?? '');
     if (quantity === null || !Number.isInteger(quantity) || quantity < 1) return null;
     if (unitValueEur === null || !Number.isFinite(unitValueEur) || unitValueEur < 0) return null;
     return { productId: article.productId, quantity, unitValueEur };
@@ -959,10 +964,7 @@ export class ClosingStepValue {
   saveOpening(): void {
     if (!this.canSaveOpening()) return;
     const rows = this.filled().map((article) => this.openingRow(article)).filter((row) => row !== null);
-    const send = () => {
-      this.openingSent = true;
-      this.openingLayers.emit({ asOfDate: this.openingDate(), source: this.source().trim(), rows });
-    };
+    const send = () => this.openingLayers.emit({ asOfDate: this.openingDate(), source: this.opening().source.trim(), rows });
     /* The server keeps one beginwaarde per product and date: never replace a saved one without saying so. */
     const replacing = this.filled().map((article) => ({ article, old: this.replaced(article) }))
       .filter((entry): entry is { article: ClosingArticle; old: OpeningLayer } => entry.old !== null);

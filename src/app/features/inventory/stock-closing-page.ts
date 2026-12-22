@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { saveBlob } from '../../core/api/download';
 import { PDF_TYPE } from '../../core/api/share';
@@ -7,6 +7,7 @@ import { shareClosing } from './closing-share';
 import { messageOf, readableFailure } from '../../core/api/errors';
 import { InventoryApi, refusalCode, refusalDetails } from '../../core/api/inventory-api';
 import type { ClosingView, DecisionWrite, Notice, NoticeSegment, OpeningLayerWrite } from '../../core/api/inventory-models';
+import type { HasUnsavedChanges } from '../../core/guards/unsaved-changes.guard';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { DateField } from '../../shared/date-field';
 import { Icon } from '../../shared/icon';
@@ -14,15 +15,16 @@ import { PageHeader } from '../../shared/page-header';
 import { EurPipe } from '../../shared/pipes';
 import { BrusselsDatePipe, BrusselsDateTimePipe } from './inventory-dates';
 import { Skeleton } from '../../shared/skeleton';
-import { Ui } from '../../shared/ui';
+import { Ui, confirmLeave } from '../../shared/ui';
 import { ClosingDecisionSheet, noticeAnchor } from './closing-decision-sheet';
 import type { DecisionSheetResult, DecisionSheetSpec } from './closing-decision-sheet';
 import { ClosingStepCount } from './closing-step-count';
 import { ClosingStepDate } from './closing-step-date';
 import { ClosingStepFinalize } from './closing-step-finalize';
 import { ClosingStepSeparate } from './closing-step-separate';
-import { ClosingStepValue } from './closing-step-value';
-import { dateText, fileName, sentence, stepStates, stripItems, versionStartRefusal } from './inventory-closing';
+import { ClosingStepValue, EMPTY_OPENING } from './closing-step-value';
+import type { OpeningDraft } from './closing-step-value';
+import { dateText, fileName, sentence, stepStates, stripItems, unvaluedRows, versionStartRefusal } from './inventory-closing';
 import type { StepState } from './inventory-closing';
 
 const STEP_KEYS: readonly NoticeSegment[] = ['tellen', 'datum', 'waarde', 'apart', 'afsluiten'];
@@ -45,7 +47,8 @@ const CORRECTION_SPEC: DecisionSheetSpec = {
  * count booked or a container changed since the last visit is in the
  * figures, a final closing is read as stored. The steps only emit; each
  * answer of the server is a new view, which is also what closes their
- * sheets. Around the steps: the totals strip, the step bar (the active step
+ * sheets. The beginwaarden typed in step 3 are kept here until they are saved.
+ * Around the steps: the totals strip, the step bar (the active step
  * is the query `stap`, or the step the closing opened on: it never moves by
  * itself) and what is still to do. When the server says the figures moved
  * and the recompute that should follow fails, the page says so until a
@@ -146,7 +149,7 @@ const CORRECTION_SPEC: DecisionSheetSpec = {
                   <app-closing-step-date [view]="v" [busy]="busy()" (decision)="saveDecision($event)" (removeDecision)="removeDecision($event)" />
                 }
                 @case ('waarde') {
-                  <app-closing-step-value [view]="v" [busy]="busy()" (decision)="saveDecision($event)" (removeDecision)="removeDecision($event)"
+                  <app-closing-step-value [view]="v" [busy]="busy()" [(opening)]="openingDraft" (decision)="saveDecision($event)" (removeDecision)="removeDecision($event)"
                                           (openingLayers)="saveOpeningLayers($event)" (retireOpeningLayer)="retireOpeningLayer($event)" />
                 }
                 @case ('apart') {
@@ -277,7 +280,7 @@ const CORRECTION_SPEC: DecisionSheetSpec = {
     }
   `,
 })
-export class StockClosingPage {
+export class StockClosingPage implements HasUnsavedChanges {
   private readonly api = inject(InventoryApi);
   private readonly ui = inject(Ui);
   private readonly sharing = inject(Sharing);
@@ -305,6 +308,8 @@ export class StockClosingPage {
   readonly correcting = signal(false);
   /** What the date field shows: the saved closing date, or the one being saved. */
   readonly dateDraft = signal('');
+  /** The table "Zonder waarde" of step 3 as typed: a step is gone as soon as another one is opened. */
+  readonly openingDraft = signal<OpeningDraft>(EMPTY_OPENING);
 
   /**
    * Why the figures on screen are behind, while they are: the server said
@@ -353,12 +358,34 @@ export class StockClosingPage {
     const newer = view?.versions.find((version) => version.id === view.supersededById);
     return newer ? `Vervangen door versie ${newer.versionNo}` : 'Vervangen door een nieuwere versie';
   });
+  /** Rows typed and not saved. The date and the source stay for the next rows after a save: alone they are nothing to lose. */
+  private readonly openingTyped = computed(() => {
+    const view = this.view();
+    const { quantities, values } = this.openingDraft();
+    return view?.status === 'CONCEPT'
+      && unvaluedRows(view).some(({ productId }) => !!values[productId]?.trim() || !!quantities[productId]?.trim());
+  });
 
   constructor() {
     effect(() => {
       const id = Number(this.id());
       untracked(() => void this.open(id));
     });
+  }
+
+  canDeactivate(): boolean | Promise<boolean> {
+    if (!this.openingTyped()) return true;
+    if (this.busy()) return false;
+    return confirmLeave(this.ui, undefined, {
+      message: 'Je hebt beginwaarden ingevuld die nog niet bewaard zijn. Als je dit scherm verlaat, gaan ze verloren.',
+    });
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  warnBeforeUnload(event: BeforeUnloadEvent): void {
+    if (!this.openingTyped()) return;
+    event.preventDefault();
+    event.returnValue = '';
   }
 
   tone(state: StepState): string {
@@ -394,6 +421,7 @@ export class StockClosingPage {
     this.stale.set(null);
     this.refused.set(null);
     this.firstStep.set(null);
+    this.openingDraft.set(EMPTY_OPENING);
     /* "abc" or "0" is no closing: say so instead of waiting for an answer that cannot come. */
     const valid = Number.isInteger(id) && id > 0;
     this.validId.set(valid);
@@ -519,9 +547,18 @@ export class StockClosingPage {
   }
 
   /** Writing a beginwaarde computes nothing on the server: the recompute brings it into the figures. */
-  saveOpeningLayers(write: OpeningLayerWrite): void {
-    void this.writeThenRecompute(() => this.api.saveOpeningLayers(write),
+  async saveOpeningLayers(write: OpeningLayerWrite): Promise<void> {
+    const saved = await this.writeThenRecompute(() => this.api.saveOpeningLayers(write),
       'De beginwaarden konden niet worden bewaard.', 'Beginwaarden bewaard', 'De beginwaarden zijn bewaard.');
+    if (!saved) return;
+    /* Only the rows that are stored now: whatever else is typed waits for its own save. */
+    const quantities = { ...this.openingDraft().quantities };
+    const values = { ...this.openingDraft().values };
+    for (const { productId } of write.rows) {
+      delete quantities[productId];
+      delete values[productId];
+    }
+    this.openingDraft.update((draft) => ({ ...draft, quantities, values }));
   }
 
   retireOpeningLayer(layerId: number): void {
@@ -533,22 +570,24 @@ export class StockClosingPage {
    * A write that is stored on its own, and the recompute after it, as two
    * steps with two outcomes: a failed write says nothing was stored; a
    * stored write whose recompute fails says it IS stored and that the
-   * figures are behind, with "Herbereken" to catch up.
+   * figures are behind, with "Herbereken" to catch up. Answers whether the
+   * write is stored, while its closing is still the one on screen.
    */
-  private async writeThenRecompute(write: () => Promise<unknown>, failed: string, done: string, stored: string): Promise<void> {
+  private async writeThenRecompute(write: () => Promise<unknown>, failed: string, done: string, stored: string): Promise<boolean> {
     const id = this.closingId;
-    if (this.busy() || !this.view()) return;
+    if (this.busy() || !this.view()) return false;
     this.busy.set(true);
     try {
       try {
         await write();
       } catch (failure) {
         if (this.closingId === id) this.ui.toast(sentence(messageOf(failure, failed)), 'err');
-        return;
+        return false;
       }
-      if (this.closingId !== id) return;
+      if (this.closingId !== id) return false;
       if (await this.recomputeQuietly(id, stored)) this.ui.toast(done);
       else if (this.closingId === id) this.ui.toast(`${stored} Herberekenen is mislukt.`, 'err');
+      return this.closingId === id;
     } finally {
       if (this.closingId === id) this.busy.set(false);
     }

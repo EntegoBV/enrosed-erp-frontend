@@ -386,6 +386,7 @@ export const routes: Routes = [
     path: 'stock/inventaris/afsluiting/:id',
     title: 'Jaarinventaris',
     canActivate: [authGuard],
+    canDeactivate: [unsavedChangesGuard],
     loadComponent: () => import('./features/inventory/stock-closing-page').then((m) => m.StockClosingPage),
   },
   {

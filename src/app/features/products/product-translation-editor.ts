@@ -224,14 +224,14 @@ import {
                 <span>Highlights</span>
                 <textarea class="textarea" id="product-translation-family-highlights"
                           rows="3" [ngModel]="highlightsText()"
-                          (ngModelChange)="patchHighlights($event)"
+                          (ngModelChange)="patchHighlights($event)" (blur)="typedHighlights.set(null)"
                           placeholder="Eén voordeel per regel"></textarea>
               </label>
               <label class="field span-2">
                 <span>Tags in {{ languageLabel() }}</span>
                 <input class="input" id="product-translation-family-tags"
                        [ngModel]="tagsText()"
-                       (ngModelChange)="patchTags($event)"
+                       (ngModelChange)="patchTags($event)" (blur)="typedTags.set(null)"
                        aria-describedby="product-translation-family-tags-hint" />
                 <small class="field__hint" id="product-translation-family-tags-hint">
                   Scheid tags met komma's. Alle kleuren en maten van deze productreeks gebruiken dezelfde tags.
@@ -556,8 +556,24 @@ export class ProductTranslationEditor {
       ?? (this.language() === 'EN' ? copy.publicName : null)
       ?? '';
   });
-  readonly highlightsText = computed(() => this.sharedText().highlights.join('\n'));
-  readonly tagsText = computed(() => (this.sharedText().tags ?? []).join(', '));
+  /**
+   * Both fields as typed. The text stays on screen as long as it means the draft's list: rebuilding it
+   * from the trimmed list on every keystroke swallowed a space, comma or new line at the end. On leaving
+   * the field it shows the list again.
+   */
+  readonly typedHighlights = signal<string | null>(null);
+  readonly highlightsText = computed(() => {
+    const highlights = this.sharedText().highlights;
+    const typed = this.typedHighlights();
+    return typed !== null && JSON.stringify(parseHighlights(typed)) === JSON.stringify(highlights)
+      ? typed : highlights.join('\n');
+  });
+  readonly typedTags = signal<string | null>(null);
+  readonly tagsText = computed(() => {
+    const tags = this.sharedText().tags ?? [];
+    const typed = this.typedTags();
+    return typed !== null && JSON.stringify(parseTags(typed)) === JSON.stringify(tags) ? typed : tags.join(', ');
+  });
   readonly inheritedTags = computed(() => {
     const family = this.familyDraft();
     if (!family || (this.sharedText().tags ?? []).some((tag) => !!tag.trim())) return null;
@@ -718,15 +734,13 @@ export class ProductTranslationEditor {
   }
 
   patchHighlights(value: string): void {
-    this.patchFamily({
-      highlights: value.split(/\r?\n/).map((item) => item.trim()).filter(Boolean),
-    });
+    this.typedHighlights.set(value);
+    this.patchFamily({ highlights: parseHighlights(value) });
   }
 
   patchTags(value: string): void {
-    this.patchFamily({
-      tags: [...new Set(value.split(',').map((tag) => tag.trim()).filter(Boolean))],
-    });
+    this.typedTags.set(value);
+    this.patchFamily({ tags: parseTags(value) });
   }
 
   imageAlt(image: ProductFamilyImage): string {
@@ -972,4 +986,14 @@ export class ProductTranslationEditor {
     this.loadError.set(null);
     this.resetSaveState();
   }
+}
+
+/** One highlight per line, trimmed, without empties. */
+function parseHighlights(value: string): string[] {
+  return value.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+}
+
+/** Comma-separated tags, trimmed, without empties or repeats. */
+function parseTags(value: string): string[] {
+  return [...new Set(value.split(',').map((tag) => tag.trim()).filter(Boolean))];
 }

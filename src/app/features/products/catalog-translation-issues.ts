@@ -162,10 +162,10 @@ function linkFor(
       entityLabel: `Categorie · ${category?.name || humanize(issue.entityKey)}`,
       fieldLabel: fieldLabel(issue.field),
       actionLabel: translate,
-      route: '/settings',
+      /* Not through /settings: Website beheren would then name Instellingen as its way back, and that opens this page again. */
+      route: '/website/categories',
       queryParams: {
         ...common,
-        sectie: 'categories',
         category: issue.entityKey,
         focus: categoryFocus(issue.field),
       },

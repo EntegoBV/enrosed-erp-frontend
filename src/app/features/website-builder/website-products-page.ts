@@ -49,6 +49,7 @@ import {
   ProductViewRow,
   defaultProductFilter,
   filterCounts,
+  matchesFilter,
   parseProductFilter,
   productGroups,
   productStatusLine,
@@ -279,8 +280,8 @@ interface ProductRow extends ProductViewRow {
                     }
                   </div>
                 </div>
-                @if (activeFilter() === 'aandacht' && !query() && rows().length > counts().aandacht) {
-                  <p class="ws-under">De andere {{ rows().length - counts().aandacht }} reeksen staan live en zijn compleet. <button class="wk-link" type="button" (click)="setFilter('alles')">Alles tonen</button></p>
+                @if (activeFilter() === 'aandacht' && !query() && liveComplete()) {
+                  <p class="ws-under">{{ othersComplete() }} <button class="wk-link" type="button" (click)="setFilter('alles')">Alles tonen</button></p>
                 }
               }
             </div>
@@ -352,8 +353,8 @@ interface ProductRow extends ProductViewRow {
               <button class="ios-capsule ios-capsule--tinted" type="button" (click)="clearFilter()">Alles tonen</button>
             </div>
           }
-          @if (activeFilter() === 'aandacht' && !query() && groups().length && rows().length > counts().aandacht) {
-            <p class="ios-section__foot ws-ph-under">De andere {{ rows().length - counts().aandacht }} reeksen staan live en zijn compleet.
+          @if (activeFilter() === 'aandacht' && !query() && groups().length && liveComplete()) {
+            <p class="ios-section__foot ws-ph-under">{{ othersComplete() }}
               <button class="ios-section__link" type="button" (click)="setFilter('alles')">Alles tonen</button></p>
           }
         }
@@ -467,6 +468,11 @@ export class WebsiteProductsPage {
     return untracked(() => new Map(this.rows().filter((row) => row.reason).map((row) => [row.key, row.reason!] as const)));
   });
   readonly counts = computed(() => filterCounts(this.rows(), this.kept()));
+  /** Live reeksen that Aandacht leaves out. An inactive concept needs nothing either, but it is not live. */
+  readonly liveComplete = computed(() => this.rows()
+    .filter((row) => row.status === 'PUBLISHED' && !matchesFilter(row, 'aandacht', this.kept())).length);
+  readonly othersComplete = computed(() => this.liveComplete() === 1
+    ? 'De andere reeks staat live en is compleet.' : `De andere ${this.liveComplete()} reeksen staan live en zijn compleet.`);
   readonly activeFilter = computed<ProductFilter>(() => this.urlFilter() ?? defaultProductFilter(this.counts().aandacht));
   readonly groups = computed(() => productGroups(this.rows(), this.activeFilter(), this.query(), this.kept()));
   readonly visibleCount = computed(() => this.groups().reduce((total, group) => total + group.rows.length, 0));

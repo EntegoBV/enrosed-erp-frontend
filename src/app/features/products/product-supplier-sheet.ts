@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, linkedSignal, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CatalogApi } from '../../core/api/catalog-api';
 import { messageOf } from '../../core/api/errors';
@@ -17,6 +17,11 @@ function wholeNumber(text: string): number | null {
   return /^\d+$/.test(plain) ? Number(plain) : Number.NaN;
 }
 
+/** A stored count in its field. */
+function countText(count: number | null): string {
+  return count == null ? '' : String(count);
+}
+
 /**
  * One supplier of one product (several suppliers, 2026-10-25): add a supplier
  * or edit its row (Versie, their reference, EXW price, extra cost, MOQ, lead
@@ -30,7 +35,7 @@ function wholeNumber(text: string): number | null {
   template: `
     <app-sheet [title]="title()" [variant]="variant()" (closed)="closed.emit()">
       <div body class="psh" [class.psh--ios]="variant() === 'ios'">
-        @if (row(); as current) {
+        @if (stored(); as current) {
           @if (current.purchaseLineCount > 0) {
             <p class="psh-line">Staat op {{ current.purchaseLineCount }} inkooporder{{ current.purchaseLineCount === 1 ? '' : 's' }} · verwijderen kan niet meer</p>
           }
@@ -84,7 +89,7 @@ function wholeNumber(text: string): number | null {
                    [placeholder]="leadPlaceholder()" [value]="leadText()" (input)="leadText.set($any($event.target).value)" />
           </label>
         </div>
-        @if (row(); as current) {
+        @if (stored(); as current) {
           @if (canMakePreferred(current) || !current.preferred || canDeleteRow(current)) {
             <div class="psh-actions" role="group" aria-label="Leverancier">
               @if (canMakePreferred(current)) {
@@ -155,7 +160,7 @@ export class ProductSupplierSheet implements OnInit {
   readonly unitSingular = input('stuk');
   readonly variant = input<'default' | 'ios'>('default');
   readonly changed = output<ProductSupplierChange>();
-  /** The row changed elsewhere (409): the host reloads the rows; closed follows. */
+  /** The server refused a write (409): the host reloads the rows; closed follows, unless changes to a row were typed. */
   readonly stale = output<void>();
   readonly closed = output<void>();
 
@@ -169,6 +174,8 @@ export class ProductSupplierSheet implements OnInit {
   readonly leadText = signal('');
   private readonly loaded = signal('');
   readonly busy = signal(false);
+  /** The row the form was filled from: as opened, or the server's newer one after a refusal. */
+  readonly stored = linkedSignal(() => this.row());
 
   readonly adding = computed(() => this.row() === null);
   readonly title = computed(() => this.row()?.supplierName ?? 'Leverancier toevoegen');
@@ -186,11 +193,33 @@ export class ProductSupplierSheet implements OnInit {
   readonly formDirty = computed(() => this.snapshot() !== this.loaded());
 
   ngOnInit(): void {
-    const row = this.row();
+    this.fill(this.row());
+  }
+
+  private fill(row: ProductSupplierRow | null): void {
     this.form.set(row ? rowFormOf(row) : blankRowForm(null));
-    this.moqText.set(row?.moq == null ? '' : String(row.moq));
-    this.leadText.set(row?.leadTimeDays == null ? '' : String(row.leadTimeDays));
+    this.moqText.set(countText(row?.moq ?? null));
+    this.leadText.set(countText(row?.leadTimeDays ?? null));
     this.loaded.set(this.snapshot());
+  }
+
+  /** This supplier was saved elsewhere meanwhile: what was typed here stays, every other field takes the newer value. */
+  private async takeNewerRow(): Promise<boolean> {
+    const before = this.stored();
+    if (!before) return false;
+    const rows = await this.catalog.productSuppliers(this.productId()).catch(() => [] as ProductSupplierRow[]);
+    const newer = rows.find((row) => row.id === before.id);
+    if (!newer || newer.updatedAt === before.updatedAt) return false;
+    const opened = rowFormOf(before);
+    const typed = Object.entries(this.form()).filter(([field, value]) => value !== opened[field as keyof SupplierRowForm]);
+    const moq = this.moqText();
+    const lead = this.leadText();
+    this.stored.set(newer);
+    this.fill(newer);
+    this.form.update((form) => Object.assign({ ...form }, Object.fromEntries(typed)));
+    if (moq !== countText(before.moq)) this.moqText.set(moq);
+    if (lead !== countText(before.leadTimeDays)) this.leadText.set(lead);
+    return true;
   }
 
   set(changes: Partial<SupplierRowForm>): void {
@@ -212,7 +241,7 @@ export class ProductSupplierSheet implements OnInit {
       return;
     }
     const form = { ...this.form(), moq, leadTimeDays: lead };
-    const row = this.row();
+    const row = this.stored();
     const error = rowFormError(form, row === null);
     if (error) {
       this.ui.toast(error, 'err');
@@ -225,6 +254,7 @@ export class ProductSupplierSheet implements OnInit {
         ? this.catalog.updateProductSupplier(this.productId(), row.id, rowWrite(form, row))
         : this.catalog.addProductSupplier(this.productId(), rowWrite(form, null)),
       row ? 'Leverancier bijgewerkt' : 'Leverancier toegevoegd',
+      row !== null,
     );
   }
 
@@ -250,7 +280,8 @@ export class ProductSupplierSheet implements OnInit {
     return JSON.stringify([this.form(), this.moqText().trim(), this.leadText().trim()]);
   }
 
-  private async write(call: () => Promise<ProductSupplierChange>, done: string): Promise<void> {
+  /** `keepOpen`: the call sends the changes typed to a row, and a refusal must not throw them away. */
+  private async write(call: () => Promise<ProductSupplierChange>, done: string, keepOpen = false): Promise<void> {
     if (this.busy()) return;
     this.busy.set(true);
     try {
@@ -259,11 +290,11 @@ export class ProductSupplierSheet implements OnInit {
       this.ui.toast(done);
       this.closed.emit();
     } catch (failure: unknown) {
-      this.ui.toast(messageOf(failure, 'Opslaan mislukt'), 'err');
-      if ((failure as { status?: number } | null)?.status === 409) {
-        this.stale.emit();
-        this.closed.emit();
-      }
+      const refused = (failure as { status?: number } | null)?.status === 409;
+      if (refused) this.stale.emit();
+      const newer = refused && keepOpen && await this.takeNewerRow();
+      this.ui.toast(newer ? 'Deze leverancier is intussen gewijzigd. Controleer en sla opnieuw op.' : messageOf(failure, 'Opslaan mislukt'), 'err');
+      if (refused && !keepOpen) this.closed.emit();
     } finally {
       this.busy.set(false);
     }

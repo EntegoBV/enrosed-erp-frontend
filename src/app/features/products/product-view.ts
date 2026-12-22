@@ -189,11 +189,12 @@ export type { ReceivedContainer } from './received-containers';
               <p class="pph-variant-error" role="alert">Varianten niet geladen. <button class="linklike" type="button" (click)="retryFamily()">Opnieuw proberen</button></p>
             }
             <div class="pph-figs">
-              <button type="button" (click)="scrollToStock()">
+              <button type="button" (click)="stockFailed() && !stockLevels() ? retryStock() : scrollToStock()">
                 <small>Voorraad</small>
                 @if (stockLevels()) { <strong [class.is-bad]="stockTotal() < 0">{{ stockTotal() | num }}<em>{{ unitFor(product, stockTotal()) }}</em></strong>@if (stockLooseTotal()) { <span>+ {{ looseText(stockLooseTotal(), product) }}</span> }@if (canvas.webSide()) {
                     <span>Alle locaties ›</span>
                   } @else { <span>@for (part of locationLine(); track $index) {@if (!$first) { · }<span class="pph-nw">{{ part }}</span>}</span> } }
+                @else if (stockFailed()) { <strong>—</strong><span>{{ stockRetrying() ? 'laden…' : 'niet geladen · opnieuw ›' }}</span> }
                 @else if (product.inventoryKnown) { <strong>{{ product.stockQuantity | num }}<em>{{ unitFor(product, product.stockQuantity) }}</em></strong><span>in voorraad</span> }
                 @else { <strong>—</strong><span>nog niet bevestigd</span> }
               </button>
@@ -273,6 +274,10 @@ export type { ReceivedContainer } from './received-containers';
                 </button>
               }
               <button class="ios-cell ios-cell--action" type="button" (click)="openBooking('RECOUNT')">Voorraad boeken…</button>
+            } @else if (stockFailed()) {
+              <button class="ios-cell" type="button" [disabled]="stockRetrying()" (click)="retryStock()">
+                <span class="ios-cell__body"><span class="ios-cell__title">Voorraad niet geladen</span></span>
+                <span class="ios-cell__value">{{ stockRetrying() ? 'laden…' : 'Opnieuw ›' }}</span></button>
             } @else {
               <app-skeleton kind="group" [rows]="2" />
             }
@@ -328,6 +333,15 @@ export type { ReceivedContainer } from './received-containers';
               } @empty {
                 <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__sub">Nog geen voorraadbewegingen.</span></span></div>
               }
+            </div>
+          </section>
+        } @else if (stockHistoryFailed()) {
+          <section class="ios-section" aria-labelledby="pph-moves-title">
+            <div class="ios-section__head"><h2 id="pph-moves-title">Laatste bewegingen</h2></div>
+            <div class="ios-group">
+              <button class="ios-cell" type="button" [disabled]="stockRetrying()" (click)="retryStock()">
+                <span class="ios-cell__body"><span class="ios-cell__title">Bewegingen niet geladen</span></span>
+                <span class="ios-cell__value">{{ stockRetrying() ? 'laden…' : 'Opnieuw ›' }}</span></button>
             </div>
           </section>
         }
@@ -955,6 +969,10 @@ export class ProductView {
   private incomingAsk = 0;
   readonly stockHistory = signal<StockMovement[] | null>(null);
   readonly stockLevels = signal<ProductStock[] | null>(null);
+  /** The call failed: with nothing on screen the page says so with a retry, instead of "0 stuks" or no movements. Stays set while the retry runs. */
+  readonly stockFailed = signal(false);
+  readonly stockHistoryFailed = signal(false);
+  readonly stockRetrying = signal(false);
   readonly stockTotal = computed(() => (this.stockLevels() ?? []).reduce((sum, level) => sum + level.quantity, 0));
   readonly stockLooseTotal = computed(() => (this.stockLevels() ?? []).reduce((sum, level) => sum + (level.loosePieces ?? 0), 0));
   readonly stockAmount = stockAmountText;
@@ -1319,15 +1337,37 @@ export class ProductView {
         ...levels.map((level) => ({ productId, locationId: level.locationId, quantity: level.quantity })),
       ]);
     }).catch(() => {});
-    this.loadStockHistory(productId);
+    void this.loadStockHistory(productId, this.loadVersion);
     this.loadBatches(productId, this.loadVersion);
     this.catalog.product(productId).then((product) => this.product.set(product)).catch(() => {});
   }
 
-  private loadStockHistory(productId: number): void {
-    this.catalog.stockMovements(productId)
-      .then((history) => this.stockHistory.set(history))
-      .catch(() => this.stockHistory.set([]));
+  private loadStockLevels(productId: number, version: number): Promise<void> {
+    return this.catalog.productStock(productId)
+      .then((levels) => { if (version === this.loadVersion) this.stockLevels.set(levels); })
+      .catch(() => { if (version === this.loadVersion) this.stockFailed.set(true); });
+  }
+
+  private loadStockHistory(productId: number, version: number): Promise<void> {
+    return this.catalog.stockMovements(productId)
+      .then((history) => { if (version === this.loadVersion) this.stockHistory.set(history); })
+      .catch(() => {
+        if (version !== this.loadVersion) return;
+        this.stockHistory.set(null);
+        this.stockHistoryFailed.set(true);
+      });
+  }
+
+  /** One retry for the figures and the movements: whatever is missing is asked again. */
+  async retryStock(): Promise<void> {
+    const id = this.loadedId, version = this.loadVersion;
+    if (id === null || this.stockRetrying()) return;
+    this.stockRetrying.set(true);
+    await Promise.all([
+      this.stockLevels() ? null : this.loadStockLevels(id, version),
+      this.stockHistory() ? null : this.loadStockHistory(id, version),
+    ]);
+    if (version === this.loadVersion) this.stockRetrying.set(false);
   }
   readonly family = signal<ProductFamily | null>(null);
   readonly familyLoading = signal(false);
@@ -1509,7 +1549,6 @@ export class ProductView {
 
   private async loadProduct(id: number): Promise<void> {
     void this.loadCatalogueNavigation();
-    this.loadStockHistory(id);
     const version = ++this.loadVersion;
     this.loadIncoming(id, version);
     this.loadedId = id;
@@ -1523,6 +1562,9 @@ export class ProductView {
     this.priceBuildRequest = null;
     this.costHistory.set(null);
     this.stockHistory.set(null);
+    this.stockHistoryFailed.set(false);
+    this.stockRetrying.set(false);
+    void this.loadStockHistory(id, version);
     this.allMovesOpen.set(false);
     this.bookingSheet.set(null);
     this.family.set(null);
@@ -1587,9 +1629,8 @@ export class ProductView {
     /* The places only exist for a series; a loose product needs no extra request. */
     if (product.id !== null && product.familyId != null && product.photos.length) void this.loadPhotoOverview(product.id, version);
     this.stockLevels.set(null);
-    if (product.id !== null) {
-      this.catalog.productStock(product.id).then((levels) => this.stockLevels.set(levels)).catch(() => this.stockLevels.set([]));
-    }
+    this.stockFailed.set(false);
+    if (product.id !== null) void this.loadStockLevels(product.id, version);
     this.categories.set(categories);
     this.suppliers.set(suppliers);
     this.sourceOrderId.set(null);

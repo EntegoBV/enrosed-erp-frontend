@@ -234,7 +234,7 @@ export class FilesController {
     if (location.place !== 'view' || !type || location.targetId === null) return null;
     for (const asset of this.assets()) {
       const link = asset.links.find((item) => item.targetType === type && item.targetId === location.targetId && item.targetLabel);
-      if (link?.targetLabel) return link.targetLabel;
+      if (link) return linkLabel(link);
     }
     return this.targetOptions()[type]?.find((option) => option.id === location.targetId)?.label
       ?? `${targetLabel(type)} #${location.targetId}`;

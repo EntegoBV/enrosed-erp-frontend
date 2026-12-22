@@ -64,7 +64,10 @@ import { centUp } from '../../shared/money';
 
 const STATE_KEY = 'enrosed.catalogBuilder.v3';
 const LEGACY_STATE_KEY = 'enrosed.catalogBuilder.v2';
-/** Who the PDF is for and its one-off prices: this tab only, never in the device draft, so the next customer cannot inherit them. */
+/**
+ * Who the PDF is for, its one-off prices and its introduction: this tab only, never in the device draft, so the next
+ * customer cannot inherit them.
+ */
 const PRICE_STATE_KEY = 'enrosed.catalogBuilder.prices.v1';
 
 interface CatalogPriceState {
@@ -75,11 +78,13 @@ interface CatalogPriceState {
   recipientName: string;
   pricesValidUntil: string;
   overrides: CatalogPriceOverride[];
-  /** Who the one-off prices were typed for (recipientKey); absent in a tab stored before it existed. */
+  /** "Een persoonlijke inleiding"; absent in a tab stored before it left the device draft. */
+  intro?: string;
+  /** Who the one-off prices and the introduction were typed for (recipientKey); absent in a tab stored before it existed. */
   pricesFor?: PricesFor | null;
 }
 
-/** The recipient one-off prices belong to: its key and the name as it was typed. */
+/** The recipient one-off prices and an introduction belong to: its key and the name as it was typed. */
 interface PricesFor {
   key: string;
   name: string;
@@ -104,7 +109,6 @@ interface CatalogBuilderState extends CatalogBrochureDraft {
   version: 2 | 3;
   layout: CatalogLayout;
   language: LanguageCode;
-  intro: string;
   includePrices: boolean;
   includePhotos: boolean;
   /** "PDF verkleinen": the server makes the photos lighter, about 10 MB for the whole range; on unless turned off. */
@@ -293,7 +297,7 @@ const COMPACT_PREVIEW_COPY: Record<LanguageCode, {
             </div></div>
             <label class="field studio-language">
               <span>Documenttaal</span>
-              <select class="select" [ngModel]="language()" (ngModelChange)="language.set($event)">
+              <select class="select" [ngModel]="language()" (ngModelChange)="chooseLanguage($event)">
                 @for (option of languages; track option.code) { <option [value]="option.code">{{ option.label }}</option> }
               </select>
             </label>
@@ -360,7 +364,7 @@ const COMPACT_PREVIEW_COPY: Record<LanguageCode, {
           <app-catalog-product-selection
             [products]="products()" [families]="families()" [categories]="categories()" [selected]="selected()"
             [loading]="loading()" [loadError]="loadError()" [disabled]="busy()"
-            [showReferencePrices]="includePrices()" (selectedChange)="selected.set($event)" (retry)="load()"
+            [showReferencePrices]="includePrices()" (selectedChange)="chooseProducts($event)" (retry)="load()"
             (cataloguePhotosRequested)="saveCataloguePhotos($event)"
           />
 
@@ -384,10 +388,10 @@ const COMPACT_PREVIEW_COPY: Record<LanguageCode, {
             />
           }
           <app-staff-contact-phones [disabled]="busy()" (pendingChange)="contactPhonesPending.set($event)" />
-          <details class="studio-personal">
+          <details class="studio-personal" [open]="introAtStart">
             <summary><span>Een persoonlijke inleiding<small>Optioneel · bijvoorbeeld voor een specifieke klant</small></span><i aria-hidden="true">+</i></summary>
             <label class="field intro-field"><span>Korte inleiding</span>
-              <textarea class="textarea" rows="3" [ngModel]="intro()" (ngModelChange)="intro.set($event)"
+              <textarea class="textarea" rows="3" [ngModel]="intro()" (ngModelChange)="typeIntro($event)"
                         placeholder="Bijvoorbeeld: samengesteld voor uw winkel of verkoopkanaal"></textarea>
             </label>
           </details>
@@ -770,6 +774,8 @@ export class CatalogExport {
   readonly layout = signal<CatalogLayout>('BROCHURE');
   readonly language = signal<LanguageCode>('NL');
   readonly intro = signal('');
+  /** A text still in this tab is shown with its block open, so it does not travel unseen. */
+  readonly introAtStart: boolean;
   readonly includePrices = signal(false);
   readonly includePhotos = signal(true);
   /** Emre, 2026-11-07: "pdf rond 10 mb … zet dit standaard aan". */
@@ -797,7 +803,10 @@ export class CatalogExport {
   readonly recipientName = signal('');
   readonly pricesValidUntil = signal('');
   readonly priceOverrides = signal<ReadonlyMap<number, CatalogPriceOverride>>(new Map());
-  /** Who the one-off prices were typed for; another recipient asks before they go (chooseRecipient, confirmRecipientName). */
+  /**
+   * Who the one-off prices and the introduction were typed for; another recipient asks before they go
+   * (chooseRecipient, confirmRecipientName).
+   */
   readonly pricesFor = signal<PricesFor | null>(null);
   private askingRecipient = false;
   /** The chosen customer's stored prices by product; empty without a customer and while they load. */
@@ -813,6 +822,8 @@ export class CatalogExport {
   readonly categories = signal<Category[]>([]);
   readonly families = signal<ProductFamily[]>([]);
   readonly selected = signal<Set<number>>(new Set());
+  /** Left out because their text in this language is missing: for now, so the draft keeps them as selected. */
+  private readonly untranslated = signal<ReadonlySet<number>>(new Set());
   readonly orderedIds = signal<number[]>([]);
   readonly savedOrder = signal<CatalogOrder | null>(null);
   readonly loadingOrder = signal(false);
@@ -1038,10 +1049,13 @@ export class CatalogExport {
   /** The recipient as one key: 'c12', 'n:bloemen janssens', '' for nobody. */
   readonly recipientKey = computed(() => this.customerId() !== null ? `c${this.customerId()}`
     : this.named() ? nameKey(this.recipientName()) : '');
-  /** The free name now differs from the one the one-off prices were typed for (prices typed before any name follow it). */
+  /**
+   * The free name now differs from the one the one-off prices and the introduction were typed for (what was typed
+   * before any name follows it).
+   */
   readonly recipientNameChanged = computed(() => {
     const owner = this.pricesFor();
-    return this.includePrices() && this.named() && this.priceOverrides().size > 0
+    return this.includePrices() && this.named() && (this.priceOverrides().size > 0 || !!this.intro().trim())
       && !!owner && owner.key !== 'n:' && owner.key !== this.recipientKey();
   });
   readonly recipientLine = computed(() => this.recipientLabel()
@@ -1082,6 +1096,7 @@ export class CatalogExport {
   constructor() {
     this.restoreState();
     this.restorePriceState();
+    this.introAtStart = !!this.intro();
     void this.load();
     /* The unit words of the reference prices and the price sheet ("per bowl", "per display"). */
     void this.catalog.unitNames().catch(() => undefined);
@@ -1102,6 +1117,7 @@ export class CatalogExport {
       recipientName: this.recipientName(),
       pricesValidUntil: this.pricesValidUntil(),
       overrides: [...this.priceOverrides().values()],
+      intro: this.intro(),
       pricesFor: this.pricesFor(),
     }));
 
@@ -1112,12 +1128,11 @@ export class CatalogExport {
         version: 3,
         layout: this.layout(),
         language: this.language(),
-        intro: this.intro(),
         includePrices: this.includePrices(),
         includePhotos: this.includePhotos(),
         compressPdf: this.compressPdf(),
-        selectedIds: this.selectedProducts().map(product => product.id!),
-        orderedIds: this.orderedProducts().map(product => product.id!),
+        selectedIds: [...this.selected(), ...this.untranslated()],
+        orderedIds: this.orderedIds(),
         ...brochure,
       };
       this.persistState(state);
@@ -1177,20 +1192,18 @@ export class CatalogExport {
         this.orderError.set(orderResult.error);
         this.orderConflict.set(false);
       }
+      /* Everything on offer was in it, last time or until now: a product made since belongs to that full range too. */
+      const chosen = this.selectionInitialized ? [...this.selected(), ...this.untranslated()] : this.storedSelection;
+      const offered = this.selectionInitialized ? this.orderedIds() : this.storedOrder;
+      const range = chosen === null || offered?.every((id) => chosen.includes(id))
+        ? available
+        : new Set(chosen.filter((id) => available.has(id)));
       this.orderedIds.set(this.selectionInitialized
         ? normalizedCatalogOrderIds(customerCatalogue, this.orderedIds())
         : initialCatalogOrderIds(customerCatalogue,
           orderResult.order ?? { revision: 0, orderedIds: [] }, this.storedOrder ?? []));
-      if (!this.selectionInitialized) {
-        const initial = this.storedSelection === null
-          ? available
-          : new Set(this.storedSelection.filter((id) => available.has(id)));
-        this.selected.set(initial);
-        this.selectionInitialized = true;
-      } else {
-        this.selected.update((current) =>
-          new Set([...current].filter((id) => available.has(id))));
-      }
+      this.selected.set(deselectProductIds(range, this.untranslated()));
+      this.selectionInitialized = true;
       this.dataReady.set(true);
       this.renderError.set(null);
       this.renderTranslationError.set(false);
@@ -1288,10 +1301,23 @@ export class CatalogExport {
     void this.download();
   }
 
+  /** Another language may have the texts the previous one missed: the products left out for them are back. */
+  chooseLanguage(language: LanguageCode): void {
+    this.language.set(language);
+    this.includeProducts([...this.untranslated()]);
+  }
+
+  /** A selection made by hand counts as it stands, also for what was left out for a missing text. */
+  chooseProducts(ids: Set<number>): void {
+    this.selected.set(ids);
+    this.untranslated.set(new Set());
+  }
+
   excludeMissingTranslationProducts(): void {
     if (this.busy()) return;
     const affected = this.missingTranslationProductIds();
     if (!affected.size) return;
+    this.untranslated.update((current) => selectProductIds(current, affected));
     this.selected.update((current) => deselectProductIds(current, affected));
     this.ui.toast(
       `${affected.size} getroffen product${affected.size === 1 ? '' : 'en'} uit de catalogusselectie gehaald`,
@@ -1363,9 +1389,10 @@ export class CatalogExport {
       this.customersState.set('READY');
       const chosen = this.customerId();
       if (chosen !== null && !customers.some((customer) => customer.id === chosen)) {
-        /* Its one-off prices were typed for that customer: they must not end up in a general price list. */
+        /* Its one-off prices and introduction were typed for that customer: they must not end up in a general price list. */
         this.customerId.set(null);
         this.priceOverrides.set(new Map());
+        this.intro.set('');
         this.pricesFor.set(null);
         this.ui.toast('De gekozen klant bestaat niet meer', 'err');
       }
@@ -1389,57 +1416,80 @@ export class CatalogExport {
     }
   }
 
-  /** Another customer (or none, or a free name): the one-off prices were for the previous one, so they go, after a question. */
+  typeIntro(text: string): void {
+    this.intro.set(text);
+    if (!this.pricesFor()) this.rememberRecipient();
+  }
+
+  /** The one-off prices and the introduction are for the recipient on screen; without either there is nobody to remember. */
+  private rememberRecipient(): void {
+    this.pricesFor.set(this.priceOverrides().size || this.intro().trim()
+      ? { key: this.recipientKey(), name: this.recipientName().trim() } : null);
+  }
+
+  /** What another recipient takes away, for the question. */
+  private recipientLoss(prices: number, intro: boolean): string {
+    if (!prices) return 'Je persoonlijke inleiding vervalt.';
+    const typed = prices === 1 ? 'Je aangepaste prijs' : `Je ${prices} aangepaste prijzen`;
+    return intro ? `${typed} en je persoonlijke inleiding vervallen.` : `${typed} ${prices === 1 ? 'vervalt' : 'vervallen'}.`;
+  }
+
+  /**
+   * Another customer (or none, or a free name): the one-off prices and the introduction were for the previous one, so
+   * they go, after a question.
+   */
   chooseRecipient(value: string): void {
     if (value === this.recipientValue()) return;
+    /* An introduction typed before anyone was chosen is for the one chosen now. */
+    const intro = !!this.recipientLabel() && !!this.intro().trim();
     const commit = () => {
       this.customerId.set(value.startsWith('c') ? Number(value.slice(1)) : null);
       this.named.set(value === 'name');
       this.priceOverrides.set(new Map());
-      this.pricesFor.set(null);
+      if (intro) this.intro.set('');
+      this.rememberRecipient();
     };
     const count = this.overrideCount();
-    if (!count) {
+    if (!count && !intro) {
       commit();
       return;
     }
     this.ui.confirm({
       title: 'Andere klant kiezen?',
-      message: count === 1 ? 'Je aangepaste prijs vervalt.' : `Je ${count} aangepaste prijzen vervallen.`,
+      message: this.recipientLoss(count, intro),
       confirmLabel: 'Andere klant',
     }, commit);
   }
 
   /**
    * A free name left (blur or Enter) that differs from the one the one-off
-   * prices were typed for is another recipient: they go after the same
-   * question as another customer. "Zelfde klant" keeps them for a corrected
-   * spelling; Annuleren puts the previous name back.
+   * prices and the introduction were typed for is another recipient: they
+   * go after the same question as another customer. "Zelfde klant" keeps
+   * them for a corrected spelling; Annuleren puts the previous name back.
    */
   confirmRecipientName(): void {
     if (this.askingRecipient || !this.named()) return;
     const owner = this.pricesFor();
-    const key = this.recipientKey();
-    if (!this.priceOverrides().size || !owner || owner.key === 'n:') {
-      if (this.priceOverrides().size) this.pricesFor.set({ key, name: this.recipientName().trim() });
+    const intro = !!this.intro().trim();
+    if (!(this.priceOverrides().size || intro) || !owner || owner.key === 'n:') {
+      this.rememberRecipient();
       return;
     }
-    if (owner.key === key) return;
+    if (owner.key === this.recipientKey()) return;
     const settle = (change: () => void) => () => { this.askingRecipient = false; change(); };
-    const adopt = () => this.pricesFor.set({ key: this.recipientKey(), name: this.recipientName().trim() });
-    const commit = () => { this.priceOverrides.set(new Map()); this.pricesFor.set(null); };
+    const commit = () => { this.priceOverrides.set(new Map()); this.intro.set(''); this.pricesFor.set(null); };
     const count = this.overrideCount();
-    if (!count) {
+    if (!count && !intro) {
       commit();
       return;
     }
     this.askingRecipient = true;
     this.ui.confirm({
       title: 'Andere klant kiezen?',
-      message: count === 1 ? 'Je aangepaste prijs vervalt.' : `Je ${count} aangepaste prijzen vervallen.`,
+      message: this.recipientLoss(count, intro),
       confirmLabel: 'Andere klant',
       secondaryLabel: 'Zelfde klant',
-    }, settle(commit), settle(adopt), settle(() => this.recipientName.set(owner.name)));
+    }, settle(commit), settle(() => this.rememberRecipient()), settle(() => this.recipientName.set(owner.name)));
   }
 
   openPriceSheet(): void {
@@ -1454,6 +1504,7 @@ export class CatalogExport {
   includeProducts(ids: readonly number[]): void {
     const known = new Set(this.products().map((product) => product.id));
     this.selected.update((current) => selectProductIds(current, ids.filter((id) => known.has(id))));
+    this.untranslated.update((current) => deselectProductIds(current, ids));
   }
 
   /** The sheet's prices; one that prints what the PDF would print anyway is not kept. */
@@ -1465,7 +1516,7 @@ export class CatalogExport {
       return !!product && changesPrint(product, price, standardPrice(product, stored.get(id)));
     }));
     this.priceOverrides.set(kept);
-    this.pricesFor.set(kept.size ? { key: this.recipientKey(), name: this.recipientName().trim() } : null);
+    this.rememberRecipient();
     this.priceSheetOpen.set(false);
   }
 
@@ -1646,12 +1697,13 @@ export class CatalogExport {
           return valid ? [[valid.productId, valid] as const] : [];
         })));
       }
+      if (typeof parsed.intro === 'string') this.intro.set(parsed.intro);
       const owner = parsed.pricesFor;
       this.pricesFor.set(owner && typeof owner.key === 'string' && typeof owner.name === 'string'
         ? { key: owner.key.slice(0, 130), name: owner.name.slice(0, 120) }
         : this.priceOverrides().size ? { key: this.recipientKey(), name: this.recipientName().trim() } : null);
     } catch {
-      /* A damaged or blocked tab store starts without a customer and without one-off prices. */
+      /* A damaged or blocked tab store starts without a customer, one-off prices or an introduction. */
     }
   }
 
@@ -1737,7 +1789,6 @@ export class CatalogExport {
       if (this.languages.some((language) => language.code === parsed.language)) {
         this.language.set(parsed.language!);
       }
-      if (typeof parsed.intro === 'string') this.intro.set(parsed.intro);
       if (typeof parsed.includePrices === 'boolean') this.includePrices.set(parsed.includePrices);
       if (typeof parsed.includePhotos === 'boolean') this.includePhotos.set(parsed.includePhotos);
       if (typeof parsed.compressPdf === 'boolean') this.compressPdf.set(parsed.compressPdf);

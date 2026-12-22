@@ -2,7 +2,7 @@ import { formatEur } from '../../shared/money';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CatalogApi } from '../../core/api/catalog-api';
-import { StockLocation } from '../../core/api/models';
+import { StockLevel, StockLocation } from '../../core/api/models';
 import { messageOf } from '../../core/api/errors';
 import { LoadError, LOAD_ERROR_FALLBACK } from '../../shared/load-error';
 import { PageHeader } from '../../shared/page-header';
@@ -79,7 +79,7 @@ import { locationStock } from '../products/product-figures';
                    (ngModelChange)="patch({ name: $event })" /></div>
           <div class="field"><label for="l-kind">Soort</label>
             <select class="select" id="l-kind" [ngModel]="draft().kind" [disabled]="isMain()"
-                    (ngModelChange)="patch({ kind: $event })">
+                    (ngModelChange)="setKind($event)">
               <option value="WAREHOUSE">Magazijn</option>
               <option value="SALES_POINT">Verkooppunt</option>
             </select></div>
@@ -259,6 +259,11 @@ export class StockLocationList {
     this.draft.update((location) => ({ ...location, ...changes }));
   }
 
+  /** A new warehouse serves every channel, a new sales point only the spot itself; an existing location keeps its own choice. */
+  setKind(kind: StockLocation['kind']): void {
+    this.patch(this.isNew() ? { kind, countsForWebsite: kind === 'WAREHOUSE' } : { kind });
+  }
+
   numberOrNull(value: number | string | null): number | null {
     if (value === null || value === '') return null;
     const number = Number(value);
@@ -278,9 +283,17 @@ export class StockLocationList {
       document.getElementById(this.draft().publicPickupLabel?.trim() ? 'l-pickup-address' : 'l-pickup-label')?.focus();
       return;
     }
+    const draft = this.draft();
+    const stored = this.locations().find((location) => location.id === draft.id);
     this.saving.set(true);
     try {
-      await this.catalog.saveStockLocation(this.draft());
+      /* What lies at an inactive location can no longer be seen or moved. Read now: this page may be older than the last booking. */
+      const left = stored?.active && !draft.active ? stockLeft(stored, await this.catalog.stockLevels()) : null;
+      if (left) {
+        this.ui.toast(left, 'err');
+        return;
+      }
+      await this.catalog.saveStockLocation(draft);
       this.editing.set(false);
       await this.load();
       this.ui.toast('Locatie opgeslagen', 'ok');
@@ -312,9 +325,20 @@ export class StockLocationList {
 
 function blank(position = 0): StockLocation {
   return { id: null, code: null, name: '', kind: 'SALES_POINT', address: null, active: true,
-    countsForWebsite: true, receivesByDefault: false, position,
+    countsForWebsite: false, receivesByDefault: false, position,
     publicPickupPoint: false, publicPickupLabel: null, publicPickupAddress: null,
     publicPickupInstructions: null, publicPickupPosition: position };
+}
+
+/** Why a location cannot be switched off yet, null when it is empty. A count below zero has to be put right first too. */
+function stockLeft(location: StockLocation, levels: readonly StockLevel[]): string | null {
+  const left = levels.filter((level) => level.locationId === location.id && (level.quantity || level.loosePieces))
+    .map((level) => level.quantity * (level.piecesPerUnit ?? 1) + (level.loosePieces ?? 0));
+  if (!left.length) return null;
+  const pieces = left.reduce((sum, count) => sum + Math.max(0, count), 0);
+  return pieces
+    ? `Er ligt nog voorraad op ${location.name} (${pieces.toLocaleString('nl-BE')} ${pieces === 1 ? 'stuk' : 'stuks'}); verplaats die eerst`
+    : `De voorraad op ${location.name} staat onder nul; doe daar eerst een hertelling`;
 }
 
 /** Allows the editor to open while an older server response is being replaced. */

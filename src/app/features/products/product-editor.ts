@@ -2398,7 +2398,8 @@ export class ProductEditor implements OnDestroy {
     this.rowNoteDrafts.update((drafts) => ({ ...drafts, [row.supplierId]: note }));
   }
 
-  /** The rows of one product; a late answer of another product is dropped, a failure falls back to today's fields. */
+  /** The rows of one product; a late answer of another product is dropped. A failure falls back to today's fields,
+      unless this product's rows are on screen: those stay. */
   private async loadSupplierRows(productId: number): Promise<void> {
     const version = ++this.supplierRowsVersion;
     if (this.supplierRowsProductId() !== productId) {
@@ -2417,7 +2418,7 @@ export class ProductEditor implements OnDestroy {
       this.supplierRowsState.set('ready');
     } catch {
       if (version !== this.supplierRowsVersion || this.supplierRowsProductId() !== productId) return;
-      this.supplierRowsState.set('error');
+      if (this.purchaseMode() !== 'rows') this.supplierRowsState.set('error');
     }
   }
 
@@ -2440,6 +2441,8 @@ export class ProductEditor implements OnDestroy {
     const nextPreferred = change.product.supplierId;
     const noteTyped = !!saved && (before.supplierNote ?? '') !== (saved.supplierNote ?? '');
     const rows = sortSupplierRows(change.rows);
+    /* A read still under way is older than this answer. */
+    ++this.supplierRowsVersion;
     this.supplierRows.set(rows);
     if (before.supplierId !== nextPreferred) {
       const drafts = { ...this.rowNoteDrafts() };
@@ -3018,6 +3021,7 @@ export class ProductEditor implements OnDestroy {
       }
       this.syncPriceStrategy(product);
       this.markClean();
+      this.showSeriesCategory();
     } catch (failure: unknown) {
       if (version !== this.productLoadVersion || Number(this.id()) !== productId) return;
       this.productLoadError.set(messageOf(failure, 'Controleer de verbinding en probeer opnieuw.'));
@@ -3056,9 +3060,10 @@ export class ProductEditor implements OnDestroy {
     }
     this.familyLoading.set(true);
     this.familyLoadError.set(false);
+    /* A listed series that disagrees with the product on the category may be old: then the server is asked. */
     let family = familyId === null
       ? null
-      : this.families().find((item) => item.id === familyId) ?? null;
+      : this.families().find((item) => item.id === familyId && item.categoryId === product.categoryId) ?? null;
 
     if (!family && familyId !== null) {
       try {
@@ -3072,6 +3077,16 @@ export class ProductEditor implements OnDestroy {
     if (version !== this.familyLoadVersion) return;
     if (!this.familyLoadError()) this.setFamilyDraft(family);
     this.familyLoading.set(false);
+    this.showSeriesCategory();
+  }
+
+  /** In a series the category is that of the series: the field shows it, also when the product's own row is behind. */
+  private showSeriesCategory(): void {
+    const family = this.family();
+    const product = this.draft();
+    if (family?.categoryId == null || family.id !== product.familyId
+        || product.categoryId !== this.savedDraft()?.categoryId) return;
+    this.patchSaved({ categoryId: family.categoryId });
   }
 
   retryFamily(): void {
@@ -3763,13 +3778,22 @@ export class ProductEditor implements OnDestroy {
     if (this.takingCode()) return;
     this.takingCode.set(true);
     try {
-      /* Only a look at the next free code; it leaves the list when this product is saved. */
-      const taken = await this.catalog.nextBarcode();
-      if (which === 'inner') this.patch({ barcodeInner: taken.code });
-      else if (which === 'outer') this.patch({ barcodeOuter: taken.code });
-      else this.patchPackaging({ barcode: taken.code });
-      void this.check(taken.code, which);
-      this.ui.toast(`${taken.code} klaargezet · verlaat de lijst bij Opslaan (${taken.remaining} vrij)`, 'ok');
+      /* Only a look: a code leaves the list when this product is saved, so one that was just put in another field here is
+         still in it. Two levels never share a code. */
+      const listed = await this.catalog.barcodePool();
+      const { barcodeInner, barcodeOuter, packaging } = this.draft();
+      const others = Object.entries({ inner: barcodeInner, outer: barcodeOuter, packaging: packaging?.barcode })
+        .filter(([level]) => level !== which).map(([, code]) => code?.trim());
+      const free = listed.filter((code) => !others.includes(code));
+      if (!free.length) {
+        this.ui.toast('Geen vrije EAN-codes meer in de lijst; voeg er eerst toe onder Instellingen', 'err');
+        return;
+      }
+      if (which === 'inner') this.patch({ barcodeInner: free[0] });
+      else if (which === 'outer') this.patch({ barcodeOuter: free[0] });
+      else this.patchPackaging({ barcode: free[0] });
+      void this.check(free[0], which);
+      this.ui.toast(`${free[0]} klaargezet · verlaat de lijst bij Opslaan (${free.length} vrij)`, 'ok');
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Geen code gekregen'), 'err');
     } finally {
@@ -4012,7 +4036,6 @@ export class ProductEditor implements OnDestroy {
     }
     this.settleOrderStep();
     const wasNew = this.isNew();
-    const rowsMode = this.purchaseMode();
     const queuedPhotoCount = this.photoManager()?.pendingCount() ?? 0;
     this.saveError.set(null);
     this.identityError = null;
@@ -4034,8 +4057,9 @@ export class ProductEditor implements OnDestroy {
         : await this.agreementEditor()?.flush(saved.id) ?? null;
       const rowNoteFailure = saved.id === null ? null : await this.saveRowNotes(saved.id);
       this.markClean();
-      /* Today's fields were saved: the server has made the product's own row by now. */
-      if (!wasNew && saved.id !== null && (rowsMode === 'legacy' || rowsMode === 'loading')) void this.loadSupplierRows(saved.id);
+      /* The server made the product's own row by now, or gave the Voorkeur's row a new version with its note:
+         the next price change is refused on the old one. */
+      if (!wasNew && saved.id !== null) void this.loadSupplierRows(saved.id);
       /* Colour, activity and membership shape the photo overview too. */
       this.photoRevision.update((revision) => revision + 1);
       const agreementRemaining = agreementResult?.remaining ?? 0;
@@ -4412,14 +4436,24 @@ export class ProductEditor implements OnDestroy {
     const desiredFamilyId = product.familyId ?? null;
     const familyChanged = desiredFamilyId !== this.savedProductFamilyId();
     const movesToFamily = familyChanged && desiredFamilyId !== null;
+    /* The server moves the whole series to the category it gets here; null keeps the series where it is. */
+    const keepsCategory = !familyChanged && desiredFamilyId !== null
+      && product.categoryId === this.savedDraft()?.categoryId && this.family()?.categoryId !== null;
     const updated = await this.catalog.updateProduct(product.id, {
       ...product,
+      categoryId: keepsCategory ? null : product.categoryId,
       /* Several suppliers: with rows the four purchase fields go as null (keep); the rows own them. */
       ...purchaseFieldsForPut(this.purchaseMode(), product),
       /* A non-null family move belongs in the same transaction as the product edits.
          Null on the ordinary PUT preserves the current family; unlink is explicit below. */
       familyId: movesToFamily ? desiredFamilyId : null,
     });
+    /* The next save of the series sends its category along, so the copy in this editor follows the answer. */
+    const follow = (family: ProductFamily | null) =>
+      family && family.id === desiredFamilyId && family.categoryId !== updated.categoryId
+        ? { ...family, categoryId: updated.categoryId } : family;
+    this.family.update(follow);
+    this.savedFamily.update(follow);
     if (!familyChanged || desiredFamilyId !== null) return updated;
     return this.catalog.assignProductFamily(product.id, null);
   }

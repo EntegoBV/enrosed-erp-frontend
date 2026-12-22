@@ -492,11 +492,6 @@ export class CatalogApi {
     return firstValueFrom(this.http.delete<void>(api(`/api/barcodes/pool/${code}`)));
   }
 
-  /** The next free code, to put in a form; it leaves the list when the product is saved. */
-  nextBarcode(): Promise<{ code: string; remaining: number }> {
-    return firstValueFrom(this.http.get<{ code: string; remaining: number }>(api('/api/barcodes/pool/next')));
-  }
-
   /** Print-ready EAN-13 PNG at 300 dpi. */
   barcodeImage(code: string): Promise<Blob> {
     return firstValueFrom(this.http.get(api(`/api/barcodes/${code}/image.png`), { responseType: 'blob' }));

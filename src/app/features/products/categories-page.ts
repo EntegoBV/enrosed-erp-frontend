@@ -303,21 +303,30 @@ export class CategoriesPage {
     await this.upload(category, event);
   }
 
-  /** Pictures that already live in the media library become this category's photos too. */
+  /**
+   * Pictures that already live in the media library become this category's photos too.
+   * Each is on the card as soon as it is stored: a later one can still be refused.
+   */
   async addFromLibrary(category: Category, assets: MediaAssetSummary[]): Promise<void> {
     this.libraryFor.set(null);
-    if (!assets.length || category.id === null) return;
-    await this.run(category, async () => {
-      let updated: Category = category;
+    if (!assets.length || category.id === null || this.busyId() !== null) return;
+    this.busyId.set(category.id);
+    let added = 0;
+    try {
       for (const asset of assets) {
         const blob = await this.media.download(asset.id);
         const file = new File([blob], asset.originalFilename || asset.name, { type: asset.contentType || blob.type });
-        updated = await this.catalog.uploadCategoryPhoto(category.id!, file);
+        this.showCategory(await this.catalog.uploadCategoryPhoto(category.id, file));
+        added++;
       }
-      return updated;
-    }, assets.length === 1 ? `Foto uit de bibliotheek toegevoegd aan ${category.name}`
-      : `${assets.length} foto’s uit de bibliotheek toegevoegd aan ${category.name}`,
-    'Foto uit de bibliotheek toevoegen mislukt');
+      this.ui.toast(assets.length === 1 ? `Foto uit de bibliotheek toegevoegd aan ${category.name}`
+        : `${assets.length} foto’s uit de bibliotheek toegevoegd aan ${category.name}`);
+    } catch (failure: unknown) {
+      const reason = messageOf(failure, 'Foto uit de bibliotheek toevoegen mislukt');
+      this.ui.toast(added ? `${added} van ${assets.length} foto’s toegevoegd. ${reason}` : reason, 'err');
+    } finally {
+      this.busyId.set(null);
+    }
   }
 
   async upload(category: Category, event: Event): Promise<void> {
@@ -380,13 +389,16 @@ export class CategoriesPage {
     if (this.busyId() !== null) return;
     this.busyId.set(category.id);
     try {
-      const updated = await action();
-      this.categories.update((list) => list.map((item) => (item.id === updated.id ? updated : item)));
+      this.showCategory(await action());
       this.ui.toast(done);
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, failed), 'err');
     } finally {
       this.busyId.set(null);
     }
+  }
+
+  private showCategory(updated: Category): void {
+    this.categories.update((list) => list.map((item) => (item.id === updated.id ? updated : item)));
   }
 }

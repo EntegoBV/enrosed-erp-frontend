@@ -31,13 +31,6 @@ export interface ValueRow {
   cost: number | null | undefined;
 }
 
-export interface StockValue {
-  /** Euros at landed cost, rounded to the cent. */
-  value: number;
-  /** Rows that hold stock but have no cost: they are not in the value. */
-  withoutCost: number;
-}
-
 /** Sales-unit equivalent for valuation only; the stock book keeps exact whole units and loose pieces. */
 export function stockUnitEquivalent(row: { quantity: number; loosePieces?: number; piecesPerUnit?: number }): number {
   const whole = Number.isFinite(row.quantity) ? row.quantity : 0;
@@ -49,19 +42,6 @@ export function stockUnitEquivalent(row: { quantity: number; loosePieces?: numbe
 /** Stock on hand without a landed cost: what "Zonder kostprijs" counts and its filter shows. */
 export function lacksCost(row: ValueRow): boolean {
   return stockUnitEquivalent(row) > 0 && !(row.cost != null && row.cost > 0);
-}
-
-/** Stock times landed cost; rows without a cost are counted apart, never valued at zero silently. */
-export function stockValue(rows: readonly ValueRow[]): StockValue {
-  let cents = 0;
-  let withoutCost = 0;
-  for (const row of rows) {
-    if (lacksCost(row)) { withoutCost += 1; continue; }
-    const quantity = stockUnitEquivalent(row);
-    if (!(quantity > 0)) continue;
-    cents += Math.round(quantity * row.cost! * 100);
-  }
-  return { value: cents / 100, withoutCost };
 }
 
 /**
@@ -89,13 +69,17 @@ export interface LevelLike {
   piecesPerUnit?: number;
 }
 
-/** The value at landed cost per location, for every location that holds stock. */
+/**
+ * The value at landed cost per location, for every location that holds stock.
+ * A level below zero takes its value off, so the locations add up to the
+ * value of all stock together.
+ */
 export function locationValues(levels: readonly LevelLike[], costOf: ReadonlyMap<number, number | null | undefined>): Map<number, number> {
   const cents = new Map<number, number>();
   for (const level of levels) {
     const cost = costOf.get(level.productId);
     const quantity = stockUnitEquivalent(level);
-    if (!(quantity > 0) || cost === null || cost === undefined || !(cost > 0)) continue;
+    if (!quantity || cost === null || cost === undefined || !(cost > 0)) continue;
     cents.set(level.locationId, (cents.get(level.locationId) ?? 0) + Math.round(quantity * cost * 100));
   }
   return new Map([...cents].map(([id, value]) => [id, value / 100]));
@@ -116,9 +100,10 @@ export function locationStock(
   const values = locationValues(own, costOf);
   const result = new Map<number, { products: number; value: number }>();
   for (const level of own) {
-    if (!(stockUnitEquivalent(level) > 0)) continue;
+    const quantity = stockUnitEquivalent(level);
+    if (!quantity) continue;
     const entry = result.get(level.locationId) ?? { products: 0, value: values.get(level.locationId) ?? 0 };
-    entry.products += 1;
+    if (quantity > 0) entry.products += 1;
     result.set(level.locationId, entry);
   }
   return result;

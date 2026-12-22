@@ -1,7 +1,7 @@
 import { SalesStockSheet } from './sales-stock-sheet';
 import { TemporaryStock } from './temporary-stock';
 import { salesStockGuide } from '../../core/api/sales-stock-guide';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, ViewEncapsulation, computed, effect, inject, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { Location, NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { CatalogApi } from '../../core/api/catalog-api';
@@ -31,7 +31,7 @@ import { stockCellEdit, undoAllowed, type BookingKind, type BookingLevel } from 
 import { StockBookingSheet, type StockBooked } from './stock-booking-sheet';
 import { StockMovementSource } from './stock-movement-source';
 import { looseStockText, stockAmountText, stockMovementDelta, stockMovementAfter } from './stock-quantity';
-import { knownValueSum, lacksCost, locationSplit, locationValues, stockValue } from './product-figures';
+import { knownValueSum, lacksCost, locationSplit, locationValues } from './product-figures';
 import { IncomingPill } from '../../shared/incoming-pill';
 import { brusselsToday, compareIncoming, incomingMap, incomingOrderCount, incomingSum, type Incoming } from '../../shared/product-incoming';
 import { matchesWords } from '../../shared/search-words';
@@ -45,8 +45,10 @@ interface StockRow {
   loosePieces: number;
   piecesPerUnit: number;
   total: number;
-  /** Euros at landed cost; null without a cost (or without stock). */
+  /** Euros at landed cost, on the phone those of the chosen location; null without a cost (or without stock). */
   value: number | null;
+  /** Phone: the figure at the chosen location, below zero too; null when nothing lies there. */
+  here: number | null;
 }
 
 /** A series and its variants, or a lone product on its own. */
@@ -61,6 +63,7 @@ interface StockGroup {
   loosePieces: number;
   total: number;
   value: number | null;
+  here: number | null;
   /** What is coming for the series: its colours together. */
   onway: Incoming | null;
   /** The unit word for the series' sums, only when every variant shares it. */
@@ -871,7 +874,16 @@ export class StockPage {
   readonly moveDelta = stockMovementDelta;
   readonly moveAfter = stockMovementAfter;
 
+  /** What decides which rows come first on the phone: while counting the levels of before, so a typed figure does not move its row. */
+  private readonly orderLevels = linkedSignal<{ levels: StockLevel[]; editing: boolean }, StockLevel[]>({
+    source: () => ({ levels: this.levels(), editing: this.editing() }),
+    computation: (now, previous) => (now.editing && previous ? previous.value : now.levels),
+  });
+
   readonly rows = computed<StockRow[]>(() => {
+    /* The desk has a column per location. The phone shows the chosen one, so its euros are of that place too. */
+    const place = this.desktop.active() ? null : this.view();
+    const orderLevels = this.orderLevels();
     return this.products().filter(product => product.active).map(product => {
       const levels = this.levels().filter(level => level.productId === product.id);
       const byLocation = new Map(levels.map(level => [level.locationId, level.quantity]));
@@ -880,15 +892,19 @@ export class StockPage {
       const loosePieces = levels.reduce((sum, level) => sum + (level.loosePieces ?? 0), 0);
       const piecesPerUnit = levels.find(level => (level.piecesPerUnit ?? 1) > 1)?.piecesPerUnit
         ?? (productSalesUnit(product).isDisplay ? productSalesUnit(product).piecesPerDisplay : 1) ?? 1;
-      const cost = product.landedCostEur;
-      const value = (total > 0 || loosePieces > 0) && cost !== null && cost > 0
-        ? stockValue([{ quantity: total, loosePieces, piecesPerUnit, cost }]).value : null;
-      return { product, byLocation, looseByLocation, total, loosePieces, piecesPerUnit, value };
+      const values = locationValues(levels, new Map([[product.id!, product.landedCostEur]]));
+      const value = place === null ? knownValueSum([...values.values()]) : values.get(place) ?? null;
+      const placed = orderLevels.find(level => level.productId === product.id && level.locationId === place);
+      const here = placed && (placed.quantity || placed.loosePieces) ? placed.quantity : null;
+      return { product, byLocation, looseByLocation, total, loosePieces, piecesPerUnit, value, here };
     });
   });
 
-  /** Waarde tegen kostprijs over every location (demo pieces with a cost included, N15). */
-  readonly totalValue = computed(() => stockValue(this.rows().map((row) => ({ quantity: row.total, loosePieces: row.loosePieces, piecesPerUnit: row.piecesPerUnit, cost: row.product.landedCostEur }))));
+  /** Waarde tegen kostprijs over every location (demo pieces with a cost included, N15): the locations added up; what has no cost is counted apart. */
+  readonly totalValue = computed(() => ({
+    value: knownValueSum([...this.valueByLocation().values()]) ?? 0,
+    withoutCost: this.rows().filter((row) => lacksCost({ quantity: row.total, loosePieces: row.loosePieces, piecesPerUnit: row.piecesPerUnit, cost: row.product.landedCostEur })).length,
+  }));
   readonly valueByLocation = computed(() => locationValues(this.levels().filter((level) => this.rows().some((row) => row.product.id === level.productId)),
     new Map(this.rows().map((row) => [row.product.id!, row.product.landedCostEur]))));
   readonly summaryLocations = computed(() => this.activeLocations().slice(0, 3));
@@ -1012,7 +1028,7 @@ export class StockPage {
       let group = byKey.get(key);
       if (!group) {
         group = { key, name: (product.familyId != null && this.familyNames().get(product.familyId)) || product.name,
-          photo: null, colours: [], rows: [], byLocation: new Map(), looseByLocation: new Map(), loosePieces: 0, total: 0, value: null, onway: null, unit: null, demo: true };
+          photo: null, colours: [], rows: [], byLocation: new Map(), looseByLocation: new Map(), loosePieces: 0, total: 0, value: null, here: null, onway: null, unit: null, demo: true };
         byKey.set(key, group);
       }
       group.rows.push(row);
@@ -1024,6 +1040,7 @@ export class StockPage {
       group.loosePieces += row.loosePieces;
       group.total += row.total;
       if (row.value !== null) group.value = Math.round(((group.value ?? 0) + row.value) * 100) / 100;
+      if (row.here !== null) group.here = (group.here ?? 0) + row.here;
       group.demo = group.demo && !!product.demo;
     }
     const groups = [...byKey.values()];
@@ -1040,6 +1057,11 @@ export class StockPage {
     return a.localeCompare(b, 'nl', { numeric: true, sensitivity: 'base' });
   }
 
+  /** With a location chosen on the phone what lies there comes first, by its figure; the rest keeps its order. */
+  private compareHere(a: StockRow | StockGroup, b: StockRow | StockGroup): number {
+    return (b.here ?? Number.MIN_SAFE_INTEGER) - (a.here ?? Number.MIN_SAFE_INTEGER);
+  }
+
   private compareRows(a: StockRow, b: StockRow): number {
     const tier = (row: StockRow) => row.product.demo ? 3 : (row.total > 0 || row.loosePieces > 0) ? 0 : this.incomingFor(row.product.id) ? 1 : 2;
     /* Only what is coming, in the standard order: the first arrival on top. */
@@ -1054,7 +1076,7 @@ export class StockPage {
       case 'VALUE_DESC': return (b.value ?? -1) - (a.value ?? -1) || this.byName(a.product.name, b.product.name);
       case 'VALUE_ASC': return (a.value ?? Infinity) - (b.value ?? Infinity) || this.byName(a.product.name, b.product.name);
       case 'EXPECTED': return compareIncoming(this.incomingFor(a.product.id), this.incomingFor(b.product.id)) || this.byName(a.product.name, b.product.name);
-      default: return tier(a) - tier(b) || b.total - a.total || this.byName(a.product.name, b.product.name);
+      default: return this.compareHere(a, b) || tier(a) - tier(b) || b.total - a.total || this.byName(a.product.name, b.product.name);
     }
   }
 
@@ -1070,7 +1092,7 @@ export class StockPage {
       case 'VALUE_DESC': return (b.value ?? -1) - (a.value ?? -1) || this.byName(a.name, b.name);
       case 'VALUE_ASC': return (a.value ?? Infinity) - (b.value ?? Infinity) || this.byName(a.name, b.name);
       case 'EXPECTED': return compareIncoming(a.onway, b.onway) || this.byName(a.name, b.name);
-      default: return tier(a) - tier(b) || b.total - a.total || this.byName(a.name, b.name);
+      default: return this.compareHere(a, b) || tier(a) - tier(b) || b.total - a.total || this.byName(a.name, b.name);
     }
   }
 
@@ -1104,9 +1126,11 @@ export class StockPage {
   });
 
   /** A filtered list has no category headers. Fill both pages in reading
-   * order, never splitting a family header from its expanded variants. */
+   * order, never splitting a family header from its expanded variants. The
+   * categories that hold something at the chosen location come first. */
   protected readonly phoneSections = computed(() => {
-    const sections = this.sections();
+    const here = (section: StockSection) => Number(section.groups.some((group) => group.here !== null));
+    const sections = [...this.sections()].sort((a, b) => here(b) - here(a));
     const single = sections[0];
     if (!this.duoSide() || sections.length !== 1 || single.name !== null || single.groups.length < 2) return sections;
     const middle = Math.ceil(single.groups.length / 2);

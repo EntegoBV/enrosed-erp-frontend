@@ -20,6 +20,7 @@ import { isRevisionConflict, messageOf } from '../../core/api/errors';
 import type { Category, Product, ProductFamily } from '../../core/api/models';
 import { HasUnsavedChanges } from '../../core/guards/unsaved-changes.guard';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
+import { capsuleLabel, screenLabel } from '../../core/platform/return-label';
 import { Icon } from '../../shared/icon';
 import { IosNav } from '../../shared/ios-nav';
 import { LoadError } from '../../shared/load-error';
@@ -243,7 +244,7 @@ interface CategoryRow {
       }
     } @else {
       <div class="ios-page ws-ios ws-cat-ios">
-        <app-ios-nav title="Categorieën" [subtitle]="store.categories() ? countLine() : null" backLabel="Overzicht" backUrl="/website" backAriaLabel="Terug naar Overzicht">
+        <app-ios-nav title="Categorieën" [subtitle]="store.categories() ? countLine() : null" [backLabel]="back.label" [backUrl]="back.url" [backAriaLabel]="'Terug naar ' + back.name">
           @if (rows().length > 1) {
             <button trail class="ios-capsule" type="button" (click)="reorderMode.set(!reorderMode())">{{ reorderMode() ? 'Klaar' : 'Volgorde' }}</button>
           }
@@ -353,6 +354,13 @@ export class WebsiteCategoriesPage implements HasUnsavedChanges {
     }, WEBSITE_LANGUAGE_ORDER);
   })();
   private deepLinkOpened = false;
+  /** Phone: the page that sent the user here for a missing text (`?returnTo=`, Catalogus PDF), else Overzicht. */
+  readonly back = (() => {
+    const path = this.route.snapshot.queryParamMap.get('returnTo')?.trim() ?? '';
+    const url = path.startsWith('/') && !path.startsWith('//') ? path : '/website';
+    const name = url === '/website' ? 'Overzicht' : screenLabel(url) || 'Terug';
+    return { url, name, label: capsuleLabel(name) };
+  })();
 
   readonly products = signal<Product[] | null>(null);
   readonly productsLoading = signal(false);

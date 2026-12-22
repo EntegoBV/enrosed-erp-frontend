@@ -1300,9 +1300,22 @@ export class ContentTranslationWorkspace {
     }
   }
 
-  async reloadSelected(): Promise<void> {
+  reloadSelected(): void {
     const group = this.draft();
     if (!group || this.busy()) return;
+    if (!this.dirty()) {
+      void this.loadLatest(group);
+      return;
+    }
+    this.ui.confirm({
+      title: 'Laatste versie laden',
+      message: 'Je niet-opgeslagen wijzigingen worden vervangen door de laatste versie.',
+      confirmLabel: 'Laatste versie laden',
+      danger: true,
+    }, () => void this.loadLatest(group));
+  }
+
+  private async loadLatest(group: ContentTranslationGroup): Promise<void> {
     this.loading.set(true);
     try {
       const latest = await this.catalog.contentTranslation(group.scope, group.key);
@@ -1458,11 +1471,11 @@ export class ContentTranslationWorkspace {
     target.focus({ preventScroll: true });
   }
 
+  /** In its own place: the list follows this order, so the next text stays the next one. */
   private replaceGroup(group: ContentTranslationGroup): void {
-    this.groups.update((groups) => [
-      ...groups.filter((item) => item.scope !== group.scope || item.key !== group.key),
-      group,
-    ]);
+    const same = (item: ContentTranslationGroup) => item.scope === group.scope && item.key === group.key;
+    this.groups.update((groups) => groups.some(same)
+      ? groups.map((item) => same(item) ? group : item) : [...groups, group]);
   }
 
   private missingLanguages(group: ContentTranslationGroup): LanguageCode[] {
