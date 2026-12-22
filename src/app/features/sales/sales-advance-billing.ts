@@ -80,8 +80,10 @@ export function advanceBaseExcl(view: Pick<SalesOrderView, 'priced'> | null | un
   return round2(Math.max(0, finite(view?.priced?.totals?.total)));
 }
 
+/** What the live advances bill together, each minus its issued credit notes and never below zero, as the server counts it. */
 export function advancedExcl(view: Pick<SalesOrderView, 'advanceInvoices'> | null | undefined): number {
-  return round2(liveAdvances(view).reduce((sum, advance) => sum + finite(advance.amountExclEur), 0));
+  return round2(liveAdvances(view).reduce((sum, advance) =>
+    sum + Math.max(0, finite(advance.amountExclEur) - Math.abs(finite(advance.creditedExclEur))), 0));
 }
 
 /** What is still to be invoiced as an advance or on the slotfactuur. */
@@ -142,6 +144,9 @@ export function advancePreview(view: SalesOrderView | null | undefined, choice: 
     if (pct > 100) return fail('Een voorschot is hoogstens 100 % van de offerte.');
     if (Math.abs(pct * 10000 - Math.round(pct * 10000)) > 1e-6) return fail('Een percentage heeft hoogstens vier decimalen.');
     excl = round2(base * pct / 100);
+    /* Each percentage rounds on its own: one that passes the rest by that rounding only takes the rest, as the server does. */
+    const slack = 0.005 * (liveAdvances(view).filter((advance) => advance.percentage != null).length + 1);
+    if (remaining > 0 && excl > remaining && excl - remaining <= slack + 1e-6) excl = remaining;
     request = { percentage: pct, dueDate: due };
   } else {
     const amount = choice.amountEur;
@@ -171,10 +176,14 @@ export interface AdvancePaymentState {
   paidOn: string | null;
 }
 
-/** The pill of one advance on the quote: 'Betaald op dd/mm/jjjj', 'Deels betaald', 'Open' or the concept state. */
-export function advancePaymentState(advance: Pick<SalesAdvanceInvoice, 'status' | 'receivedEur' | 'remainingEur' | 'paidAt' | 'receipts'>): AdvancePaymentState {
+/** The pill of one advance on the quote: 'Betaald op dd/mm/jjjj', 'Deels betaald', 'Open', 'Gecrediteerd' or the concept state. */
+export function advancePaymentState(advance: Pick<SalesAdvanceInvoice,
+  'status' | 'amountExclEur' | 'creditedExclEur' | 'receivedEur' | 'remainingEur' | 'paidAt' | 'receipts'>): AdvancePaymentState {
   if (advance.status === 'CONCEPT') return { label: 'Concept · nog niet uitgereikt', cls: 'neutral', paidOn: null };
   if (DEAD.has(advance.status)) return { label: 'Geannuleerd', cls: 'neutral', paidOn: null };
+  /* Fully credited: the credit notes took the whole claim back, whatever was paid (as statusOf in quote-status.ts). */
+  const amount = finite(advance.amountExclEur);
+  if (amount > 0 && Math.abs(finite(advance.creditedExclEur)) >= amount - 0.005) return { label: 'Gecrediteerd', cls: 'neutral', paidOn: null };
   const received = finite(advance.receivedEur), remaining = finite(advance.remainingEur);
   if ((received > 0 || advance.status === 'BETAALD') && remaining <= 0.005) {
     const paidOn = lastReceiptDate(advance.receipts) ?? (advance.paidAt ? advance.paidAt.slice(0, 10) : null);
@@ -232,7 +241,8 @@ export function finalInvoicePlan(view: SalesOrderView | null | undefined): Final
   const balanceExclEur = round2(advanceBaseExcl(view) - deductedExclEur);
   return {
     advances, deductions,
-    blocking: concept ? `Reik eerst voorschotfactuur ${concept.number} uit of verwijder ze.` : null,
+    /* A concept invoice has no number yet. */
+    blocking: concept ? `Reik eerst ${concept.number ? `voorschotfactuur ${concept.number}` : 'de conceptvoorschotfactuur'} uit of verwijder ze.` : null,
     deductedExclEur, balanceExclEur, negative: balanceExclEur < 0, creditsKnown,
   };
 }
@@ -243,10 +253,11 @@ export function finalInvoiceConfirmLines(view: SalesOrderView): string[] {
   if (!plan) return [];
   const rows = plan.advances.map((advance) => {
     const state = advancePaymentState(advance).label.toLowerCase();
-    if (advance.status === 'CONCEPT') return `${advance.number} · ${euroText(advance.amountExclEur)} excl. btw · ${state}`;
+    const number = salesNumber({ number: advance.number, docType: 'FACTUUR' });
+    if (advance.status === 'CONCEPT') return `${number} · ${euroText(advance.amountExclEur)} excl. btw · ${state}`;
     const row = plan.deductions.find((item) => item.advance.id === advance.id);
-    if (!row) return `${advance.number} · volledig gecrediteerd · wordt niet afgetrokken`;
-    return `${advance.number} · ${euroText(row.netExclEur)} excl. btw${row.creditedExclEur > 0 ? ' na creditnota' : ''} · ${state}`;
+    if (!row) return `${number} · volledig gecrediteerd · wordt niet afgetrokken`;
+    return `${number} · ${euroText(row.netExclEur)} excl. btw${row.creditedExclEur > 0 ? ' na creditnota' : ''} · ${state}`;
   });
   return [
     'De slotfactuur neemt de volledige offerte over en trekt deze voorschotfacturen af:',

@@ -512,12 +512,12 @@ export function containerHint(entry: SalesContainerGroup, receivableOf: (row: Sa
  * The Document column's sub: 'Verkoopfactuur · 18/10/2026 · uit ENR-2026-0041'.
  * The linked documents are text here; the row menu opens them (no link inside the row link).
  */
-export function documentSub(parts: { kind: string; date: string | null | undefined; sourceQuote?: string | null; invoicedAs?: string | null;
+export function documentSub(parts: { kind: string; date: string | null | undefined; sourceQuote?: string | null; invoiced?: string | null;
   creditedInvoice?: string | null; creditReason?: string | null }): string {
   return [
     parts.kind, day(parts.date),
     parts.sourceQuote ? `uit ${parts.sourceQuote}` : null,
-    parts.invoicedAs ? `factuur ${parts.invoicedAs}` : null,
+    parts.invoiced,
     parts.creditedInvoice ? `op ${parts.creditedInvoice}` : null,
     parts.creditedInvoice && parts.creditReason ? parts.creditReason : null,
   ].filter(Boolean).join(' · ');

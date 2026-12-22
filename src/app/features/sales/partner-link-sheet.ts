@@ -5,6 +5,7 @@ import { PurchaseOrderView, SalesOrder, SalesOrderView, Supplier } from '../../c
 import { SalesApi } from '../../core/api/sales-api';
 import { SourcingApi } from '../../core/api/sourcing-api';
 import { DateNlPipe, EurPipe } from '../../shared/pipes';
+import { salesNumber } from '../../shared/sales-number';
 import { Sheet, Ui } from '../../shared/ui';
 
 /**
@@ -144,7 +145,7 @@ export class PartnerLinkSheet {
         purpose: this.partner() ? 'PARTNER_ADVANCE' : 'STANDARD',
         paymentPlan: 'FULL',
       });
-      this.ui.toast(`${view.order.number} gekoppeld aan ${container.order.alias || container.order.number}`, 'ok');
+      this.ui.toast(`${salesNumber(view.order)} gekoppeld aan ${container.order.alias || container.order.number}`, 'ok');
       this.linked.emit(view);
       this.closed.emit();
     } catch (failure: unknown) {

@@ -6,6 +6,7 @@ import type { Country, PricedLine, SalesOrderView } from '../../core/api/models'
 import { Icon } from '../../shared/icon';
 import type { RegisterPreview } from '../../shared/order-register';
 import { CbmPipe, DateNlPipe, EurPipe, NumPipe, WeekNlPipe } from '../../shared/pipes';
+import { QuantityPipe } from '../../shared/quantity.pipe';
 import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { carrierNoun, carrierWords } from './pallet-calculator-model';
 import { shippedPallets } from './pallet-stack';
@@ -25,7 +26,7 @@ import { isServiceTreatment } from './sales-vat-choice-state';
 @Component({
   selector: 'app-sales-list-preview',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, AuthImage, Icon, Segmented, CbmPipe, DateNlPipe, EurPipe, NumPipe, WeekNlPipe],
+  imports: [RouterLink, AuthImage, Icon, Segmented, CbmPipe, DateNlPipe, EurPipe, NumPipe, QuantityPipe, WeekNlPipe],
   host: { role: 'complementary', 'aria-label': 'Verkoopdossier' },
   template: `
     @let data = row();
@@ -68,7 +69,7 @@ import { isServiceTreatment } from './sales-vat-choice-state';
               </div>
             }
             @for (line of data.priced.extraLines ?? []; track $index) {
-              <div class="fact"><span>{{ line.description }}<small>{{ line.quantity | num }} × {{ line.unitPrice | eur: 2 }}</small></span>
+              <div class="fact"><span>{{ line.description }}<small>{{ line.quantity | quantity }} × {{ line.unitPrice | eur: 2 }}</small></span>
                 <b>{{ line.total | eur: 2 }}</b></div>
             }
             @if (!data.priced.lines.length && !data.priced.extraLines?.length) { <p>Nog geen regels toegevoegd.</p> }

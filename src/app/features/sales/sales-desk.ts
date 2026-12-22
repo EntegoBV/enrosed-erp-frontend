@@ -160,7 +160,7 @@ interface JourneyStep {
           <button class="btn btn--primary btn--sm" type="button" [disabled]="busy()" (click)="duplicate()">Nieuwe kopie</button>
         } @else if (!isClaimDoc() && data.order.status === 'GEACCEPTEERD') {
           <button class="btn btn--primary btn--sm" type="button" [disabled]="invoiceBusy() || dirty() || saving()" (click)="makeInvoice(data)">
-            {{ advanceAgreement() ? 'Voorschotfacturen beheren' : data.invoicedAs ? 'Naar factuur ' + data.invoicedAs : invoiceBusy() ? 'Factuur maken…' : invoiceActionLabel(data, 'Factuur maken zonder versturen') }}
+            {{ advanceAgreement() ? 'Voorschotfacturen beheren' : data.invoicedAsId ? 'Naar ' + (data.invoicedAs ? 'factuur ' + data.invoicedAs : 'conceptfactuur') : invoiceBusy() ? 'Factuur maken…' : invoiceActionLabel(data, 'Factuur maken zonder versturen') }}
           </button>
         }
       </app-page-header>
@@ -188,8 +188,8 @@ interface JourneyStep {
               @if (data.order.sourceQuoteId && data.sourceQuoteNumber) {
                 <p class="desk-hero__meta"><a class="desk-hero__link" [routerLink]="['/sales', data.order.sourceQuoteId]">Uit offerte {{ data.sourceQuoteNumber }} ›</a></p>
               }
-              @if (data.invoicedAs && data.invoicedAsId) {
-                <p class="desk-hero__meta"><a class="desk-hero__link" [routerLink]="['/sales', data.invoicedAsId]">{{ data.invoiceStatus === 'CONCEPT' ? 'Factuur in concept' : 'Factuur' }} {{ data.invoicedAs }} ›</a></p>
+              @if (data.invoicedAsId) {
+                <p class="desk-hero__meta"><a class="desk-hero__link" [routerLink]="['/sales', data.invoicedAsId]">{{ !data.invoicedAs ? 'Conceptfactuur' : (data.invoiceStatus === 'CONCEPT' ? 'Factuur in concept ' : 'Factuur ') + data.invoicedAs }} ›</a></p>
               }
             </div>
             <div class="desk-status" role="group" aria-label="Voortgang van het document">
@@ -591,7 +591,7 @@ interface JourneyStep {
                                   <span class="desk-product__note is-warn"><span role="status">{{ lineStepNotice(line.productId) }}: wordt {{ to | num }} {{ lineUnit(line.productId).short }}</span>@if (canKeepPieces(line.productId)) { <button class="desk-product__link desk-keep" type="button" [attr.data-per-piece-line]="line.productId" (click)="setLinePerPiece(line.productId, true)">{{ currentQuantity(line.productId) | num }} houden</button> }</span>
                                 }
                                 @if (line.nextTierAtQuantity) {
-                                  <span>nog {{ line.nextTierAtQuantity - line.quantity | num }} {{ lineUnit(line.productId).short }} voor {{ line.nextTierPercent | pct: 0 }}</span>
+                                  <span>nog {{ line.nextTierAtQuantity - line.quantity | num }} {{ lineUnit(line.productId).short }} voor {{ line.nextTierPercent | pct: 1 }}</span>
                                 }
                                 }
                               </div>
@@ -1070,7 +1070,7 @@ interface JourneyStep {
                         <div class="desk-chain__row"><i>−</i><span>Kortingen op regels <small>staffel en extra</small></span><b>{{ data.priced.totals.lineDiscountTotal | eur }}</b></div>
                       }
                       @if (data.priced.totals.orderDiscountAmount) {
-                        <div class="desk-chain__row"><i>−</i><span>Orderkorting <small>{{ data.priced.totals.orderDiscountPercent | pct: 0 }}</small></span><b>{{ data.priced.totals.orderDiscountAmount | eur }}</b></div>
+                        <div class="desk-chain__row"><i>−</i><span>Orderkorting <small>{{ data.priced.totals.orderDiscountPercent | pct: 1 }}</small></span><b>{{ data.priced.totals.orderDiscountAmount | eur }}</b></div>
                       }
                       @if (data.priced.totals.extraDiscountAmount) {
                         <div class="desk-chain__row"><i>−</i><span>{{ data.order.extraDiscountLabel || 'Extra korting' }} <small>{{ data.order.extraDiscountPct | pct: 1 }}</small></span><b>{{ data.priced.totals.extraDiscountAmount | eur }}</b></div>
@@ -1420,9 +1420,11 @@ interface JourneyStep {
                 <small>
                   @if (isWebOrder() && !customerEmail()) { De klantgegevens hebben geen e-mailadres: er vertrekt geen mail. De klant ziet de annulering onder Mijn bestellingen. }
                   @else if (isWebOrder()) { De klant krijgt in zijn eigen taal een mail dat de bestelling geannuleerd is. }
-                  @else if (!customerEmail()) { De klant heeft geen e-mailadres; de offertepagina toont wel dat ze geannuleerd is. }
-                  @else if (data.order.sentAt) { Naar {{ customerEmail() }}, met de link naar de offertepagina, waar ze als geannuleerd staat. }
-                  @else { De klant krijgt in zijn eigen taal een mail dat de aanvraag geannuleerd is, met een knop om een nieuwe aanvraag te starten. }
+                  @else if (!customerEmail() && customerHasQuote(data.order)) { De klant heeft geen e-mailadres; de offertepagina toont wel dat ze geannuleerd is. }
+                  @else if (!customerEmail()) { De klant heeft geen e-mailadres: er vertrekt geen mail. }
+                  @else if (websiteRequest(data.order) && !data.order.sentAt) { De klant krijgt in zijn eigen taal een mail dat de aanvraag geannuleerd is, met een knop om een nieuwe aanvraag te starten. }
+                  @else if (customerHasQuote(data.order) && data.order.status !== 'CONCEPT') { Naar {{ customerEmail() }}, met de link naar de offertepagina, waar ze als geannuleerd staat. }
+                  @else { Naar {{ customerEmail() }}, in de taal van de klant: de offerte is geannuleerd. }
                 </small>
               </span>
               <input class="switch-row__input" type="checkbox" role="switch" [attr.aria-checked]="cancelNotify()"
@@ -1811,7 +1813,7 @@ export class SalesDesk extends SalesEditor {
     }
     /* An invoice made from the quote closes its journey: every step done, the invoice last;
        while that invoice is still a draft the last step waits. */
-    if (this.view()?.invoicedAs) {
+    if (this.view()?.invoicedAsId) {
       const draft = this.view()?.invoiceStatus === 'CONCEPT';
       return [
         { label: 'Concept', state: 'done' }, { label: 'Verzonden', state: 'done' },

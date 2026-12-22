@@ -2113,7 +2113,7 @@ export class SalesList {
     const credit = isCreditNote(row.order);
     return documentSub({ kind: this.documentLabelOf(row), date: row.order.orderDate,
       sourceQuote: row.order.sourceQuoteId ? row.sourceQuoteNumber : null,
-      invoicedAs: row.invoicedAsId ? row.invoicedAs : null,
+      invoiced: row.invoicedAsId ? (row.invoicedAs ? `factuur ${row.invoicedAs}` : 'conceptfactuur') : null,
       creditedInvoice: credit ? row.creditedInvoiceNumber : null,
       creditReason: credit ? this.creditReason(row) : null });
   }
@@ -2204,7 +2204,7 @@ export class SalesList {
     const tasks = this.desktop.active() ? 0 : this.rowAttention(row).length;
     items.push({ id: 'preview', label: 'Voorvertoning', iconName: 'eye', hint: tasks > 1 ? 'Bekijk alle ' + tasks + ' acties' : undefined });
     if (order.sourceQuoteId && row.sourceQuoteNumber) items.push({ id: 'quote', label: `Naar offerte ${row.sourceQuoteNumber}`, iconName: 'document' });
-    if (row.invoicedAsId && row.invoicedAs) items.push({ id: 'invoice', label: `Naar factuur ${row.invoicedAs}`, iconName: 'receipt' });
+    if (row.invoicedAsId) items.push({ id: 'invoice', label: row.invoicedAs ? `Naar factuur ${row.invoicedAs}` : 'Naar conceptfactuur', iconName: 'receipt' });
     if (credit && row.creditedInvoiceId && row.creditedInvoiceNumber) {
       items.push({ id: 'credited', label: `Naar factuur ${row.creditedInvoiceNumber}`, iconName: 'receipt', hint: this.creditReason(row) });
     }

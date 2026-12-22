@@ -256,15 +256,23 @@ export const STATUS_LABEL: Record<QuoteStatus, string> = {
 };
 
 /**
+ * The customer on this quote received it: a sending makes the key of its page, and another customer on the quote drops
+ * that key. The mail about a cancellation carries the page only while the quote is not back on concept.
+ */
+export function customerHasQuote(order: Pick<SalesOrder, 'sentAt' | 'portalToken'> | null | undefined): boolean {
+  return !!order?.sentAt && !!order.portalToken;
+}
+
+/**
  * What a document's status reads as on screen. A quote that already has an
  * invoice is past its own statuses: it reads "Gefactureerd", whatever the
  * quote status still says.
  */
-export function statusOf(view: { order: Pick<SalesOrder, 'status' | 'docType'>; invoicedAs?: string | null; invoiceStatus?: QuoteStatus | null;
+export function statusOf(view: { order: Pick<SalesOrder, 'status' | 'docType'>; invoicedAs?: string | null; invoicedAsId?: number | null; invoiceStatus?: QuoteStatus | null;
   paymentSummary?: (Pick<SalesPaymentSummary, 'status'> & Partial<Pick<SalesPaymentSummary, 'creditEur' | 'invoiceTotalEur'>>) | null; creditedEur?: number }): { label: string; cls: string } {
   if (view.order.docType === 'CREDITNOTA') return creditNoteStatus(view);
-  if (view.invoicedAs && view.order.docType !== 'FACTUUR') {
-    /* A draft invoice is not an invoice yet: the quote waits for it to go out. */
+  if ((view.invoicedAsId || view.invoicedAs) && view.order.docType !== 'FACTUUR') {
+    /* A draft invoice is not an invoice yet and has no number: the quote waits for it to go out. */
     return view.invoiceStatus === 'CONCEPT' ? { label: 'Factuur in concept', cls: 'gold' } : { label: 'Gefactureerd', cls: 'ok' };
   }
   // A payment summary also exists for drafts. It never proves that an invoice was issued.

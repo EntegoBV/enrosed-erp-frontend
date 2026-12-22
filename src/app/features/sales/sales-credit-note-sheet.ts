@@ -10,6 +10,7 @@ import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { EurPipe, NumPipe, centUp, hasSubCents } from '../../shared/pipes';
 import { Skeleton } from '../../shared/skeleton';
 import { Sheet, Ui } from '../../shared/ui';
+import { parseCount } from '../products/stock-booking';
 import { CREDIT_REASON_CHOICES, creditDraftTotals, creditFreightLeft, creditReasonLabel, creditRequestFrom, euro, partnerCreditPrefill } from './sales-credit-note';
 import { salesNumber } from '../../shared/sales-number';
 
@@ -26,6 +27,8 @@ interface SheetLine {
   /** invoiced − already credited on other live credit notes. */
   max: number;
   quantity: number;
+  /** What stands under Crediteren is no whole count ('12,5'): it counts as nothing and the button waits. */
+  unread: boolean;
   unitPriceEur: number;
   amountEur: number;
 }
@@ -133,12 +136,14 @@ const round4 = (value: number): number => Math.round(value * 10000) / 10000;
                       <div class="cn-stepper">
                         <button type="button" class="cn-stepper__btn" [disabled]="busy() || line.quantity <= 0" [attr.aria-label]="line.productName + ' één minder'"
                                 (click)="step(line.productId, -1)" (pointerdown)="holdStart(line.productId, -1)" (pointerup)="holdStop()" (pointerleave)="holdStop()" (pointercancel)="holdStop()">−</button>
-                        <input class="input cn-stepper__input" type="number" inputmode="numeric" min="0" [max]="line.max" step="1" [attr.aria-label]="'Crediteren ' + line.productName"
-                               [disabled]="busy() || line.max <= 0" [ngModel]="line.quantity" (ngModelChange)="setQuantity(line.productId, $event)" />
+                        <input class="input cn-stepper__input" type="text" inputmode="numeric" autocomplete="off" [attr.aria-label]="'Crediteren ' + line.productName" [attr.aria-invalid]="line.unread || null"
+                               [disabled]="busy() || line.max <= 0" [ngModel]="quantityText()[line.productId] ?? line.quantity" (ngModelChange)="setQuantity(line.productId, $event)"
+                               (focus)="quantityFocus.set(line.productId)" (blur)="quantityBlur(line.productId)" />
                         <button type="button" class="cn-stepper__btn" [disabled]="busy() || line.quantity >= line.max" [attr.aria-label]="line.productName + ' één meer'"
                                 (click)="step(line.productId, 1)" (pointerdown)="holdStart(line.productId, 1)" (pointerup)="holdStop()" (pointerleave)="holdStop()" (pointercancel)="holdStop()">+</button>
                       </div>
                       <button type="button" class="cn-all" [disabled]="busy() || line.max <= 0 || line.quantity >= line.max" (click)="setQuantity(line.productId, line.max)">{{ line.max <= 0 ? 'volledig gecrediteerd' : 'alles' }}</button>
+                      @if (line.unread && quantityFocus() !== line.productId) { <em class="cn-line__error" style="grid-area:2/1" role="alert">Vul een geheel aantal in.</em> }
                     </div>
                     <div class="cn-line__price" role="cell">
                       <small>prijs/st</small>
@@ -251,6 +256,9 @@ export class SalesCreditNoteSheet {
   readonly existingNotes = signal<string[]>([]);
   readonly reason = signal<CreditReason>('OTHER');
   readonly quantities = signal<Record<number, number>>({});
+  /** The counts as typed, by product, until the field is left; one that cannot be read stays. */
+  readonly quantityText = signal<Record<number, string | undefined>>({});
+  readonly quantityFocus = signal<number | null>(null);
   readonly prices = signal<Record<number, number>>({});
   /** Prices typed above the invoiced price, by product: the draft keeps the cap, the field says so until it is left. */
   readonly priceOver = signal<Record<number, number>>({});
@@ -281,8 +289,9 @@ export class SalesCreditNoteSheet {
   readonly lines = computed<SheetLine[]>(() => (this.proposal()?.lines ?? []).map((line) => {
     const max = Math.max(0, line.invoicedQuantity - line.alreadyCreditedQuantity);
     const quantity = Math.min(max, Math.max(0, this.quantities()[line.productId] ?? 0));
+    const typed = this.quantityText()[line.productId]?.trim();
     const unitPriceEur = this.priceEditable() ? (this.prices()[line.productId] ?? line.netUnitPriceEur) : line.netUnitPriceEur;
-    return { ...line, max, quantity, unitPriceEur, amountEur: round2(quantity * unitPriceEur) };
+    return { ...line, max, quantity, unread: !!typed && parseCount(typed) === null, unitPriceEur, amountEur: round2(quantity * unitPriceEur) };
   }));
   readonly freightLeft = computed(() => creditFreightLeft(this.proposal()));
   readonly freightOver = computed(() => this.creditFreight() && (this.freightTyped() ?? 0) > this.freightLeft() + 0.004);
@@ -292,7 +301,7 @@ export class SalesCreditNoteSheet {
     const freight = this.freightCounted();
     return creditDraftTotals(this.advanceMode() ? [] : this.lines(), this.amounts().map((row) => ({ amountEur: row.amountEur ?? 0 })), freight, p?.vatRatePct ?? 0, p?.vatExempt ?? true);
   });
-  readonly canSubmit = computed(() => !!this.proposal() && !this.busy() && !this.loading() && this.totals().count > 0);
+  readonly canSubmit = computed(() => !!this.proposal() && !this.busy() && !this.loading() && this.totals().count > 0 && !this.lines().some((line) => line.unread));
   /** The VAT of the chosen advance: its credit note follows it. */
   readonly proposalVatPct = computed(() => { const p = this.proposal(); return !p || p.vatExempt || !(p.vatRatePct > 0) ? 0 : p.vatRatePct; });
   /** The partner's share after receipt on the chosen advance: what the amount field starts with. */
@@ -394,6 +403,7 @@ export class SalesCreditNoteSheet {
     const advance = proposal.purpose === 'PARTNER_ADVANCE';
     this.reason.set(advance ? 'PARTNER_SHORTFALL' : proposal.suggestedReason);
     this.quantities.set(Object.fromEntries(proposal.lines.map((line) => [line.productId, Math.max(0, line.suggestedQuantity - line.alreadyCreditedQuantity)])));
+    this.quantityText.set({});
     this.prices.set(Object.fromEntries(proposal.lines.map((line) => [line.productId, line.netUnitPriceEur])));
     this.priceOver.set({});
     this.toggleFreight(false);
@@ -434,10 +444,20 @@ export class SalesCreditNoteSheet {
   setQuantity(productId: number, raw: number | string | null): void {
     const line = this.lines().find((item) => item.productId === productId);
     if (!line) return;
-    const wanted = raw === null || raw === '' ? 0 : Math.round(Number(raw));
-    const quantity = Number.isFinite(wanted) ? Math.min(line.max, Math.max(0, wanted)) : 0;
+    const wanted = parseCount(raw) ?? 0;
+    const quantity = Math.min(line.max, wanted);
     this.quantities.update((map) => ({ ...map, [productId]: quantity }));
+    /* A typed text stands as it is ('1.2' can become '1.200') up to the maximum; − + and 'alles' show the count itself. */
+    this.quantityText.update((map) => ({ ...map, [productId]: typeof raw !== 'string' ? undefined : wanted > line.max ? String(quantity) : raw }));
     this.submitError.set('');
+  }
+
+  /** Leaving the field shows the count that counts; what cannot be read stays, with the reason under it. */
+  quantityBlur(productId: number): void {
+    /* A moment later: the reason moves − + and 'alles', and the press that left the field has to land first. */
+    setTimeout(() => this.quantityFocus.update((id) => (id === productId ? null : id)), 250);
+    if (this.lines().some((line) => line.productId === productId && line.unread)) return;
+    this.quantityText.update((map) => ({ ...map, [productId]: undefined }));
   }
 
   step(productId: number, delta: number): void {

@@ -9,7 +9,7 @@ import { plannerLines, plannerSpec, type PlannerLine } from './shipping-planner-
  * prints and where they come from, how a kept record compares with the order, and the words the pakbon sheet shows.
  * A laadindeling is a record of what was loaded, apart from the order: it never changes the price, the freight or the
  * pallet count. On a concept (2026-12-11) Bewaren also makes the pallets the order's own layout (layoutFromUnits), which
- * does count; there the record must match those pallets one by one (recordFits).
+ * does count; there the record must match those pallets one by one (recordFits), unless they are fixed (layoutFixed).
  */
 
 /** Where the pakbon's pallets come from, the server's order (first that applies). */
@@ -139,6 +139,17 @@ export function sourceText(source: PackingSource, record: LoadRecordView | null,
 }
 
 /**
+ * A document whose pallets stay as they are, a concept too: half of a split order, a quote with its invoice, agreed
+ * payments, goods that left. The server refuses another layout there (SalesOrderService.layoutFixed), so Bewaren keeps
+ * the record only.
+ */
+export function layoutFixed(view: SalesOrderView): boolean {
+  const order = view.order;
+  return !!(view.fulfillment || view.invoicedAsId || view.advanceAgreement || view.settlement || view.reportBacked
+    || order.paidAt || order.goodsShippedAt || order.signedByName);
+}
+
+/**
  * A laadindeling counts only while it carries exactly the omdozen per product the order's own pallets carry, as the
  * server judges it (QuoteService.recordFits; 2026-12-10, ENR-2026-0043: kept on 5 pallets, the order then grew to 6 and
  * the 3D and the pakbon left 22 omdozen out). Without pallets of the order to compare with it stands.
@@ -148,7 +159,7 @@ export function recordFits(view: SalesOrderView, units: readonly Pick<LoadUnit, 
   if (!planned.length) return true;
   /* A concept is still being planned (2026-12-11: 3D Bewaren there makes its pallets the order's own layout): the record
      must stand pallet by pallet as the order's own pallets do, so a layout changed after it, or Automatisch again, wins. */
-  if (view.order.status === 'CONCEPT') {
+  if (view.order.status === 'CONCEPT' && !layoutFixed(view)) {
     const filled = <T extends Pick<LoadUnit, 'items'>>(list: readonly T[]) => list.filter((unit) => unit.items.some((item) => item.cartons > 0));
     const kept = filled(units); const own = filled(planned);
     return kept.length === own.length && kept.every((unit, index) => sameItems(unit.items, own[index].items));

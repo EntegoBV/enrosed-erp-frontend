@@ -27,6 +27,7 @@ import { reportBreakdownOf } from './report-backed-breakdown';
 import { ReportBackedCostSheet, ReportCostRequest } from './report-backed-cost-sheet';
 import { OrderPallets3d } from './order-pallets-3d';
 import { orderPallets3d } from './order-pallets-3d-model';
+import { layoutFixed } from './load-record-model';
 import { reportLineCost, reportLineMargin, reportMeldingQuery, reportProceeds } from './report-backed-cost';
 import { partnerShortName } from '../../shared/partner-short-name';
 import { advanceContentsSummary, advancePlanningHint, isAdvanceInvoice } from './sales-advance-contents-state';
@@ -81,7 +82,7 @@ import {
   CbmPipe, DateNlPipe, DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe,
 } from '../../shared/pipes';
 import { QuantityPipe } from '../../shared/quantity.pipe';
-import { STATUS_LABEL, isWebsiteQuoteRequest, statusClass, statusOf, websitePricesSeen } from './quote-status';
+import { STATUS_LABEL, customerHasQuote, isWebsiteQuoteRequest, statusClass, statusOf, websitePricesSeen } from './quote-status';
 import {
   isLocallyDeletableSalesDocument,
 } from './sales-list-swipe';
@@ -138,9 +139,11 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                 <small>
                   @if (isWebOrder() && !customerEmail()) { De klantgegevens hebben geen e-mailadres: er vertrekt geen mail. De klant ziet de annulering onder Mijn bestellingen. }
                   @else if (isWebOrder()) { Naar de besteller, in de taal van de bestelling: de bestelling is geannuleerd. }
-                  @else if (!customerEmail()) { De klant heeft geen e-mailadres; de offertepagina toont wel dat ze geannuleerd is. }
+                  @else if (!customerEmail() && customerHasQuote(data.order)) { De klant heeft geen e-mailadres; de offertepagina toont wel dat ze geannuleerd is. }
+                  @else if (!customerEmail()) { De klant heeft geen e-mailadres: er vertrekt geen mail. }
                   @else if (isRequest()) { Naar {{ customerEmail() }}, in de taal van de klant: de aanvraag is geannuleerd, er volgt geen offerte, met een knop om een nieuwe aanvraag te starten. }
-                  @else { Naar {{ customerEmail() }}, in de taal van de klant, met de link naar de offertepagina waar ze als geannuleerd staat. }
+                  @else if (customerHasQuote(data.order) && data.order.status !== 'CONCEPT') { Naar {{ customerEmail() }}, in de taal van de klant, met de link naar de offertepagina waar ze als geannuleerd staat. }
+                  @else { Naar {{ customerEmail() }}, in de taal van de klant: de offerte is geannuleerd. }
                 </small>
               </span>
               <input class="switch-row__input" type="checkbox" role="switch" [attr.aria-checked]="cancelNotify()"
@@ -311,8 +314,8 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                 @if (data.order.sourceQuoteId && data.sourceQuoteNumber) {
                   <span aria-hidden="true"> · </span>uit offerte <a class="sales-hero__link" [routerLink]="['/sales', data.order.sourceQuoteId]">{{ data.sourceQuoteNumber }}</a>
                 }
-                @if (data.invoicedAs && data.invoicedAsId) {
-                  <span aria-hidden="true"> · </span>{{ data.invoiceStatus === 'CONCEPT' ? 'factuur in concept' : 'factuur' }} <a class="sales-hero__link" [routerLink]="['/sales', data.invoicedAsId]">{{ data.invoicedAs }}</a>
+                @if (data.invoicedAsId) {
+                  <span aria-hidden="true"> · </span>{{ !data.invoicedAs ? '' : data.invoiceStatus === 'CONCEPT' ? 'factuur in concept ' : 'factuur ' }}<a class="sales-hero__link" [routerLink]="['/sales', data.invoicedAsId]">{{ data.invoicedAs || 'Conceptfactuur' }}</a>
                 }
                 @if (data.advanceBilling?.stage === 'ADVANCE' && billingQuoteId()) {
                   <span aria-hidden="true"> · </span>voorschot op offerte <a class="sales-hero__link" [routerLink]="['/sales', billingQuoteId()]">{{ data.advanceBilling?.quoteNumber || 'bekijken' }}</a>
@@ -905,7 +908,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                     <div><dt>Kortingen op regels</dt><dd>− {{ data.priced.totals.lineDiscountTotal | eur: 2 }}</dd></div>
                   }
                   @if (data.priced.totals.orderDiscountAmount) {
-                    <div><dt>Orderkorting <small>{{ data.priced.totals.orderDiscountPercent | pct: 0 }}</small></dt><dd>− {{ data.priced.totals.orderDiscountAmount | eur: 2 }}</dd></div>
+                    <div><dt>Orderkorting <small>{{ data.priced.totals.orderDiscountPercent | pct: 1 }}</small></dt><dd>− {{ data.priced.totals.orderDiscountAmount | eur: 2 }}</dd></div>
                   }
                 }
                 @if (data.priced.totals.extraDiscountAmount) {
@@ -988,7 +991,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                 } @else if (data.order.status === 'GEACCEPTEERD' && !invoiceBlockedByOrder(data)) {
                   <button class="btn btn--primary btn--block" type="button" [disabled]="invoiceBusy()"
                           (click)="makeInvoice(data)">
-                    {{ advanceAgreement() ? 'Voorschotfacturen beheren' : data.invoicedAs ? 'Naar factuur ' + data.invoicedAs : invoiceBusy() ? 'Factuur maken…' : invoiceActionLabel(data, 'Factuur maken zonder versturen') }}
+                    {{ advanceAgreement() ? 'Voorschotfacturen beheren' : data.invoicedAsId ? 'Naar ' + (data.invoicedAs ? 'factuur ' + data.invoicedAs : 'conceptfactuur') : invoiceBusy() ? 'Factuur maken…' : invoiceActionLabel(data, 'Factuur maken zonder versturen') }}
                   </button>
                 } @else {
                   @if (openTerm(data); as term) {
@@ -1865,7 +1868,7 @@ export class SalesView {
     }
     if (data.order.status === 'CONCEPT') return data.order.sentAt
       ? 'Nieuwe versie naar de klant' : 'Offerte naar de klant';
-    if (data.order.status === 'GEACCEPTEERD') return advanceAgreementFor(data) ? 'Voorschotfacturen beheren' : data.invoicedAs ? 'Gefactureerd' : invoiceActionLabel(data, 'Factuur maken');
+    if (data.order.status === 'GEACCEPTEERD') return advanceAgreementFor(data) ? 'Voorschotfacturen beheren' : data.invoicedAsId ? statusOf(data).label : invoiceActionLabel(data, 'Factuur maken');
     if (data.order.status === 'VERZONDEN' || data.order.status === 'BEKEKEN') {
       const term = this.openTerm(data);
       if (term) return term === 'send' ? 'Levertermijn naar de klant' : 'Levertermijn invullen';
@@ -1900,7 +1903,7 @@ export class SalesView {
       ? 'Controleer de afspraken. De voorschotfacturen maak je per termijn bij het betaalplan.'
       : 'Verstuur deze offerte of maak meteen een conceptfactuur. Bij omzetting wordt de offerte gearchiveerd; er gaat geen e-mail uit.';
     const made = data.order.status === 'GEACCEPTEERD' && !advanceAgreementFor(data) ? quoteSettlement(data) : null;
-    if (made) return `Factuur ${made.number}${made.state ? ` · ${made.state}` : ''}. De offerte is ermee afgerond.`;
+    if (made) return `${data.invoicedAs ? 'Factuur ' : ''}${made.number}${made.state ? ` · ${made.state}` : ''}. De offerte is ermee afgerond.`;
     if (data.order.status === 'GEACCEPTEERD') return advanceAgreementFor(data)
       ? 'Maak per afgesproken termijn een voorschotfactuur op de inkooporder. De slotfactuur volgt na verkoop.'
       : liveAdvances(data).length ? 'De slotfactuur neemt de offerte over en trekt de uitgereikte voorschotfacturen af; de btw volgt het saldo.'
@@ -1978,11 +1981,11 @@ export class SalesView {
    * website order into processing; when that happened without the button,
    * the screen says so once.
    */
-  /** A concept staff may still change (not archived, not the customer's own web order): 3D and Aanduiden make its hand layout. */
+  /** A concept whose pallets staff may still change (not archived, not the customer's own web order): 3D and Aanduiden make its hand layout. */
   readonly layoutable = computed(() => {
     const data = this.view();
     return !!data && data.order.status === 'CONCEPT' && !data.order.archivedAt && !data.webOrder?.customerEditable
-      && (data.order.loadMode ?? 'PALLETS') === 'PALLETS' && data.order.docType !== 'CREDITNOTA';
+      && (data.order.loadMode ?? 'PALLETS') === 'PALLETS' && data.order.docType !== 'CREDITNOTA' && !layoutFixed(data);
   });
 
   /** The pallets 3D or Aanduiden kept on a concept become its own layout (Zelf indelen): count and freight follow. */
@@ -2061,7 +2064,8 @@ export class SalesView {
 
   openCancel(): void {
     this.cancelMessage.set('');
-    this.cancelNotify.set(this.cancelMailPossible());
+    /* A quote the customer never received is cancelled quietly; telling them is a choice. */
+    this.cancelNotify.set(this.cancelMailPossible() && (this.isWebOrder() || this.isRequest() || customerHasQuote(this.view()?.order)));
     this.cancelSheet.set(true);
   }
 
@@ -2916,6 +2920,7 @@ export class SalesView {
   label = (status: QuoteStatus) => STATUS_LABEL[status];
   statusOf = statusOf;
   cls = statusClass;
+  readonly customerHasQuote = customerHasQuote;
   readonly websiteRequest = isWebsiteQuoteRequest;
   /** A website request: whether the customer already saw prices on the website, as the intake stored it. */
   readonly websitePricesSeen = websitePricesSeen;

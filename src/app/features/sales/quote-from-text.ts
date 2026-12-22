@@ -2,6 +2,7 @@ import { salesStockGuide } from '../../core/api/sales-stock-guide';
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { CatalogApi } from '../../core/api/catalog-api';
 import { ChatApi, parseChatKey } from '../../core/api/chat-api';
+import { InboxApi, type InboxAttachment } from '../../core/api/inbox-api';
 import { SalesApi } from '../../core/api/sales-api';
 import { MediaApi } from '../../core/api/media-api';
 import { SharedFilesApi } from '../../core/api/shared-files-api';
@@ -26,6 +27,11 @@ import {
 const QUOTE_SEES = 'De AI krijgt je tekst of bestand en de productlijst van de catalogus. Je kiest zelf de klant; de offerte blijft een concept.';
 const ACCEPT = 'application/pdf,image/jpeg,image/png,image/webp,image/gif,.pdf,.jpg,.jpeg,.png,.webp,.gif';
 const MAX_BYTES = 20 * 1024 * 1024;
+/** What the server reads in one go: a longer text it refuses, after 80 lines it stops without a word. */
+const MAX_TEXT = 20_000;
+const MAX_LINES = 80;
+/** The server's own text of a shared file ends here. */
+const MAX_SHARED_TEXT = 15_000;
 
 /** A shared file this screen sends as it is: a PDF or a picture (JPG, PNG, WEBP, GIF) of at most 20 MB. */
 function readableFile(file: { name: string; contentType: string; sizeBytes: number }): boolean {
@@ -46,7 +52,7 @@ const nl = (value: number): string => value.toLocaleString('nl-BE');
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CustomerPicker, Sheet, Icon, ProductPicker],
   template: `
-    <app-sheet title="Offerte uit tekst" variant="ios" (closed)="closed.emit()">
+    <app-sheet title="Offerte uit tekst" variant="ios" (closed)="close()">
       <div body class="qt">
         @if (step() === 'input') {
           <div class="qt-ai" [class.qt-ai--quiet]="reading() || unavailable()" role="status">
@@ -81,6 +87,7 @@ const nl = (value: number): string => value.toLocaleString('nl-BE');
             <p class="qt-ai__head"><app-icon name="auto" [size]="15" />
               <span>{{ rows().length === 1 ? '1 lijn' : rows().length + ' lijnen' }} gelezen@if (readFile(); as name) {<span> uit <b>{{ name }}</b></span>} · controleer even</span></p>
             @if (read.notes) { <p class="qt-ai__note">{{ read.notes }}</p> }
+            @if (partial()) { <p class="qt-ai__note qt-sub--warn">Misschien is niet alles gelezen: kijk na of de laatste lijnen erbij staan.</p> }
             <details class="qt-about"><summary>Wat ziet de AI?</summary><p>{{ sees }}</p></details>
           </div>
 
@@ -88,8 +95,9 @@ const nl = (value: number): string => value.toLocaleString('nl-BE');
             <label class="req" for="qt-customer">Klant</label>
             <app-customer-picker buttonId="qt-customer" [customers]="customers()" [value]="customerId()" [selectedLabel]="selectedCustomerLabel()"
                                  [placeholder]="customers().length ? 'Kies de klant' : 'Klanten laden…'"
-                                 [disabled]="!customers().length" (changed)="pickCustomer($event)" />
-            @if (read.customerName) {
+                                 [disabled]="!customers().length || !!made()" (changed)="pickCustomer($event)" />
+            @if (made(); as quote) { <span class="hint">Offerte {{ salesNumber(quote.order) }} is aangemaakt, nog zonder lijnen.</span> }
+            @else if (read.customerName) {
               @if (recognised()) { <span class="hint">Herkend uit “{{ read.customerName }}”.</span> }
               @else if (customerId() === null) { <span class="hint">In de tekst: “{{ read.customerName }}” · niet gevonden, kies zelf.</span> }
             }
@@ -137,13 +145,13 @@ const nl = (value: number): string => value.toLocaleString('nl-BE');
       </div>
       <div foot style="display:contents">
         @if (step() === 'input') {
-          <button class="btn" type="button" (click)="closed.emit()">Annuleren</button>
+          <button class="btn" type="button" (click)="close()">Annuleren</button>
           <button class="btn btn--primary" type="button" [disabled]="reading() || unavailable() || (!text().trim() && !file())"
                   [attr.aria-busy]="reading()" (click)="read()">{{ reading() ? 'Lezen…' : 'Lezen' }}</button>
         } @else {
           <button class="btn" type="button" [disabled]="creating()" (click)="back()">Terug</button>
           <button class="btn btn--primary" type="button" [disabled]="creating() || !lines().length" [attr.aria-busy]="creating()"
-                  (click)="create()">{{ creating() ? 'Aanmaken…' : createLabel() }}</button>
+                  (click)="create()">{{ creating() ? (made() ? 'Toevoegen…' : 'Aanmaken…') : createLabel() }}</button>
         }
       </div>
     </app-sheet>
@@ -223,11 +231,12 @@ export class QuoteFromText {
   /** Offerte maken from Gedeeld: the shared item; its file is read at once, its customer (an exact match) preselected. */
   readonly shared = input<number | null>(null);
   readonly closed = output<void>();
-  /** The concept quote is made (with its lines, or without when only that save failed): the host opens it. */
+  /** The concept quote is made (with its lines, or without when the sheet closes after that save failed): the host opens it. */
   readonly created = output<SalesOrderView>();
 
   private readonly ai = inject(ErpAiApi);
   private readonly chats = inject(ChatApi);
+  private readonly inbox = inject(InboxApi);
   private readonly sharedFiles = inject(SharedFilesApi);
   private readonly media = inject(MediaApi);
   private readonly work = inject(WorkQueue);
@@ -248,12 +257,19 @@ export class QuoteFromText {
   readonly dragging = signal(false);
   readonly reading = signal(false);
   readonly creating = signal(false);
+  /** The quote whose lines could not be saved: the next press only adds them, so it is never made twice. */
+  readonly made = signal<SalesOrderView | null>(null);
+  readonly salesNumber = salesNumber;
   readonly error = signal<string | null>(null);
   readonly unavailable = computed(() => this.availability.available() === false);
 
   readonly answer = signal<ErpOrderLines | null>(null);
   /** The file the answer was read from, for the banner. */
   readonly readFile = signal<string | null>(null);
+  /** The end of the order may be missing: its text was cut, or the answer is full. */
+  readonly partial = signal(false);
+  /** A text that already came without its end. */
+  private cutText: string | null = null;
   readonly rows = signal<QuoteTextRow[]>([]);
   readonly customerId = signal<number | null>(null);
   readonly selectedCustomerLabel = computed(() => {
@@ -275,7 +291,7 @@ export class QuoteFromText {
   readonly lines = computed(() => quoteLines(this.rows()));
   readonly createLabel = computed(() => {
     const count = this.lines().length;
-    return `Offerte maken (${count} ${count === 1 ? 'lijn' : 'lijnen'})`;
+    return this.made() ? `Lijnen toevoegen (${count})` : `Offerte maken (${count} ${count === 1 ? 'lijn' : 'lijnen'})`;
   });
 
   private dragDepth = 0;
@@ -366,17 +382,28 @@ export class QuoteFromText {
       : `${Math.max(1, Math.round(bytes / 1024))} KB`;
   }
 
-  /** The mail's own words (subject and text, without the earlier mails it quotes) and, for a customer's chat, that customer. */
+  /**
+   * The mail's own words (subject and text, without the earlier mails it quotes), its PDF or picture when it has exactly
+   * one and, for a customer's chat, that customer. A forward with hardly a word of its own is about the mail it carries,
+   * so that text comes along: the server's rule for its own readings (ChatClean.readable).
+   */
   private async fromMail(id: number): Promise<void> {
     this.reading.set(true);
     try {
       const mail = (await this.chats.bodies([id], { html: false })).items.find((item) => item.id === id);
       if (!mail) throw new Error('gone');
-      const words = (mail.ownText ?? mail.bodyText ?? mail.snippet ?? '').trim();
-      this.text.set([mail.ownSubject ?? mail.subject ?? '', words].filter(Boolean).join('\n\n').slice(0, 8000));
+      const own = (mail.ownText ?? '').trim();
+      const part = mail.chain?.[0];
+      const forwarded = own.length < 40 && part?.kind === 'FORWARD' ? part : null;
+      const words = [own, forwarded?.text.trim()].filter(Boolean).join('\n\n') || (mail.bodyText?.trim() || mail.snippet || '').trim();
+      this.text.set([mail.ownSubject ?? mail.subject ?? '', words].filter(Boolean).join('\n\n').slice(0, MAX_TEXT));
+      if (forwarded?.truncated) this.cutText = this.text();
       const chat = await this.chats.ofThread(mail.threadId).catch(() => null);
       const party = parseChatKey(chat?.key)?.party;
       if (party?.type === 'CUSTOMER') { this.customerId.set(party.id); this.customerTouched = true; }
+      const files = (mail.attachments ?? []).filter((file) => !file.inline
+        && readableFile({ name: file.fileName, contentType: file.mimeType, sizeBytes: file.sizeBytes }));
+      if (files.length === 1) await this.attach(files[0]);
     } catch (failure: unknown) {
       this.error.set(messageOf(failure, 'De mail kon niet worden gelezen.'));
       return;
@@ -384,6 +411,15 @@ export class QuoteFromText {
       this.reading.set(false);
     }
     await this.read();
+  }
+
+  /** The mail's file, as if it was dropped here; without it the text is still read. */
+  private async attach(file: InboxAttachment): Promise<void> {
+    try {
+      this.file.set(new File([await this.inbox.attachment(file.id)], file.fileName, { type: file.mimeType }));
+    } catch {
+      this.ui.toast('De bijlage kon niet worden opgehaald.', 'err');
+    }
   }
 
   /**
@@ -402,6 +438,8 @@ export class QuoteFromText {
       if (!pictures && !readableFile(first)) {
         const shared = await this.sharedFiles.text(id);
         this.text.set(shared.text);
+        /* The server trims what it cut. */
+        if (shared.text.length > MAX_SHARED_TEXT - 10) this.cutText = shared.text;
         this.sharedItem = id;
       } else {
         const assetId = pictures ? item.pdfAssetId ?? (await this.sharedFiles.pdf(id)).assetId : first.assetId;
@@ -421,7 +459,10 @@ export class QuoteFromText {
 
   async read(): Promise<void> {
     if (this.reading()) return;
-    const text = this.text().trim();
+    /* A form sends a line break as two characters and the server counts both: cut here, or it refuses the whole text. */
+    const whole = this.text().replace(/\r\n?|\n/g, '\r\n');
+    const text = whole.trim().slice(0, MAX_TEXT);
+    const cut = whole.length >= MAX_TEXT || this.text() === this.cutText;
     const file = this.file();
     if (!text && !file) return;
     this.reading.set(true);
@@ -435,6 +476,7 @@ export class QuoteFromText {
       }
       this.answer.set(answer);
       this.readFile.set(file?.name ?? null);
+      this.partial.set(cut || (answer.lines?.length ?? 0) >= MAX_LINES);
       this.rows.set(quoteTextRows(answer.lines ?? [], products, (product) => this.piecesOf(product)));
       /* A fresh read chooses again from its own name, unless he picked the customer himself. */
       if (!this.customerTouched) {
@@ -452,6 +494,14 @@ export class QuoteFromText {
 
   back(): void {
     this.step.set('input');
+  }
+
+  /** Not while the quote is being made: its answer needs the sheet. A quote still without its lines opens instead. */
+  close(): void {
+    if (this.creating()) return;
+    const made = this.made();
+    if (made) this.created.emit(made);
+    else this.closed.emit();
   }
 
   /* ------------------------------------------------------------ review */
@@ -539,7 +589,7 @@ export class QuoteFromText {
     this.creating.set(true);
     let view: SalesOrderView;
     try {
-      view = await this.sales.createOrder(customer.id, customer.countryCode, customer.incoterm || 'DAP', 'OFFERTE');
+      view = this.made() ?? await this.sales.createOrder(customer.id, customer.countryCode, customer.incoterm || 'DAP', 'OFFERTE');
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Offerte aanmaken mislukt'), 'err');
       this.creating.set(false);
@@ -554,6 +604,10 @@ export class QuoteFromText {
       view = await this.sales.updateOrder(view.order.id, { ...view.order, lines: [...(view.order.lines ?? []), ...added] });
     } catch (failure: unknown) {
       this.ui.toast(`Offerte ${salesNumber(view.order)} is aangemaakt, zonder lijnen: ${messageOf(failure, 'bewaren mislukt').replace(/^./, (c) => c.toLowerCase())}`, 'err');
+      this.made.set(view);
+      this.customerTouched = true;
+      this.creating.set(false);
+      return;
     }
     /* Always a new concept quote; the shared item only says it was used for it (quietly: a lost call changes nothing). */
     const shared = this.sharedItem;

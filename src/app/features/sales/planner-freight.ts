@@ -222,7 +222,13 @@ export class PlannerFreight {
     return String(raw).trim() === '' ? null : Math.max(0, Number(raw) || 0);
   }
 
-  private state(): 'TE_BEPALEN' | 'BEREKEND' {
+  /**
+   * "Aangevuld" on a sent quote stays through later changes: by it the next mail and the quote page tell the customer
+   * that the transport was added. A quote at cost starts out with it, unsent: there it has nothing to tell.
+   */
+  private state(): 'TE_BEPALEN' | 'BEREKEND' | 'AANGEVULD' {
+    const order = this.order();
+    if (order.freight === 'AANGEVULD' && order.sentAt) return 'AANGEVULD';
     return this.pending() ? 'TE_BEPALEN' : 'BEREKEND';
   }
 

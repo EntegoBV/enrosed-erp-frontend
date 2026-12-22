@@ -219,7 +219,8 @@ export function reportCostView(input: ReportCostInput): ReportCostView {
 /**
  * Per unit every figure reads rounded up, so a step 'Bruto − … = Netto opbrengst' can miss its result by a cent or two.
  * Before each '=' row whose per-unit figure does not follow from the rows above it as shown, a quiet "Afronding" row
- * says what is left (per unit only: the whole line adds up as it is). A '' row starts a new step, '→' rows are splits.
+ * says what is left (per unit only: the whole line adds up as it is). A '' row starts a new step, '→' rows are splits
+ * and a '' part ("waarvan …") only explains the row above it: neither counts.
  */
 function withUnitRounding(rows: ReportCostRow[]): ReportCostRow[] {
   const shown = (eur: number | null): number => Math.round(centUp(eur) * 100);
@@ -231,7 +232,7 @@ function withUnitRounding(rows: ReportCostRow[]): ReportCostRow[] {
       const rest = shown(row.unitEur) - running;
       if (rest !== 0) out.push({ key: `rounding-${row.key}`, sign: rest > 0 ? '+' : '−', label: 'Afronding', hint: null, lineEur: null, unitEur: Math.abs(rest) / 100, tone: 'plain' });
     }
-    if (row.sign === '' || row.sign === '=') running = shown(row.unitEur);
+    if ((row.sign === '' && row.tone !== 'part') || row.sign === '=') running = shown(row.unitEur);
     else if (row.sign === '−' && running !== null) running -= shown(row.unitEur);
     else if (row.sign === '+' && running !== null) running += shown(row.unitEur);
     out.push(row);

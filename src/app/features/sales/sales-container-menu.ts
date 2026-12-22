@@ -28,7 +28,7 @@ import { STATUS_LABEL } from './quote-status';
             <p class="container-menu__scope">Dit is de volledige factuurlijst van de container, ook wanneer je zoekopdracht of filter minder facturen toont.</p>
             <ol class="container-menu__invoices" aria-label="Gekoppelde voorschotfacturen">
               @for (invoice of data.invoices; track invoice.id) {
-                <li><span><b>{{ invoice.number }}</b><small>{{ statusLabel(invoice.status) }}</small></span><span><small>Factuurbedrag</small><b>{{ invoice.totalEur === null ? 'Niet beschikbaar' : (invoice.totalEur | eur) }}</b></span></li>
+                <li><span><b>{{ invoice.number || 'Conceptfactuur' }}</b><small>{{ statusLabel(invoice.status) }}</small></span><span><small>Factuurbedrag</small><b>{{ invoice.totalEur === null ? 'Niet beschikbaar' : (invoice.totalEur | eur) }}</b></span></li>
               } @empty { <li><span>Geen gekoppelde voorschotfacturen.</span></li> }
             </ol>
             @if (!data.allowed) { <p class="container-menu__blocked" role="status">{{ data.blockReason || 'Deze container kan niet samen met zijn facturen worden verwijderd.' }}</p> }

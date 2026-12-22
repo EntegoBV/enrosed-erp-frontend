@@ -88,7 +88,7 @@ import { DuoCanvas } from '../../core/platform/duo-canvas';
 import { CbmPipe, DateNlPipe, DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe, centUp, costPlusMarkup, hasSubCents, shownDifference } from '../../shared/pipes';
 import { QuantityPipe } from '../../shared/quantity.pipe';
 import { selectAfterFocus } from '../../shared/number-text';
-import { STATUS_LABEL, customerMessageIsReadOnly, originalCustomerMessage, internalNotesForDisplay, isWebsiteQuoteRequest, replaceInternalNotesForDisplay, statusClass, websiteCartonRequests, websitePricesSeen, statusOf,
+import { STATUS_LABEL, customerHasQuote, customerMessageIsReadOnly, originalCustomerMessage, internalNotesForDisplay, isWebsiteQuoteRequest, replaceInternalNotesForDisplay, statusClass, websiteCartonRequests, websitePricesSeen, statusOf,
   cancelledByCustomer, customerCanStillChange, documentDeletable, isWebOrder, isWebOrderConflict, openDeliveryTerm, webOrderInvoiceable, webOrderRevision } from './quote-status';
 import {
   normalizeManualPalletType, ShippingOrderPatch, ShippingPalletAction, ShippingPlanner,
@@ -250,8 +250,8 @@ function layoutKey(order: SalesOrder): string {
               </span>
               @if (data.order.sourceQuoteId && data.sourceQuoteNumber) {
                 <a class="quote-hero__link" [routerLink]="['/sales', data.order.sourceQuoteId]" (click)="$event.stopPropagation()">uit {{ data.sourceQuoteNumber }}</a>
-              } @else if (data.invoicedAs && data.invoicedAsId) {
-                <a class="quote-hero__link" [routerLink]="['/sales', data.invoicedAsId]" (click)="$event.stopPropagation()">{{ data.invoicedAs }}</a>
+              } @else if (data.invoicedAsId) {
+                <a class="quote-hero__link" [routerLink]="['/sales', data.invoicedAsId]" (click)="$event.stopPropagation()">{{ data.invoicedAs || 'Conceptfactuur' }}</a>
               }
               <span aria-hidden="true" class="history-button__chev"
                     [class.history-button__chev--open]="historyOpen()">⌄</span>
@@ -1045,7 +1045,7 @@ function layoutKey(order: SalesOrder): string {
                 @if (line.nextTierAtQuantity) {
                   <div class="tier-nudge">
                     <span aria-hidden="true">↗</span>
-                    <span>Nog <b>{{ line.nextTierAtQuantity - line.quantity | num }}</b> {{ lineUnit(line.productId).plural }} voor {{ line.nextTierPercent | pct: 0 }} korting</span>
+                    <span>Nog <b>{{ line.nextTierAtQuantity - line.quantity | num }}</b> {{ lineUnit(line.productId).plural }} voor {{ line.nextTierPercent | pct: 1 }} korting</span>
                   </div>
                 }
 
@@ -1443,7 +1443,7 @@ function layoutKey(order: SalesOrder): string {
                 }
                 @if (data.priced.totals.orderDiscountAmount) {
                   <div class="receipt__row receipt__row--sub receipt__row--minus">
-                    <span>Orderkorting {{ data.priced.totals.orderDiscountPercent | pct: 0 }}</span>
+                    <span>Orderkorting {{ data.priced.totals.orderDiscountPercent | pct: 1 }}</span>
                     <span class="num">− {{ data.priced.totals.orderDiscountAmount | eur }}</span>
                   </div>
                 }
@@ -1689,7 +1689,7 @@ function layoutKey(order: SalesOrder): string {
           } @else if (!dirty() && !isClaimDoc() && data.order.status === 'GEACCEPTEERD') {
             <button class="btn btn--primary sales-mobile-dock__primary" type="button"
                     [disabled]="invoiceConversionBusy() || saving()" (click)="makeInvoiceFromEditor(data)">
-              {{ advanceAgreement() ? 'Voorschotten beheren' : data.invoicedAs ? 'Naar factuur' : invoiceConversionBusy() ? 'Factuur maken…' : invoiceActionLabel(data, 'Factuur maken') }}
+              {{ advanceAgreement() ? 'Voorschotten beheren' : data.invoicedAsId ? 'Naar factuur' : invoiceConversionBusy() ? 'Factuur maken…' : invoiceActionLabel(data, 'Factuur maken') }}
             </button>
           } @else if (!dirty() && !isInvoiceDoc()
                      && canReopen(data)) {
@@ -1886,9 +1886,11 @@ function layoutKey(order: SalesOrder): string {
                 <small>
                   @if (isWebOrder() && !customerEmail()) { De klantgegevens hebben geen e-mailadres: er vertrekt geen mail. De klant ziet de annulering onder Mijn bestellingen. }
                   @else if (isWebOrder()) { De klant krijgt in zijn eigen taal een mail dat de bestelling geannuleerd is. }
-                  @else if (!customerEmail()) { De klant heeft geen e-mailadres; de offertepagina toont wel dat ze geannuleerd is. }
-                  @else if (data.order.sentAt) { Naar {{ customerEmail() }}, met de link naar de offertepagina, waar ze als geannuleerd staat. }
-                  @else { De aanvraag is nog nooit verstuurd. De klant krijgt in zijn eigen taal een mail dat de aanvraag geannuleerd is en er geen offerte volgt, met een knop om een nieuwe aanvraag te starten. }
+                  @else if (!customerEmail() && customerHasQuote(data.order)) { De klant heeft geen e-mailadres; de offertepagina toont wel dat ze geannuleerd is. }
+                  @else if (!customerEmail()) { De klant heeft geen e-mailadres: er vertrekt geen mail. }
+                  @else if (websiteRequest(data.order) && !data.order.sentAt) { De aanvraag is nog nooit verstuurd. De klant krijgt in zijn eigen taal een mail dat de aanvraag geannuleerd is en er geen offerte volgt, met een knop om een nieuwe aanvraag te starten. }
+                  @else if (customerHasQuote(data.order) && data.order.status !== 'CONCEPT') { Naar {{ customerEmail() }}, met de link naar de offertepagina, waar ze als geannuleerd staat. }
+                  @else { Naar {{ customerEmail() }}, in de taal van de klant: de offerte is geannuleerd. }
                 </small>
               </span>
               <input class="switch-row__input" type="checkbox" role="switch" [attr.aria-checked]="cancelNotify()"
@@ -3099,7 +3101,7 @@ export class SalesEditor {
   unlinkPartner(data: SalesOrderView): void {
     this.ui.confirm({
       title: 'Ontkoppelen van de partnercontainer',
-      message: `${data.order.number} telt daarna weer als een gewoon document; de container staat dan op ons eigen geld.`,
+      message: `${salesNumber(data.order)} telt daarna weer als een gewoon document; de container staat dan op ons eigen geld.`,
       confirmLabel: 'Ontkoppelen', danger: true,
     }, async () => {
       try {
@@ -3284,7 +3286,7 @@ export class SalesEditor {
     } else if (!dirty && data.order.status === 'GEACCEPTEERD' && this.invoiceBlockedByOrder(data)) {
       primary = { id: 'duplicate', label: 'Nieuwe kopie', icon: 'copy', disabled: this.busy() };
     } else if (!dirty && !this.isClaimDoc() && data.order.status === 'GEACCEPTEERD') {
-      primary = { id: 'makeInvoice', label: this.advanceAgreement() ? 'Voorschotten beheren' : data.invoicedAs ? 'Naar factuur' : invoiceActionLabel(data, 'Factuur maken'),
+      primary = { id: 'makeInvoice', label: this.advanceAgreement() ? 'Voorschotten beheren' : data.invoicedAsId ? 'Naar factuur' : invoiceActionLabel(data, 'Factuur maken'),
         symbol: 'doc.badge.plus', disabled: this.invoiceConversionBusy() || this.saving() };
     } else if (!dirty && !this.isInvoiceDoc() && this.canReopen(data)) {
       primary = { id: 'reopen', label: 'Heropenen', disabled: this.busy() || this.documentMutationBusy() };
@@ -4083,6 +4085,7 @@ export class SalesEditor {
   label = (status: SalesOrder['status']) => STATUS_LABEL[status];
   statusOf = statusOf;
   cls = statusClass;
+  readonly customerHasQuote = customerHasQuote;
   readonly websiteRequest = isWebsiteQuoteRequest;
   /** A website request: whether the customer already saw prices on the website, as the intake stored it. */
   readonly websitePricesSeen = websitePricesSeen;
@@ -5494,7 +5497,9 @@ export class SalesEditor {
    */
   openCancel(): void {
     this.cancelMessage.set('');
-    this.cancelNotify.set(this.cancelMailPossible());
+    /* A quote the customer never received is cancelled quietly; telling them is a choice. */
+    const order = this.view()?.order;
+    this.cancelNotify.set(this.cancelMailPossible() && (this.isWebOrder() || (isWebsiteQuoteRequest(order) && !order?.sentAt) || customerHasQuote(order)));
     this.cancelSheet.set(true);
   }
 
