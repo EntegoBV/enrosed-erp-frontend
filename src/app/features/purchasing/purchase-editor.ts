@@ -1189,7 +1189,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
 
       @if (issue(); as report) {
         <app-sheet title="Schade of tekort" variant="ios" (closed)="issue.set(null)">
-          <div body class="mpo-sheet">
+          <div body class="mpo-sheet" [attr.inert]="issueBusy() ? '' : null">
             <!-- The product under the title: a long name wraps here instead of being cut in the sheet's head. -->
             @if (issueLine()?.productName; as name) { <p class="mpo-sheet__lead">{{ name }}</p> }
             <div class="mpo-sheet__seg"><app-segmented variant="ios" label="Wat is er aan de hand?" [options]="issueKinds" [value]="report.kind"
@@ -5321,6 +5321,8 @@ export class PurchaseEditor {
   }
 
   readonly issue = signal<{ productId: number; kind: 'DAMAGED' | 'SHORT'; quantity: number; quantityInput?: string; note: string } | null>(null);
+  /** From Melden until the answer the sheet stands still: what is typed or chosen then would not go along. */
+  readonly issueBusy = signal(false);
   /** The line as the last failed report sent it: the server may have booked it although its answer got lost. */
   private reportTried: PurchaseOrderLine | null = null;
 
@@ -5340,11 +5342,17 @@ export class PurchaseEditor {
     this.issue.update((report) => report && { ...report, quantityInput: text, quantity: parseCount(text) ?? 0 });
   }
 
+  async confirmIssue(): Promise<void> {
+    if (this.issueBusy()) return;
+    this.issueBusy.set(true);
+    try { await this.sendIssue(); } finally { this.issueBusy.set(false); }
+  }
+
   /**
    * Writes the report into the lines and saves: the backend books the stock difference. The order is read first, so the
    * pieces come on top of what was reported elsewhere while this page was open.
    */
-  async confirmIssue(): Promise<void> {
+  private async sendIssue(): Promise<void> {
     const report = this.issue();
     const id = this.view()?.order.id;
     const shown = this.orderLine(report?.productId ?? -1);
@@ -5353,7 +5361,7 @@ export class PurchaseEditor {
     try {
       const fresh = await this.sourcing.purchaseOrder(id);
       /* Another container, or the sheet was closed meanwhile: nothing is reported. */
-      if (this.view()?.order.id !== id || this.issue()?.productId !== report.productId) return;
+      if (this.view()?.order.id !== id || this.issue() !== report) return;
       this.landAnswer(fresh, JSON.parse(this.savedOrder()) as PurchaseOrder);
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Melden mislukt'), 'err');
@@ -5367,7 +5375,8 @@ export class PurchaseEditor {
     const line = reportedLine(report.note, shown, stored, this.reportTried);
     const issueNote = line.issueNote ?? null;
     /* The remark as it goes out: trying again must not add it a second time. */
-    this.issue.set({ ...report, note: issueNote ?? '' });
+    const tried = { ...report, note: issueNote ?? '' };
+    this.issue.set(tried);
     if (report.kind === 'DAMAGED') {
       const damaged = (line.damagedQuantity ?? 0) + report.quantity;
       if (damaged > line.quantity) { this.ui.toast('Meer beschadigd dan ontvangen kan niet', 'err'); return; }
@@ -5386,7 +5395,8 @@ export class PurchaseEditor {
       return;
     }
     this.reportTried = null;
-    this.issue.set(null);
+    /* A sheet opened meanwhile for another product stays. */
+    if (this.issue() === tried) this.issue.set(null);
   }
 
   /**
