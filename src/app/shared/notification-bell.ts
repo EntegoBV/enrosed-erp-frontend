@@ -118,7 +118,7 @@ import { notificationTarget } from './notification-target';
          it - tapping opens the order, it never makes something vanish by accident (N15). -->
     <ng-template #rowTpl let-item let-pill="pill" let-pillTone="pillTone" let-tile="tile" let-aria="aria">
       <li class="bell-row">
-        <button class="bell-row__go" type="button" [attr.aria-label]="ariaOf(item, aria)" (click)="go(item)">
+        <button class="bell-row__go" type="button" [attr.data-tab-url]="tabUrl(item)" [attr.aria-label]="ariaOf(item, aria)" (click)="go(item)">
           <span class="bell-row__tile ios-tile ios-tile--soft" [class]="tile" aria-hidden="true"><app-icon [name]="iconOf(item.kind)" [size]="16" /></span>
           <span class="bell-row__body">
             <span class="bell-row__title">{{ nameOf(item) }}</span>
@@ -313,6 +313,12 @@ export class NotificationBell {
     this.sheet.set(false);
     const target = notificationTarget(item);
     if (target) await this.router.navigate(target.commands, { queryParams: target.queryParams });
+  }
+
+  /** For a Ctrl-click: the same address, in a tab behind this page (workspace-strip.ts). */
+  tabUrl(item: AppNotification): string | null {
+    const target = notificationTarget(item);
+    return target && this.router.serializeUrl(this.router.createUrlTree(target.commands, { queryParams: target.queryParams }));
   }
 
   /** The row's tile icon by kind. */

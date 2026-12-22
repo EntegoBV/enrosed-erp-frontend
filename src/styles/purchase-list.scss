@@ -19,13 +19,8 @@ app-purchase-list .pl-fill--ok{color:var(--ok);font-weight:650}
 app-purchase-list .pl-fill--warn{color:var(--warn);font-weight:650}
 app-purchase-list .pl-fill--bad{color:var(--danger);font-weight:650}
 
-/* ---- desk toolbar: the search gives way before the toolbar wraps (N10) */
-app-purchase-list .pl-search{flex:none;width:300px;min-width:0}
-/* Narrower windows: the placeholder still fits (264px), the title stays whole, the subtitle may truncate (N10). */
-@media (max-width:1180px){app-purchase-list .pl-search{width:266px}}
-/* With the Leverancier chip and Track & trace in the bar, the search gives the room at the sidebar's 1070 (title stays whole). */
-/* Nieuw keeps only its plus there; its name stays in the title and as hidden text. */
-@media (max-width:1100px){app-purchase-list .pl-search{width:176px}app-purchase-list .pl-search .wk-kbd{display:none}app-purchase-list .pl-new-btn__label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}app-purchase-list .pl-new-btn{padding-inline:8px}}
+/* ---- desk toolbar (its layout: order-register.scss). On a narrow window Nieuw keeps only its plus; its name stays in the title and as hidden text. */
+@media (max-width:1100px){app-purchase-list .pl-search .wk-kbd{display:none}app-purchase-list .pl-new-btn__label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}app-purchase-list .pl-new-btn{padding-inline:8px}}
 /* Leverancier: a chip over a transparent native select; Track & trace as an icon button. */
 app-purchase-list .pl-select{position:relative;flex:0 1 auto;min-width:0;max-width:190px}
 /* Unset it keeps its whole word: the search gives way first. */

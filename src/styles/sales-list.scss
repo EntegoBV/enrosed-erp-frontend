@@ -18,20 +18,14 @@ app-sales-list .sl-credit{color:var(--cn-plum,#8157a3)}
 app-sales-list .sl-tag{display:inline-block;margin-left:6px;padding:0 6px;border-radius:999px;background:var(--rose-soft);color:var(--rose-dark);font-size:10.5px;font-weight:700;line-height:17px;vertical-align:1px;white-space:nowrap}
 app-sales-list .sl-tag--channel{font-size:10px;letter-spacing:.03em;text-transform:uppercase}
 
-/* ---- desk toolbar: four tabs, the search, Klant and Nieuw on one row; the search gives way first */
+/* ---- desk toolbar: four tabs, the search, Klant and Nieuw on one row (its layout: order-register.scss) */
 app-sales-list .sl-tabs .wk-seg__opt{gap:4px;padding:0 9px}
-app-sales-list .sl-search{flex:0 1 260px;width:260px;min-width:96px}
 app-sales-list .sl-new-btn{flex:none}
 app-sales-list .appbar__actions>.sl-new-btn--icon{width:32px;padding:0;justify-content:center}
-@media (max-width:1100px){app-sales-list .sl-search{flex-basis:160px}}
-/* The title never gives way: the search does. */
-app-sales-list .appbar__lead{flex-shrink:0}
 app-sales-list .sl-select{position:relative;flex:0 1 auto;min-width:56px;max-width:180px}
 /* Only a chosen customer gives way (ellipsis); 'Klant' stays whole. */
 app-sales-list .sl-select:not(.is-on){flex-shrink:0}
 @media (max-width:1100px){app-sales-list .sl-select{max-width:130px}}
-/* The tools shrink inside the bar (the search first, then a long customer name) instead of pushing it wider. */
-app-sales-list .appbar__actions{flex:0 1 auto;min-width:0}
 @media (max-width: 1180px) {
   app-sales-list .sl-tabs .wk-seg__opt { padding-inline: 6px; }
   app-sales-list .sl-search .wk-kbd { display: none; }

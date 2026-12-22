@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, DestroyRef, ViewEncapsulation, afte
 import { Router } from '@angular/router';
 import { Ui } from '../../shared/ui';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
+import { takePlace } from '../../core/platform/tab-place';
 import { WorkspaceReturn } from '../../core/platform/workspace-return';
 import { PurchaseDesk } from './purchase-desk';
 import { PurchaseEditor } from './purchase-editor';
@@ -20,7 +21,8 @@ import type { PhoneTab } from './purchase-phone-model';
  * phone's Kosten tab; both roots carry id purchase-payment-result), and
  * ?section=pay&payee=…&due=… opens the payment sheet once the payments have
  * loaded, and ?section=credit the Tegoed noteren sheet. On the phone ?tab=
- * opens one of the view's and the editor's five tabs. ?apply=1 (the product
+ * opens one of the view's and the editor's five tabs, on the desk the part
+ * that holds the same (the links of the list's side panel). ?apply=1 (the product
  * page's 'Opnieuw toepassen ›') opens the Kostprijzen toepassen sheet once the
  * order is in; the phone's read view leaves that to the editor.
  *
@@ -57,7 +59,7 @@ export class PurchaseScreen {
   /** Quick pay: who gets paid and, for the supplier, which term. */
   readonly payee = input<string>();
   readonly due = input<string>();
-  /** The phone's open tab: overzicht (absent), producten, kosten, betalingen or dossier. */
+  /** The phone's open tab: overzicht (absent), producten, kosten, betalingen or dossier. The desk opens on that part once. */
   readonly tab = input<string>();
   /** '1': open the Kostprijzen toepassen sheet once, then drop the param. */
   readonly apply = input<string>();
@@ -76,6 +78,8 @@ export class PurchaseScreen {
   private openedPaymentKey = '';
   private openedApplyKey = '';
   private openedTrackingKey = '';
+  /** Back by its tab, after it had to be built again: the part he was in, once. */
+  private place = takePlace<[ReturnType<PurchaseDesk['mainView']>, ReturnType<PurchaseDesk['railTab']>]>('purchaseDesk');
   /** The editor opened for a quick payment goes back to the read view once its sheet closes. */
   private returnAfterPayment: { editor: PurchaseEditor; id: string } | null = null;
   private readonly stepHandoff = inject(PurchaseStepHandoff);
@@ -94,6 +98,7 @@ export class PurchaseScreen {
     effect(() => this.openRequestedPayment());
     effect(() => this.openRequestedApply());
     effect(() => this.openRequestedTracking());
+    effect(() => this.openRequestedTab());
     effect(() => this.returnFromPayment());
     effect(() => this.runHandedStep());
     effect(() => this.returnFromStep());
@@ -116,6 +121,24 @@ export class PurchaseScreen {
       if (desk) desk.showTracking(); else panel.showDetails();
       void this.router.navigate(['/purchasing', this.id()],
         { queryParams: { tracking: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    });
+  }
+
+  /** The desk has no ?tab=: Kosten and Dossier stand in its panel, Betalingen is a main view; it opens on the products. The
+      param goes, or a reload would open that part again. */
+  private openRequestedTab(): void {
+    const desk = this.desk(), id = this.id(), tab = this.tab(), place = this.place;
+    if (!desk || !(tab || place) || desk.view()?.order.id !== Number(id)) return;
+    this.place = undefined;
+    untracked(() => {
+      if (tab === 'betalingen') desk.mainView.set('payments');
+      else if (tab === 'kosten' || tab === 'dossier') desk.showRail(tab === 'kosten' ? 'costs' : 'files', false);
+      else if (place) {
+        desk.mainView.set(place[0]);
+        desk.railTab.set(place[1]);
+      }
+      if (tab) void this.router.navigate(this.mode() === 'edit' ? ['/purchasing', id, 'edit'] : ['/purchasing', id],
+        { queryParams: { tab: null }, queryParamsHandling: 'merge', replaceUrl: true });
     });
   }
 
@@ -390,6 +413,13 @@ export class PurchaseScreen {
     const desk = this.desk();
     return !!desk?.view() && !desk.dirty() && !desk.saving() && !desk.loadError();
   }
+
+  /** For its tab, when the page has to be built again (WorkspaceTabs). */
+  tabState(): Record<string, unknown> {
+    const desk = this.desk();
+    return { purchaseDesk: desk && [desk.mainView(), desk.railTab()] };
+  }
+  unsaved(): boolean { return !!(this.desk() ?? this.editor())?.dirty(); }
 
   canDeactivate(): boolean | Promise<boolean> {
     const open = this.desk() ?? this.editor();

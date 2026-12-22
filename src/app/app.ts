@@ -228,8 +228,8 @@ import { ShortcutsSheet } from './shared/shortcuts-sheet';
       <!-- No tabindex here: a focusable .main would take the focus on every click in the page
            and switch off the workspace shortcuts. The skip link lends it one for that moment. -->
       <div class="main" id="inhoud" [class.main--tabs]="tabsShown()">
-        @if (tabsShown()) {
-          <nav class="workspace-strip" aria-label="Tabbladen">
+        @if (tabsHere()) {
+          <nav class="workspace-strip" aria-label="Tabbladen" [hidden]="!tabsShown()">
             @defer (on immediate) { <app-workspace-strip /> }
             <button class="workspace-strip__search" type="button" (click)="space.open.set(true)" title="Zoek overal (⌘ K of Ctrl K)">
               <app-icon name="search" [size]="16"/><span>Zoek overal</span><kbd>⌘ K</kbd>
@@ -554,8 +554,10 @@ export class App {
     return url.startsWith('/costs') ? 'finance' : url.startsWith('/files') ? 'files' : null;
   });
   readonly deskWorkspace = computed(() => this.filesWorkspace() || this.financeWorkspace());
-  /** The tab strip above the page: the desk's own screens, not Mail, Kosten & bank, Documenten & media or the website. */
-  readonly tabsShown = computed(() => this.desktopViewport.active() && this.staffSignedIn() && !this.bare() && !this.deskWorkspace() && !this.websiteWorkspace());
+  /** The tab strip above the page. Mail, Kosten & bank, Documenten & media and the website do not show it, but a Ctrl-click
+      there opens a tab in it all the same. */
+  readonly tabsHere = computed(() => this.desktopViewport.active() && this.staffSignedIn() && (!this.bare() || this.url().startsWith('/mail')));
+  readonly tabsShown = computed(() => this.tabsHere() && !this.bare() && !this.deskWorkspace() && !this.websiteWorkspace());
   readonly phoneWorkspace = computed(() => this.workspaceRoute() !== null && !this.desktopViewport.active());
 
   /* Phone push, pop and tab motion (nav-motion.ts), from a lazy chunk: the first screen does not need it. The
@@ -873,7 +875,7 @@ export class App {
   });
 
   logout(): void {
-    this.auth.endSession();
+    void this.auth.signOut();
   }
 
   /** The Sneltoetsen sheet. */

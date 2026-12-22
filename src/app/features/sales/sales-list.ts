@@ -71,7 +71,7 @@ import {
 import {
   archiveSection, buildSections, containerCount, containerHead, containerHint, containerOnePill, countText, documentSub, invoiceOverdue, invoiceSection,
   keepEuro, listCaption, listMoney, matchesWords, newestFirst, offerSection, paymentCell, phoneLines, roundedAway, salesTone, shortDay, shortKind,
-  splitHead, statusLine, statusParts, tabOfAddress, trailEuro, wholeEuro,
+  alwaysShown, splitHead, statusLine, statusParts, tabOfAddress, trailEuro, wholeEuro,
   type LinePart, type PaymentCell, type PhoneHead, type PhoneLines, type SalesDocsFilter, type SalesSection, type SalesTab, type SectionKey,
 } from './sales-list-model';
 import { salesNumber, salesNumberShort } from '../../shared/sales-number';
@@ -198,7 +198,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
                 <span class="wk-th rg-load" role="columnheader">Inhoud</span>
                 <span class="wk-th" role="columnheader">Status</span>
                 @if (docTab() !== 'OFFERTE') { <span class="wk-th rg-away" registerColumn="due" [register]="register">Betaling</span> }
-                <span class="wk-th wk-th--num" registerColumn="amount" [register]="register" title="Totaal excl. btw">Totaal</span>
+                <span class="wk-th wk-th--num" registerColumn="amount" [register]="register" title="Totaal excl. btw">Excl. btw</span>
                 <span class="wk-th" role="columnheader"><span class="sr-only">Acties</span></span>
               </div>
               @for (section of sections(); track section.key) {
@@ -226,7 +226,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
                       <!-- A partner container as one row: name, customer and count; one pill; open or paid; the total. Click opens its documents below. -->
                       @let pill = containerPillOf(entry);
                       @let head = phoneHeadOf(entry);
-                      <div class="sl-head-wrap rg-line" role="none" (pointerdown)="notePointer($event)">
+                      <div class="sl-head-wrap rg-line" role="none" [class.is-picked]="holdsPicked(entry)" (pointerdown)="notePointer($event)">
                         <div class="wk-tr sl-head" role="row">
                           <span class="sl-head__cell" role="rowheader">
                             <button class="sales-container__toggle" type="button"
@@ -282,7 +282,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
                       @let head = phoneHeadOf(entry);
                       @let customer = entry.rows[0].order.customerId;
                       @let mark = markOf(customer);
-                      <div class="sl-head-wrap rg-line" role="none">
+                      <div class="sl-head-wrap rg-line" role="none" [class.is-picked]="holdsPicked(entry)">
                         <div class="wk-tr sl-head" role="row">
                           <span class="sl-head__cell" role="rowheader">
                             <button class="sales-container__toggle" type="button" [id]="entry.key + '-toggle'" [attr.aria-expanded]="groupOpen(entry.key)"
@@ -565,22 +565,26 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
            (pointercancel)="cancelSwipe($event)"
            (wheel)="wheelSwipe($event, row)"
            (dragstart)="$event.preventDefault()"
-           (keydown.space)="$event.preventDefault(); showPreview(row)"
+           (keydown.space)="$event.preventDefault(); togglePreview(row)"
            (click)="blockWhenSwiped($event)">
           <span class="rg-who" role="cell">
             @if (nested) { <span class="rg-mark rg-mark--plain" aria-hidden="true"><app-icon name="document" [size]="15" /></span> }
             @else { <span class="rg-mark" aria-hidden="true" [style.--mark]="mark.color">{{ mark.initials }}</span> }
             <span class="rg-who__text">
               <b class="rg-name">{{ nested ? salesNumber(row.order) : customerLabel(row.order.customerId) }}</b>
-              <span class="rg-sub rg-parts">@for (part of rowSubOf(row, nested).split(' · '); track $index) { <span>{{ $first ? '' : '· ' }}{{ part }}</span> }
-                @if (channelCode(row.order.salesChannel) !== 'DIRECT' && !webOrder(row) && !(nested && partner(row.order))) { <span class="sl-tag sl-tag--channel">{{ channelLabel(row.order.salesChannel) }}</span> }</span>
+              <span class="rg-sub rg-parts">@for (part of rowSubOf(row, nested).split(' · '); track $index) { <span>{{ $first ? '' : '· ' }}{{ part }}</span>
+                @if ($first && channelCode(row.order.salesChannel) !== 'DIRECT' && !webOrder(row) && !(nested && partner(row.order))) { <span class="sl-tag sl-tag--channel">{{ channelLabel(row.order.salesChannel) }}</span> } }</span>
             </span>
           </span>
           <span class="rg-cell rg-load" role="cell"><ng-container *ngTemplateOutlet="inhoud; context: { $implicit: row }" /></span>
           <span class="rg-cell" role="cell">
             <span class="wk-pill" [class]="salesTone(status.cls)"><span class="wk-pill__dot" aria-hidden="true"></span>{{ status.label }}</span>
-            @if (rowTask(row); as task) { <span class="rg-sub rg-warn">{{ keepEuro(task) }}</span> }
-            @else if (line.shown; as part) { <span class="rg-sub"><span class="sl-part" [class]="part.cls ? salesTone(part.cls) : ''">{{ part.text }}</span></span> }
+            <!-- A task and, as far as there is room, the status line in short. -->
+            @if (rowTask(row); as task) {
+              @let both = alwaysShown(line.shown);
+              <span class="rg-sub rg-parts" [class.rg-parts--all]="both"><span class="rg-warn">{{ keepEuro(task) }}{{ both ? ' ·' : '' }}</span>@if (line.shown; as part) {
+                <span [class]="part.cls ? 'sl-part ' + salesTone(part.cls) : ''">{{ both ? '' : '· ' }}{{ briefly(part.text) }}</span> }</span>
+            } @else if (line.shown; as part) { <span class="rg-sub"><span class="sl-part" [class]="part.cls ? salesTone(part.cls) : ''">{{ part.text }}</span></span> }
           </span>
           @if (pay) {
             <span class="rg-cell rg-away" role="cell">
@@ -590,23 +594,24 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
                   @if (pay.receivedEur > 0) { <span class="rg-sub">{{ pay.receivedEur | eur }} ontvangen</span> }
                 }
                 @case ('settled') { <span class="rg-main" [class.rg-ok]="pay.receivedEur > 0">{{ pay.receivedEur > 0 ? 'betaald' : 'niets open' }}</span> }
-                @case ('credit') { <span class="rg-main sl-credit">{{ creditLine(row) }}</span> }
+                @case ('credit') { @for (part of creditParts(row); track $index) { <span class="sl-credit" [class]="$first ? 'rg-main' : 'rg-sub'">{{ part }}</span> } }
                 @default { <span class="rg-main rg-quiet">—</span> }
               }
               @if (row.creditedEur && !(pay.state === 'open' && pay.receivedEur > 0) && (pay.state === 'open' || pay.state === 'settled')) { <span class="rg-sub sl-credit">{{ row.creditedEur | eur }} gecrediteerd</span> }
             </span>
           }
           <span class="rg-cell rg-total" role="cell"><span [class.so-credit]="creditNoteRow(row)">{{ creditNoteRow(row) ? '− ' : '' }}{{ row.priced.totals.total | eur }}</span>@if (row.priced.validation.freightPricingIssue && !creditNoteRow(row)) { <small>excl. vracht</small> }
+            @if (!creditNoteRow(row) && !partner(row.order) && row.priced.totals.marginPct; as margin) { <span class="rg-sub rg-margin">marge {{ margin | pct: 0 }}</span> }
             @switch (pay?.state) {
               @case ('open') { <span class="rg-sub rg-small" [class.rg-warn]="pay!.overdue">{{ pay!.openEur | eur }} open</span> }
               @case ('settled') { @if (pay!.receivedEur > 0) { <span class="rg-sub rg-small rg-ok">betaald</span> } }
-              @case ('credit') { <span class="rg-sub rg-small sl-credit">{{ creditLine(row) }}</span> }
+              @case ('credit') { <span class="rg-sub rg-small sl-credit">{{ creditParts(row)[0] }}</span> }
             }</span>
           <span role="cell"></span>
         </a>
         <span class="rg-acts">
           <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon rg-look" type="button"
-                  [attr.aria-label]="documentLabelOf(row) + ' ' + salesNumberShort(row.order) + ' in het zijpaneel tonen'" title="Zijpaneel (spatie)" (click)="showPreview(row)"><app-icon name="eye" [size]="16" /></button>
+                  [attr.aria-label]="documentLabelOf(row) + ' ' + salesNumberShort(row.order) + ' in het zijpaneel tonen'" title="Zijpaneel (spatie)" (click)="togglePreview(row)"><app-icon name="eye" [size]="16" /></button>
           <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon" type="button" aria-haspopup="menu" [attr.aria-expanded]="rowMenu()?.row === row"
                   [attr.aria-label]="'Acties voor ' + documentLabelOf(row) + ' ' + salesNumberShort(row.order)" title="Acties (rechtermuisknop)" (click)="openRowMenu($event, row)"><app-icon name="more" [size]="16" /></button>
         </span>
@@ -980,12 +985,16 @@ export class SalesList {
     this.selectedOrderId.set(row.order.id);
   }
 
-  /** The desk shows a row in the side panel (once more: closes it), the phone in a sheet. */
+  /** The desk shows a row in the side panel, the phone in a sheet. */
   showPreview(row: SalesOrderView): void {
     if (!this.desktop.active()) { this.preview.set(this.orderDetails(row)); return; }
-    if (this.panelRow() === row) { this.closePanel(); return; }
     this.selectOrder(row.order.id);
     this.showPanel(true);
+  }
+  /** The space bar and the eye: once more closes it. */
+  togglePreview(row: SalesOrderView): void {
+    if (this.panelRow() === row) this.closePanel();
+    else this.showPreview(row);
   }
 
   private selectOrder(id: number): void {
@@ -1010,7 +1019,7 @@ export class SalesList {
     const payment = this.paymentOf(row);
     const paymentDetails = this.phoneMoneyFacts(row);
     if (payment.state === 'open' && !roundedAway(payment.openEur)) paymentDetails.unshift(new EurPipe().transform(payment.openEur) + ' open');
-    if (payment.state === 'credit') paymentDetails.unshift(this.creditLine(row));
+    if (payment.state === 'credit') paymentDetails.unshift(this.creditParts(row).join(' · '));
     /* On the desk the pill in the head says the status, and no line repeats another. */
     const desk = this.desktop.active();
     const standing = [desk ? null : statusOf(row).label, state.shown?.text, state.rest].filter(this.isText);
@@ -1097,17 +1106,17 @@ export class SalesList {
   }
   readonly creditNoteRow = (row: SalesOrderView): boolean => isCreditNote(row.order);
   readonly creditReason = (row: SalesOrderView): string => creditReasonLabel(row.order.creditReason);
-  /** '€ 120,20 verrekend · € 100,00 tegoed' — zero parts left out, 'afgehandeld' when nothing is open. */
-  creditLine(row: SalesOrderView): string {
+  /** What a credit note still holds ('€ 100,00 tegoed' or 'afgehandeld'), then what was offset and paid back. */
+  creditParts(row: SalesOrderView): string[] {
     const settlement = creditNoteSettlement(row.paymentSummary, row.order.status);
     const eur = (value: number) => new EurPipe().transform(value);
-    if (['GEANNULEERD', 'AFGEWEZEN', 'VERLOPEN'].includes(row.order.status)) return `${eur(settlement.tegoedEur)} vervallen`;
-    const parts: string[] = [];
+    if (['GEANNULEERD', 'AFGEWEZEN', 'VERLOPEN'].includes(row.order.status)) return [`${eur(settlement.tegoedEur)} vervallen`];
+    const parts = [settlement.openEur > 0 ? `${eur(settlement.openEur)} tegoed` : 'afgehandeld'];
     if (settlement.offsetEur > 0) parts.push(`${eur(settlement.offsetEur)} verrekend`);
     if (settlement.refundedEur > 0) parts.push(`${eur(settlement.refundedEur)} terugbetaald`);
-    parts.push(settlement.openEur > 0 ? `${eur(settlement.openEur)} tegoed` : 'afgehandeld');
-    return parts.join(' · ');
+    return parts;
   }
+  readonly alwaysShown = alwaysShown;
   readonly docsCounts = computed(() => {
     const rows = this.inTab();
     const cn = rows.filter((row) => isCreditNote(row.order)).length;
@@ -1171,8 +1180,8 @@ export class SalesList {
 
   /** What the list shows beside its address, for the browser history and its tab (WorkspaceTabs); never in storage. */
   tabState(): Record<string, unknown> {
-    return { salesList: { owner: this.auth.username(), search: this.query(), customer: this.customerFilter(), attention: this.attentionOnly(),
-      website: this.websiteOnly(), id: this.selectedOrderId() } };
+    return { salesList: { owner: this.auth.username(), tab: this.docTab(), search: this.query(), customer: this.customerFilter(),
+      attention: this.attentionOnly(), website: this.websiteOnly(), id: this.selectedOrderId() } };
   }
 
   /** The tab and its address filters; scope is no longer written (the Partners tab replaced it). */
@@ -1280,6 +1289,8 @@ export class SalesList {
     /* The search and filters that are not in the address: Terug from an order, or its tab, shows the list as he left it. */
     const kept = history.state?.salesList;
     if (kept && !query.has('q') && kept.owner === this.auth.username()) {
+      // The menu's plain /sales can lead back to a list that stood on Facturen: the search belongs to that tab.
+      if (kept.tab && !query.has('tab')) this.docTab.set(kept.tab);
       this.query.set(kept.search);
       this.customerFilter.set(kept.customer);
       this.attentionOnly.set(kept.attention);
@@ -1561,6 +1572,11 @@ export class SalesList {
   readonly expandedGroups = signal<ReadonlySet<string>>(new Set());
 
   groupOpen(key: string): boolean { return this.expandedGroups().has(key); }
+  /** The document in the side panel lies in this folded row. */
+  holdsPicked(entry: SalesContainerGroup | SalesSplitGroup): boolean {
+    const row = this.panelRow();
+    return !!row && !this.groupOpen(entry.key) && entry.rows.includes(row);
+  }
 
   toggleGroup(key: string): void {
     this.openRow.set(null);
@@ -2129,7 +2145,7 @@ export class SalesList {
       const money = listMoney(this.openBase(), invoiceReceivable, todayIso());
       if (money.openEur > 0 || this.outstandingOnly()) {
         tiles.push({ id: 'OUTSTANDING', label: 'Nog te ontvangen', value: wholeEuro(money.openEur), warn: money.overdueEur > 0, on: this.outstandingOnly(),
-          hint: 'Incl. btw; ook openstaande facturen en creditnota’s in het archief' });
+          hint: (money.overdueEur > 0 ? `Waarvan ${wholeEuro(money.overdueEur)} vervallen. ` : '') + 'Incl. btw; ook openstaande facturen en creditnota’s in het archief' });
       }
     }
     const count = this.actionCount();
@@ -2150,29 +2166,40 @@ export class SalesList {
     if (!this.ready()) return [{ id: 'ALL', label: 'Alles', value: null, on: true }];
     const documents = this.inTab(false), all = this.ofDocs(documents).filter(this.narrowing(documents, false));
     const count = this.docTab() === 'PARTNER' ? groupSalesInvoices(all).length : all.length;
-    return [{ id: 'ALL', label: 'Alles', value: String(count), on: !this.tiles().some((tile) => tile.on) }, ...this.tiles()];
+    // Not from the tiles: one that holds nothing on this tab does not show, and still filters.
+    const narrowed = this.attentionOnly() || this.websiteOnly() || this.outstandingOnly();
+    return [{ id: 'ALL', label: 'Alles', value: String(count), on: !narrowed }, ...this.tiles()];
   });
+  /** One quick filter on or off; Alles puts them all off. */
   pickView(id: string): void {
-    const on = this.views().find((view) => view.on)?.id;
-    if (id !== 'ALL') this.pickTile(id as TileId);
-    else if (on && on !== 'ALL') this.pickTile(on as TileId);
+    if (id !== 'ALL') { this.pickTile(id as TileId); return; }
+    this.attentionOnly.set(false);
+    this.websiteOnly.set(false);
+    if (this.outstandingOnly()) this.filterOutstanding(false);
+    this.openRow.set(null);
   }
   /** The line under the rows: how many show, and the tiles nobody presses. */
   readonly footCount = computed(() => {
-    const tab = this.docTab(), containers = tab === 'PARTNER';
-    const shown = containers ? this.sections().reduce((sum, section) => sum + section.entries.length, 0) : this.rows().length;
-    const all = containers ? this.documentCounts().PARTNER : this.pile().length;
-    const [one, more] = containers ? ['partnerdocument', 'partnerdocumenten'] : tab === 'OFFERTE' ? ['offerte', 'offertes']
+    const tab = this.docTab();
+    if (tab === 'PARTNER') {
+      // Partners counts its rows: a container, or a document without one.
+      const entries = this.sections().flatMap((section) => section.entries), every = this.documentCounts().PARTNER;
+      if (entries.length !== every) return `${entries.length} van ${every} containers en losse documenten`;
+      const containers = entries.filter((entry) => entry.kind === 'PARTNER_CONTAINER').length, loose = entries.length - containers;
+      return [containers ? countText(containers, 'container', 'containers') : '', loose ? countText(loose, 'los document', 'losse documenten') : ''].filter(Boolean).join(' · ');
+    }
+    const shown = this.rows().length, all = this.pile().length;
+    const [one, more] = tab === 'OFFERTE' ? ['offerte', 'offertes']
       : tab === 'ARCHIEF' ? ['document', 'documenten'] : this.docsFilter() === 'cn' ? ['creditnota', 'creditnota’s'] : ['factuur', 'facturen'];
     return shown === all ? countText(all, one, more) : `${shown} van ${countText(all, one, more)}`;
   });
   /** Facturen: what of Nog te ontvangen stands on another tab, so the two amounts add up. */
-  private readonly openElsewhere = computed<{ label: string; eur: number } | null>(() => {
+  private readonly openElsewhere = computed<{ label: string; eur: number; overdueEur: number } | null>(() => {
     if (this.docTab() !== 'FACTUUR' || this.outstandingOnly() || this.attentionOnly()) return null;
     const shown = new Set(this.rows()), away = this.openBase().filter((row) => !shown.has(row) && invoiceReceivable(row).remainingEur > 0);
-    const eur = listMoney(away, invoiceReceivable, todayIso()).openEur;
+    const { openEur: eur, overdueEur } = listMoney(away, invoiceReceivable, todayIso());
     const places = [away.some((row) => !row.order.archivedAt) ? 'bij partners' : '', away.some((row) => row.order.archivedAt) ? 'in archief' : ''];
-    return eur > 0 ? { label: 'Open ' + places.filter(Boolean).join(' en '), eur } : null;
+    return eur > 0 ? { label: 'Open ' + places.filter(Boolean).join(' en '), eur, overdueEur } : null;
   });
   /** What the shown rows come to. */
   readonly footFigures = computed<RegisterFigure[]>(() => {
@@ -2180,12 +2207,17 @@ export class SalesList {
     const received = tab !== 'PARTNER' ? 0 : rows.filter((row) => row.order.docType === 'FACTUUR' && !['CONCEPT', 'GEANNULEERD', 'AFGEWEZEN', 'VERLOPEN'].includes(row.order.status))
       .reduce((sum, row) => sum + Math.round(invoiceReceivable(row).receivedEur * 100), 0) / 100;
     const figures: [label: string, eur: number, hint: string][] = tab === 'ARCHIEF' ? [] : tab === 'OFFERTE'
-      ? [['Waarde', money.offerEur, 'Excl. btw: de lopende offertes die nog niet gefactureerd zijn']]
+      ? [['Waarde excl. btw', money.offerEur, 'De lopende offertes die nog niet gefactureerd zijn']]
       : [['Ontvangen', received, 'Incl. btw'], ['Open', money.openEur, 'Nog te ontvangen, incl. btw'], ['Vervallen', money.overdueEur, 'Voorbij de vervaldag, incl. btw'],
         ['Tegoeden', money.tegoedEur, 'Open tegoed op creditnota’s, incl. btw']];
+    const shown: RegisterFigure[] = figures.filter(([, eur]) => eur > 0).map(([label, eur, hint]) => ({ label, value: wholeEuro(eur), hint, warn: label === 'Vervallen' }));
     const elsewhere = this.openElsewhere();
-    if (elsewhere) figures.push([elsewhere.label, elsewhere.eur, 'Incl. btw; samen met Open is dit Nog te ontvangen']);
-    return figures.filter(([, eur]) => eur > 0).map(([label, eur, hint]) => ({ label, value: wholeEuro(eur), hint, warn: label === 'Vervallen' }));
+    if (elsewhere) {
+      const { label, eur, overdueEur: late } = elsewhere;
+      shown.push({ label, value: wholeEuro(eur) + (late >= eur ? ' vervallen' : late > 0 ? `, waarvan ${wholeEuro(late)} vervallen` : ''), warn: late > 0,
+        hint: 'Incl. btw; samen met Open is dit Nog te ontvangen' });
+    }
+    return shown;
   });
 
   /** A customer's mark in the row; a row without a customer keeps the question mark. */
@@ -2196,10 +2228,16 @@ export class SalesList {
     const tasks = this.rowAttention(row).filter((task) => !said.includes(task) && task !== this.sharedAction());
     return tasks.length ? tasks[0] + (tasks.length > 1 ? ` +${tasks.length - 1}` : '') : null;
   }
-  /** The desk row's tooltip: the document with its links, its status in full and everything that waits on us. */
+  /** The desk row's tooltip: the document with its links, the channel and what is in it, its status in full and everything that waits on us. */
   rowTipOf(row: SalesOrderView): string {
-    const { shown, rest } = this.statusLineOf(row);
-    return [this.rowTitleOf(row), [shown?.text, rest].filter(Boolean).join(' · '), ...this.rowAttention(row).map(keepEuro)].filter(Boolean).join('\n');
+    const { shown, rest } = this.statusLineOf(row), channel = row.order.salesChannel;
+    return [this.rowTitleOf(row), [channelCode(channel) === 'DIRECT' ? '' : channelLabel(channel), this.inhoudText(row, true)].filter(Boolean).join(' · '),
+      [shown?.text, rest].filter(Boolean).join(' · '), ...this.rowAttention(row).map(keepEuro)].filter(Boolean).join('\n');
+  }
+  /** The status line in a few letters, for behind a task: 'tot 20 dec', without the year of a day this year or next. */
+  briefly(text: string): string {
+    const year = Number(todayIso().slice(0, 4));
+    return text.replace('geldig tot', 'tot').replace(` ${year}`, '').replace(` ${year + 1}`, '');
   }
   /** A section's sum stands under Betaling when it is money to come or to give back, else under Totaal. */
   moneyIsDue(section: SalesSection): boolean {
@@ -2270,6 +2308,7 @@ export class SalesList {
     const delivery = this.fulfillmentStatus(row);
     return statusParts({
       order: row.order, invoiced: !!(row.invoicedAsId || row.invoicedAs), remainingEur: invoiceReceivable(row).remainingEur,
+      expired: !!row.order.validUntil && row.order.validUntil.slice(0, 10) < todayIso() && !this.webOrder(row),
       overdue: this.overdue(row.order), webOrder: this.webOrder(row), webPill: this.webOrderPill(row),
       websiteRequest: this.websiteRequest(row.order),
       delivery: delivery ? { part: row.fulfillment?.part ?? null, label: delivery.label, cls: delivery.cls } : null,

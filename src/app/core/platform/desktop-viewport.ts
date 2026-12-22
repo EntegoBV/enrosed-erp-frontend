@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { DestroyRef, Injectable, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, effect, inject, signal, untracked } from '@angular/core';
 
 /**
  * The one phone/desk breakpoint, the same in JS and in every stylesheet:
@@ -29,6 +29,8 @@ export class DesktopViewport {
   private readonly destroyRef = inject(DestroyRef);
 
   readonly active = signal(false);
+  /** The open page has typing that is not saved (WorkspaceTabs). The other layout would start without it, so this one stays. */
+  readonly keep = signal(false);
 
   constructor() {
     const view = this.document.defaultView;
@@ -39,8 +41,9 @@ export class DesktopViewport {
     /* Paper is not a window: its width would swap the page being printed for the phone's, which loads from scratch
        and drops what was typed. The screen's answer stands until the print is over. */
     const follow = (): void => {
-      if (!paper.matches) this.active.set(desk.matches);
+      if (!paper.matches && !this.keep()) this.active.set(desk.matches);
     };
+    effect(() => { if (!this.keep()) untracked(follow); });
     desk.addEventListener('change', follow);
     paper.addEventListener('change', follow);
     this.destroyRef.onDestroy(() => {

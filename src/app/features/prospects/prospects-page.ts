@@ -22,7 +22,7 @@ const blankActivity = (): ActivityDraft => ({ channel: 'NOTE', type: 'NOTE', sta
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, PageHeader, Skeleton, Sheet, DateField, TimeField],
   template: `
-    <app-page-header title="Prospects" subtitle="Groothandels & contactopvolging">
+    <app-page-header title="Prospects" [tabName]="detail()?.prospect?.businessName ?? null" subtitle="Groothandels & contactopvolging">
       <button data-rail-action="add" class="btn btn--primary btn--sm" type="button" (click)="openEditor()">+ Nieuw</button>
     </app-page-header>
     <div class="content prospect-page">

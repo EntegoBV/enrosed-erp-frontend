@@ -45,6 +45,6 @@ export class WkSideFoot {
   }
 
   logout(): void {
-    this.auth.endSession();
+    void this.auth.signOut();
   }
 }

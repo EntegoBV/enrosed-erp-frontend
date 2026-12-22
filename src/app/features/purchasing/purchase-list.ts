@@ -167,7 +167,7 @@ function purchaseRegisterFilters(value: unknown): PurchaseRegisterFilters | null
                 <span class="wk-th rg-away" role="columnheader">Lading</span>
                 <span class="wk-th" registerColumn="planning" [register]="register">Planning</span>
                 <span class="wk-th" registerColumn="due" [register]="register">Betaling</span>
-                <span class="wk-th wk-th--num" registerColumn="amount" [register]="register" title="Totaal geland">Totaal</span>
+                <span class="wk-th wk-th--num" registerColumn="amount" [register]="register" title="Totaal geland">Geland</span>
                 <span class="wk-th" role="columnheader"><span class="sr-only">Acties</span></span>
               </div>
               @for (section of sections(); track section.key) {
@@ -218,15 +218,20 @@ function purchaseRegisterFilters(value: unknown): PurchaseRegisterFilters | null
                          (wheel)="wheelSwipe($event, row)"
                          (contextmenu)="openRowMenu($event, row)"
                          (dragstart)="$event.preventDefault()"
-                         (keydown.space)="$event.preventDefault(); showPreview(row)"
+                         (keydown.space)="$event.preventDefault(); togglePreview(row)"
                          (click)="blockWhenSwiped($event)"
                          (keydown)="rowKey($event, row)">
                         <span class="rg-who" role="cell">
                           <span class="rg-mark" aria-hidden="true" [style.--mark]="mark.color">{{ mark.initials }}</span>
                           <span class="rg-who__text">
                             <b class="rg-name">{{ containerName(row.order) }}</b>
-                            <span class="rg-sub">{{ shortSupplier(supplierName(row.order.supplierId)) }}@if (poHint(row); as po) { <span class="rg-wide"> · {{ po }}</span> }</span>
-                            <span class="rg-sub rg-small">{{ shortContainer(row.order.containerType) }} · @if (!totals.cartons) { nog leeg } @else if (fill) { {{ fill.pct | num: 0 }} % } @else { {{ totals.cbm | cbm }} }</span>
+                            <!-- The PO number where there is room for it, and always when two containers here have the same name. -->
+                            @let po = poHint(row);
+                            @let twin = !!po && twins().has(containerName(row.order));
+                            <span class="rg-sub rg-parts">@if (twin) { <span class="rg-narrow">{{ po }}</span> }<span>@if (twin) { <span class="rg-narrow">· </span> }{{ shortSupplier(supplierName(row.order.supplierId)) }}</span>
+                              @if (row.order.partnerCustomerId != null) { <span class="pl-tag">Partner</span> }
+                              @if (po) { <span class="rg-wide">· {{ po }}</span> }</span>
+                            <span class="rg-sub rg-small">{{ shortContainer(row.order.containerType) }} · @if (!totals.cartons) { nog leeg } @else if (fill) { <span class="rg-fill__pct" [class]="'rg-fill--' + fill.tone">{{ fill.pct | num: 0 }} %</span> } @else { {{ totals.cbm | cbm }} }</span>
                           </span>
                         </span>
                         <span class="rg-cell rg-away" role="cell">
@@ -257,7 +262,7 @@ function purchaseRegisterFilters(value: unknown): PurchaseRegisterFilters | null
                       </a>
                       <span class="rg-acts">
                         <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon rg-look" type="button" aria-label="In het zijpaneel tonen" title="Zijpaneel (spatie)"
-                                (click)="showPreview(row)"><app-icon name="eye" [size]="16" /></button>
+                                (click)="togglePreview(row)"><app-icon name="eye" [size]="16" /></button>
                         <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon" type="button" aria-haspopup="menu" [attr.aria-expanded]="rowMenu()?.row === row"
                                 [attr.aria-label]="'Acties voor ' + containerName(row.order)" title="Acties (rechtermuisknop)" (click)="openRowMenu($event, row)"><app-icon name="more" [size]="16" /></button>
                       </span>
@@ -365,7 +370,7 @@ function purchaseRegisterFilters(value: unknown): PurchaseRegisterFilters | null
           <h2>{{ detail.title }}</h2><span>{{ statusLabel(order.status) }}</span>
           @if (desktop.active()) { <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon po-close" type="button" aria-label="Zijpaneel sluiten" title="Sluiten (Esc)" (click)="closePanel()"><app-icon name="close" [size]="15" /></button> }
         </div>
-        <p>{{ supplierName(order.supplierId) }} · {{ order.orderDate | dateNl }}</p>
+        <p>@if (poHint(row); as po) { {{ po }} · }{{ supplierName(order.supplierId) }} · {{ order.orderDate | dateNl }}@if (order.partnerCustomerId != null) { <span class="pl-tag">Partner</span> }</p>
         <nav aria-label="In dit dossier">
           @for (view of dossierViews; track view.key) {
             <button type="button" [attr.aria-pressed]="dossierTab() === view.key" (click)="dossierTab.set(view.key); resetDossier()">{{ view.name }}</button>
@@ -732,12 +737,16 @@ export class PurchaseList {
     this.resetDossier();
   }
 
-  /** The desk shows a row in the side panel (once more: closes it), the phone in a sheet. */
+  /** The desk shows a row in the side panel, the phone in a sheet. */
   showPreview(row: PurchaseOrderView): void {
     if (!this.desktop.active()) { this.preview.set(this.orderDetails(row)); return; }
-    if (this.panelRow() === row) { this.closePanel(); return; }
     this.selectOrder(row.order.id);
     this.showPanel(true);
+  }
+  /** The space bar and the eye: once more closes it. */
+  togglePreview(row: PurchaseOrderView): void {
+    if (this.panelRow() === row) this.closePanel();
+    else this.showPreview(row);
   }
 
   private selectOrder(id: number): void {
@@ -981,6 +990,11 @@ export class PurchaseList {
 
   /** The PO number under the name, only when the name is not the number (F12). */
   poHint(row: PurchaseOrderView): string | null { return containerNumberHint(containerName(row.order), row.order.number) || null; }
+  /** The names that more than one container on this tab has. */
+  readonly twins = computed(() => {
+    const names = this.pile().map((row) => containerName(row.order));
+    return new Set(names.filter((name, at) => names.indexOf(name) !== at));
+  });
   /** What left the row (full supplier, maker, order day) as its tooltip. */
   rowTitle(row: PurchaseOrderView): string {
     return [this.supplierName(row.order.supplierId), row.order.number, row.createdBy?.displayName ? `door ${row.createdBy.displayName}` : null,
