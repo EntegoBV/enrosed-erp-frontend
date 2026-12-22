@@ -1814,6 +1814,8 @@ export class SalesList {
     this.loadVersion++;
     this.loading.set(false);
     this.all.update(rows => rows.filter(row => !ids.has(row.order.id)));
+    const gone = new Set([`/purchasing/${result.purchaseOrderId}`, ...result.deletedInvoiceIds.map(id => `/sales/${id}`)]);
+    this.workspace.forget(({ item }) => gone.has(item.id));
     this.expandedGroups.update(keys => new Set([...keys].filter(key => !key.startsWith(`container-${result.purchaseOrderId}-customer-`))));
     this.containerMenu.set(null); this.containerDeletingId.set(null); this.openRow.set(null);
     this.ui.toast(`Container en ${ids.size} ${ids.size === 1 ? 'voorschotfactuur' : 'voorschotfacturen'} tijdelijk verwijderd`);
