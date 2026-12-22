@@ -1,5 +1,6 @@
 import { CompanyResearchCard } from '../company-research/company-research-card';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { countryName } from '../../core/api/geo';
 import { Customer } from '../../core/api/models';
 import { CustomerPicker } from '../../shared/customer-picker';
@@ -11,7 +12,7 @@ import { crmStatusLabel, customerSince } from './customer-form';
 @Component({
   selector: 'app-customer-inspector',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CompanyResearchCard, DossierMail, Icon, CustomerPicker, CustomerInsightBlock],
+  imports: [CompanyResearchCard, DossierMail, Icon, CustomerPicker, CustomerInsightBlock, RouterLink],
   styleUrl: './customer-inspector.scss',
   template: `
     @let account = customer();
@@ -46,7 +47,7 @@ import { crmStatusLabel, customerSince } from './customer-form';
 
       <dl>
         <div><dt>E-mail</dt><dd>
-          @if (account.email) { <a [href]="'mailto:' + account.email">{{ account.email }}</a> }
+          @if (account.email) { <a routerLink="/mail" [queryParams]="{ nieuw: 1, aan: account.email }">{{ account.email }}</a> }
           @else { <span class="missing">Geen e-mailadres</span> }
         </dd></div>
         @if (account.phone) {

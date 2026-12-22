@@ -2570,7 +2570,8 @@ cijfers'.
     small blocks are value + `.home-w__kv` rows (labels wrap, values never);
     the phone has shorter labels with the long ones in title; "Zonder kost"
     and "Afrekeningen nog te maken" only when they count. Inkoop shows the
-    supplier short (phone: name, then supplier and "aankomst (verwacht) …").
+    supplier short (phone: name, then supplier and "aankomst …", or
+    "verwacht …" once that day has passed).
     The phone hero names the reading age. Figures that land with the
     forecast fade in once (`.mo-fade`).
   - *Desk agenda.* From 1280 px (`HomeWide`) day columns: today and every
@@ -2825,13 +2826,15 @@ number, status, invoiceDate, percentage, amountExclEur, totalInclVatEur,
 paidAt, receivedEur, remainingEur, receipts[{ receivedOn, amountEur }]),
 `advanceDeductions[]` on the slotfactuur (frozen, with `paidOn` and receipts).
 The pure, node-tested `sales-advance-billing.ts` holds the rules the UI can
-know: base = quote total excl. btw, live advances, remaining, `advancePreview`
+know: base = quote total excl. btw, live advances (minus their issued credit
+notes), remaining, `advancePreview`
 (pct half-up to cents or amount, VAT 0 under a legal mention, the cap message),
 `advanceInvoiceBlock` (regular open quote, freight known, not split, not yet
 invoiced), `advancePaymentState` ('Betaald op dd/mm/jjjj' from the last
-receipt / 'Deels betaald' / 'Open' / concept), `deductionPaidText`,
+receipt / 'Deels betaald' / 'Open' / 'Gecrediteerd' / concept), `deductionPaidText`,
 `finalInvoicePlan` (guard 'Reik eerst voorschotfactuur … uit of verwijder
-ze.', balance, negative), `invoiceConfirmOptions(view, escapeHtml)` (the one
+ze.', without a number 'Reik eerst de conceptvoorschotfactuur uit …',
+balance, negative), `invoiceConfirmOptions(view, escapeHtml)` (the one
 confirm for desk, phone view and editor: ordinary or 'Slotfactuur maken' with
 the deductions; the sales-advance-agreement harness lists it as a global),
 `invoiceActionLabel`, `billingKind`/`billingTag` ('Voorschotfactuur · offerte
@@ -3005,7 +3008,9 @@ regime whatever setting changes afterwards.
   `invoiceJourney(..., noGoods)` then reads concept → uitgereikt → betaald.
 - `finance/vat-return.ts`: DIENST_VERLEGD goes to grid 44 (credit notes 48),
   DIENST_BUITEN_EU to 47; DIENST_BINNENLAND follows its rate like any
-  domestic sale.
+  domestic sale. A received credit note lowers 81–83, and its base also
+  stands in 85 (84 when it belongs to 86 or 88) and the VAT that had been
+  deducted in 63.
 
 ### Klantprijzen on the customer (round 3, 2026-11-06)
 One agreed price per customer and product: EUR excl. VAT on the product's
@@ -4375,8 +4380,8 @@ contract `redesign/products/design.md` + `critique.md`).
   stays, disabled, while its retry runs, and its phone retry is a 44 px
   target.
 - **`product-figures.ts`**: `productMargin` (the desk rounding),
-  `stockValue` (rows without cost counted apart), `locationValues`,
-  `totalsByProduct`, `locationSplit` (screens render one inline-block part
+  `locationValues` (a level below zero takes its value off; the total on
+  Voorraad is these locations added up), `totalsByProduct`, `locationSplit` (screens render one inline-block part
   per location, so a name never parts from its figure), `knownValueSum`
   (null when nothing has a cost: "—", never € 0),
   `locationStock` (Voorraadlocaties' line, on /stock's basis: active
@@ -5179,14 +5184,19 @@ counterpart: "Kasprognose en bank (2026-10-16)" in the backend AI-CONTEXT.
   | term SHIPPED / FREIGHT | departure: shipped, stored `expectedShipOn`, ETA − transit, or order day + lead time | that rule's |
   | term ARRIVED | arrival: received, ETA, or departure + transit | that rule's |
   | logistics / inspection / other streams | arrival + 2 d / departure − 7 d / arrival | that rule's |
-  | import VAT (BE customs, not deferred, not already a cost) | arrival | that rule's |
+  | import VAT (BE customs, not deferred, not covered by a cost: below) | arrival | that rule's |
   | open invoice | due date + the customer's usual delay (mean of ≥ 2 paid invoices) | Vast / Geschat |
   | partner advance row | its due date | Vast |
-  | accepted quote | delivery (week) + payment terms; prepay today; split p % today, rest at delivery | Geschat |
+  | accepted quote | delivery (week) + payment terms; prepay today; parts over "/" that make 100: the first today, the rest at delivery; once an advance invoice is issued only the rest, whole | Geschat |
   | open quote (off by default) | valid until + 30 d, value × conversion % | Geschat |
   | VAT return | the 25th after the quarter (§ below) | Vast / Geschat |
   | scenario sales | sale day + payment days, weekend → Monday | Scenario |
 
+- Import VAT is covered (`importVatCovered`) by an import-VAT cost within 30
+  days of the arrival that names the PO number or equals the estimate to 2
+  cents. Such a cost that no container claims covers the container it fits
+  (half to double the estimate), unless more containers fit than there are
+  such costs: then their estimates stay.
 - `likelyPaid`: an open container, cost, invoice or advance item and an
   unlinked, unbooked line of the same sign within € 0,02 and 90 days, backed
   by the order / invoice / reference in the bank text (beats) or the party's
@@ -5194,10 +5204,11 @@ counterpart: "Kasprognose en bank (2026-10-16)" in the backend AI-CONTEXT.
   a line after its quarter naming FOD Financiën or btw. A match leaves the
   forecast (`excludedItems`) and shows as "Lijkt al betaald"; "Niet deze"
   dismisses it.
-- VAT rows: the previous quarter (unless its deadline passed or a line is
-  booked as that quarter's VAT), the current one, then later quarters up to
-  the horizon: known return − output VAT of expected receipts + deductible
-  import VAT, a credit carried forward. Only a payable return is an item;
+- VAT rows: the previous quarter (until a line is booked as that quarter's
+  VAT; past its deadline an amount to pay counts as paid, a credit still
+  counts), the current one, then later quarters up to the horizon: known
+  return − output VAT of expected receipts + deductible import VAT, a credit
+  carried forward. Only a payable return is an item;
   scenario sales add a "btw op scenarioverkoop" item.
 - Scenario: sources are the current stock and every non-archived BESTELD,
   ONDERWEG or CONCEPT order (partner orders listed, locked, never selling;
@@ -5479,8 +5490,11 @@ Contract: scratchpad redesign/company/design.md + critique.md (the critique wins
   and record within 15 min; CREATED, DELETED, STATUS_CHANGED stand alone),
   day counts count events, URL filters `?soort=&wie=&type=&id=`.
 - The backend has no FINANCE category yet: "Kosten & bank" asks FINANCE
-  once, on 400 asks OTHER and keeps cost/bank entities (remembered for the
-  visit); "Overig" drops them; a short filtered page fetches on (max 4).
+  once, on 400 (remembered for the visit) its cost and bank kinds one by one,
+  merged by id (`financePage`: under OTHER they stand between every sent
+  mail); with a record filter it asks OTHER. "Overig" drops them; a short
+  filtered page fetches on (max 4), and "Meer laden" stands under an empty
+  list too while there are older events.
   Cost and bank events are always Kosten & bank (`activity-copy.ts`).
 - `ActivityNames` (root): purchase orders by `containerName()`, suppliers by
   name; loaded after the first page, shared with the settings overview, and
@@ -8201,7 +8215,8 @@ pallets (116 omdozen); the 15x30 line grew from 44 to 66 omdozen after it, so th
 22 omdozen out. Then: "maak ook mogelijkheid om die cartonen even op de grond te slepen leuk om anders te bouwen".
 - **Fits or not** (`load-record-model.ts`): `recordFits(view, units)` = the record's omdozen per product equal those of
   the order's own pallets (`plannedUnits`: hand pallets, else autoPallets; with none to compare, it stands), the same
-  rule as the backend's `QuoteService.recordFits`. `packingUnits` uses the record only when it fits.
+  rule as the backend's `QuoteService.recordFits`. On a concept pallet by pallet, unless its pallets are fixed
+  (`layoutFixed`, "Live bug round"). `packingUnits` uses the record only when it fits.
   `recordMismatchText` gives "116 omdozen, de order telt er 138" (or "andere omdozen dan de order").
 - 3D (`order-pallets-3d.ts`): a record that does not fit is not drawn; the order's pallets are, with the notice
   "Bewaarde laadindeling (10 dec 21:27) past niet meer: 116 omdozen, de order telt er 138 · berekend getoond". Bewaren overwrites it.
@@ -8760,6 +8775,147 @@ Opening a dossier reads its latest saved report and offers an explicit update fo
 A confirmed correction can reuse its report. Vorige controles shows up to three prior reports for that
 identity. The report distinguishes per-field sources, missing turnover, retained facts with original dates
 and optional AI interpretation. Neither a trade-name-only result nor a model recollection is VAT evidence.
+
+## Live bug round (2026-12-22)
+
+Two rounds of bug hunting on the production app, about 170 files, no redesign.
+What a later change has to keep:
+
+**Numbers and money**
+- `shared/number-text.ts` is installed from `main.ts` and reads what is typed or
+  pasted in every `input type="number"`: "12,5" stays 12,5 in any interface
+  language. Counts of pieces (credit note, receipt, damage, container lines,
+  product picker, year count, pallets) are text fields read by `parseCount`
+  (`products/stock-booking.ts`): "1.200" is 1200; the typed text stays, what is
+  no whole count is said, blocks the button and never becomes 0. Prices, costs
+  and rates of a container are still number fields.
+- `formatMoney` writes an amount below zero in Dutch as "− € 221,00" (Intl gives
+  "€ -221,00"). Screens that print their own sign pass a positive amount.
+- A tier or order discount shows one decimal (2,5 % read "3 %").
+- Quantities of free lines keep their decimals (pipe `quantity`), product lines
+  are whole.
+
+**A save never writes back what somebody else changed meanwhile**
+- Whoever sends a whole record reads it again first and puts only what was typed
+  on it: the customer sheet (Klanten and the sales document), Klaar / Morgen /
+  undo on Home and Planning, a supplier row of a product (`takeNewerRow`), a
+  container that is ONDERWEG or ONTVANGEN (`onTopOfStored`, also for the payment
+  plan; a report adds to the line as just read, `reportedLine`). A container
+  save also keeps what was typed while it ran (`preservePurchaseDraft`). When it
+  was received meanwhile the old status goes out on purpose: the server refuses.
+- A refused save keeps the text on screen: temporary-stock sheet (merges, never
+  saves by itself), appointment sheet, supplier row, quote from text (the second
+  call alone is repeated with "Lijnen toevoegen (n)"), partner portal.
+- Leaving asks when typed text would be lost: beginwaarden of the yearly closing
+  (`openingDraft` lives in the page), counted numbers of the year count that are
+  not bewaard yet, "Facturen lezen" with rows that are not booked, "Laatste
+  versie laden" of a translation. The customer page closes a sheet only when
+  nothing is left to send.
+- A failed read is never shown as an empty list or a zero: stock and movements
+  of a product (`retryStock`), customers in the partner panel, documents of a
+  container, TICA in the forecast, Landen & vracht, Voorraadlocaties.
+
+**Sales**
+- A concept invoice has no number: test `invoicedAsId`, never `invoicedAs`.
+  `statusOf` reads "Factuur in concept", links say "Conceptfactuur"
+  (`shared/sales-number.ts`).
+- `layoutFixed` / `recordFits` (`sales/load-record-model.ts`) are the twin of
+  the server's `SalesOrderService.layoutFixed`: a concept whose pallets nobody
+  can change (half of a split, a quote with its invoice, agreed payments, a
+  settlement, report-backed, paid, shipped, signed) compares a laadindeling with
+  the totals per product; every other concept pallet by pallet. Release backend
+  first or together.
+- Price 0 or an emptied price shows the charged price once the field is left.
+  The hidden Geldig tot of an invoice or credit note follows the document date.
+  Own payment terms open with their text field.
+- Advances count minus their issued credit notes; each percentage advance gives
+  half a cent of slack; without a number: "Reik eerst de conceptvoorschotfactuur
+  uit of verwijder ze."
+- "Aangevuld" stays on a sent quote through later freight changes. The cancel
+  switch starts on only for a website order, an unanswered website request or a
+  quote the customer received (`customerHasQuote`).
+- Quote from text: cut at 20.000 characters with a line break counted as two, as
+  the server counts; a note says when a text was cut or 80 lines came back; a
+  forward with fewer than 40 characters of its own is read with the mail it
+  carries; exactly one PDF or picture of a mail goes along.
+- `.hero-facts` columns have no `min-width: 0` on purpose. "waarvan …" rows do
+  not count in Afronding.
+
+**Purchasing**
+- A changed or deleted duty rate recalculates every container on the server,
+  also ordered and received ones: Douane reads the containers first and asks
+  with their names.
+- A suggested payment follows the Munt at the order rate, to the nearest cent
+  (`suggestionIn`: rounding up would come back a cent above the term); a typed
+  amount stays. An unreadable "Afgeschreven in euro" holds the save.
+- A price basis or currency chosen before there are lines waits in the editor
+  (`chosenBasis`, `chosenCurrency`), is not stored, and goes with Annuleren.
+- A new supplier invoice starts in the supplier's currency. "Afspraak wijzigen"
+  of a partner container starts from the container's own agreement. Euro fields
+  of a melding read "45,-" and "45 euro".
+
+**Money**
+- VAT return: a received credit note lowers 81–83 as before, and its base also
+  stands in 84 or 85 and the VAT that had been deducted in 63 (whether both: a
+  question for the accountant). Rapportage counts every list as `expenseOf`; the
+  totals of Inkoop & kosten are the sum of the rows. A VAT credit counts in the
+  forecast until that quarter is booked on the bank; the VAT of a late quote
+  falls on today.
+- Payment terms with parts over "/" that add up to 100 are split ("50% voorschot
+  / 50% bij levering"); an issued advance, less its issued credit notes, is
+  already off the amount (`advanceBilled`).
+- `FinanceState.resumeBacklog` returns the past days the server would book when
+  a vaste kost is saved: the form asks first. Hervatten on an ended one opens
+  the form.
+- A bill is late by its own "Vervalt op" (`costLateDays`), on Home too. Home's
+  Kas card "Te betalen" is open costs, container terms due now and 30 days of
+  fixed costs; container terms only expected within 30 days are not in it. A new
+  credit note gets no transaction offer. A day or month outside this year
+  carries its year (`yearMark`, `dayName`).
+- `cash-forecast.ts` and `cash-forecast-input.ts` are bundled into the iPhone's
+  agenda engine: rebuild that after a change (`npm run agenda-engine`).
+
+**Products and stock**
+- A new product has its start state at once; the lists that load later only fill
+  supplier and currency (`patchSaved` keeps a server answer out of "Niet
+  opgeslagen"). In a series Categorie shows the series' category: the PUT sends
+  `categoryId: null` unless it was changed (a category that is sent moves the
+  whole series).
+- Two levels of one product never get the same free EAN. A location below zero
+  takes its value off the total. A location that still holds stock cannot be
+  made inactive.
+- Phone Voorraad with a location chosen: euros are that location's, what lies
+  there comes first, and the order stands still while counting.
+- Catalogue: the introduction belongs to the recipient and to the tab; a full
+  range stays full when products are added; products left out for a missing text
+  come back with another language.
+- Teksten: a saved text keeps its place; Highlights and Tags keep what is typed
+  while it means the same list. A category's missing translation links to
+  `/website/categories`, whose back control follows `returnTo`.
+- `linkLabel` (`files/`) is the one label of a file link.
+
+**Mail, Planning, Logboek**
+- The forward line is part of the chat's draft; undo of a send lands in its own
+  chat (`OutboxDraft.bar`). Opening a chat reads all its unread mail in before
+  the "nieuw" line is placed.
+- `splitClosing` (`inbox/data/mail-closing.ts`) folds a signature only when an
+  address stands in it. Under its last telephone, address or site every line
+  shows unless it reads as a disclaimer or publicity: an order or remark that a
+  customer types under the own signature must never stay folded away; a slogan
+  that shows is harmless.
+- An address in Login-aanvragen, Contactaanvragen, Klanten and Leveranciers opens
+  the ERP's own Mail: `/mail?nieuw=1&aan=…&onderwerp=…`.
+- "Kosten & bank" in Logboek asks each finance kind by itself (`financePage`),
+  because they stand between every sent mail under OTHER.
+- "Alleen ik" asks when that mailbox sends the quotes and invoices.
+
+**Phone**
+- Text links keep their size and answer around their words up to 44 px high,
+  more below than above (`styles.scss`, pointer: coarse): of two links under
+  each other the lower one lies on top. Never sideways: that could make a box
+  scroll.
+- Three amounts beside each other: `ios-figures--fit` (columns as wide as their
+  amounts), `ios-figures--3` is for counts.
 
 ## Company dashboard (2026-12-21)
 

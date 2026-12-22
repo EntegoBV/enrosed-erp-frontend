@@ -117,7 +117,7 @@ type GroupId = 'active' | 'paused' | 'ended';
     } @else {
       <!-- as on the desk: without any definition the zeros say nothing; the empty state and "Lijkt te herhalen" take their place (N5) -->
       @if (strip()) {
-        <div class="ios-figures ios-figures--3">
+        <div class="ios-figures ios-figures--fit">
           <div><small>Per maand</small><strong>{{ monthlyInclTotal() | eur: 0 }}</strong></div>
           <div><small>Per jaar</small><strong>{{ summary().yearlyInclEur | eur: 0 }}</strong></div>
           <div><small>Volgende</small><strong>{{ next() ? day(next()!.date) : '—' }}</strong></div>
@@ -137,7 +137,7 @@ type GroupId = 'active' | 'paused' | 'ended';
                   <div class="ios-cell ios-cell--tall">
                     <span class="ios-cell__lead"><span [class]="'ios-tile ios-tile--lg ios-tile--soft tone-' + tone(definition.category)"><app-icon name="repeat" [size]="18" /></span></span>
                     <button class="fin-cell-button" type="button" appMenuTrigger (menuTrigger)="state.recurringMenu(definition, null)" (click)="state.inspectItem({ kind: 'recurring', id: definition.id! })">
-                      <span class="ios-cell__body"><span class="ios-cell__title">{{ definition.name }}</span><span class="ios-cell__sub">{{ rhythm(definition.interval) }} · {{ nextLabel(definition, group.id) }}</span></span>
+                      <span class="ios-cell__body"><span class="ios-cell__title">{{ definition.name }}</span><span class="ios-cell__sub">{{ rhythm(definition.interval) }}@if (group.id !== 'paused') { · {{ nextLabel(definition, group.id) }} }</span></span>
                       <span class="ios-cell__trail"><span class="ios-cell__value ios-cell__value--strong">{{ incl(definition) | eur }}</span></span>
                     </button>
                     @if (group.id !== 'ended') {
@@ -276,7 +276,7 @@ export class RecurringPanel implements FinanceSectionApi {
   }
 
   nextLabel(definition: RecurringCost, group: GroupId): string {
-    if (group === 'ended') return definition.lastBookedOn ? `Afgelopen op ${dayMonthYear(definition.lastBookedOn)}` : 'Afgelopen';
+    if (group === 'ended') return definition.lastBookedOn ? `tot ${dayMonthYear(definition.lastBookedOn)}` : 'Afgelopen';
     if (group === 'paused') return 'Gepauzeerd';
     return definition.nextDate ? dayMonth(definition.nextDate) : '—';
   }

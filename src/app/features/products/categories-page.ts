@@ -175,6 +175,7 @@ const WEBSITE_CATEGORY_PHOTOS: { match: RegExp; url: string; label: string }[] =
     .cat-intro{margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.5;max-width:720px}
     .cat-intro b{color:var(--ink)}
     .cat-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}
+    .cat-grid>.card{margin-top:0}
     .cat-card{display:flex;flex-direction:column;overflow:hidden;padding:0}
     .cat-card__hero{position:relative;aspect-ratio:4/3;background:linear-gradient(145deg,light-dark(#f3ece4,var(--surface-2)),light-dark(#e8dccf,var(--line)))}
     .cat-card__hero img{display:block;width:100%;height:100%;object-fit:cover}

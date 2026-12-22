@@ -1,6 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
-  ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, Injector, afterNextRender, computed, effect, inject,
+  ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, HostListener, Injector, afterNextRender, computed, effect, inject,
   input, signal, untracked,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -17,7 +17,8 @@ import { PageHeader } from '../../shared/page-header';
 import { NumPipe } from '../../shared/pipes';
 import { BrusselsDatePipe, BrusselsDateTimePipe } from './inventory-dates';
 import { Skeleton } from '../../shared/skeleton';
-import { Sheet, Ui, escapeHtml } from '../../shared/ui';
+import type { HasUnsavedChanges } from '../../core/guards/unsaved-changes.guard';
+import { Sheet, Ui, confirmLeave, escapeHtml } from '../../shared/ui';
 import { parseCount } from '../products/stock-booking';
 import { sentence } from './inventory-closing';
 import {
@@ -448,7 +449,7 @@ const whole = (value: number) => value.toLocaleString('nl-BE');
     }
   `,
 })
-export class StockCountPage {
+export class StockCountPage implements HasUnsavedChanges {
   private readonly api = inject(InventoryApi);
   private readonly catalog = inject(CatalogApi);
   private readonly ui = inject(Ui);
@@ -629,6 +630,21 @@ export class StockCountPage {
       clearInterval(timer);
       this.wideQuery?.removeEventListener('change', onWide);
     });
+  }
+
+  /** A number counts from "Bewaar" on: one that is only typed would be gone without a word. */
+  canDeactivate(): boolean | Promise<boolean> {
+    if (!this.isOpen() || !this.hasDrafts()) return true;
+    return confirmLeave(this.ui, undefined, {
+      message: 'Je hebt aantallen ingevuld die nog niet bewaard zijn. Als je dit scherm verlaat, gaan ze verloren.',
+    });
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  warnBeforeUnload(event: BeforeUnloadEvent): void {
+    if (!this.isOpen() || !this.hasDrafts()) return;
+    event.preventDefault();
+    event.returnValue = '';
   }
 
   /* ------------------------------------------------------------- loading */

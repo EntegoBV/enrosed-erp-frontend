@@ -239,9 +239,9 @@
   .fin-table--containers { --wk-cols: minmax(200px, 1fr) 112px 116px 116px 116px minmax(150px, 210px) 36px; }
   /* Vaste kosten: sized by its own column (container fin-rec), since the agenda may sit beside it. */
   .fin-recurring__main { min-width: 0; container: fin-rec / inline-size; }
-  .fin-table--recurring { --wk-cols: minmax(180px, 1fr) minmax(0, 140px) 108px 124px 104px 108px 96px 64px; }
+  .fin-table--recurring { --wk-cols: minmax(180px, 1fr) minmax(0, 140px) 108px 124px 104px 112px 96px 64px; }
   @container fin-rec (max-width: 959.98px) {
-    .fin-table--recurring { --wk-cols: minmax(170px, 1fr) 104px 116px 104px 108px 60px; }
+    .fin-table--recurring { --wk-cols: minmax(170px, 1fr) 104px 116px 104px 112px 60px; }
     .fin-rec-lg { display: none !important; }
   }
   @container fin-rec (max-width: 759.98px) {

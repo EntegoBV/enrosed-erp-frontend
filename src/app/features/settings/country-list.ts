@@ -25,7 +25,7 @@ function blank(): Country {
   template: `
     <app-page-header [showBack]="true" title="Landen & vracht" subtitle="Minimum order, palletvracht en staffels">
       @if (tab() === 'LANDEN' && !loadError()) {
-        <button class="btn btn--primary btn--sm hide-mobile" type="button" (click)="open(null)">
+        <button class="btn btn--primary btn--sm hide-mobile" type="button" [disabled]="loading()" (click)="open(null)">
           + Land
         </button>
       }
@@ -94,7 +94,7 @@ function blank(): Country {
 
     <!-- Not without the list: every country would be offered as new, and saved over the stored one. -->
     @if (tab() === 'LANDEN' && !loadError()) {
-      <button class="fab" type="button" (click)="open(null)">+ Land</button>
+      <button class="fab" type="button" [disabled]="loading()" (click)="open(null)">+ Land</button>
     }
 
     @if (editing()) {

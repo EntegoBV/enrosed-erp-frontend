@@ -1,11 +1,12 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { Supplier } from '../../core/api/models';
 import { Icon } from '../../shared/icon';
 
 @Component({
   selector: 'app-supplier-inspector',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon],
+  imports: [Icon, RouterLink],
   styleUrl: './supplier-inspector.scss',
   template: `
     @let account = supplier();
@@ -21,7 +22,7 @@ import { Icon } from '../../shared/icon';
       <dl>
         @if (account.contact) { <div><dt>Contact</dt><dd>{{ account.contact }}</dd></div> }
         <div><dt>E-mail</dt><dd>
-          @if (account.email) { <a [href]="'mailto:' + account.email">{{ account.email }}</a> }
+          @if (account.email) { <a routerLink="/mail" [queryParams]="{ nieuw: 1, aan: account.email }">{{ account.email }}</a> }
           @else { <span class="missing">Geen e-mailadres</span> }
         </dd></div>
         @if (account.phone) { <div><dt>Telefoon</dt><dd><a [href]="'tel:' + account.phone">{{ account.phone }}</a></dd></div> }

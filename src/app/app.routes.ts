@@ -380,6 +380,7 @@ export const routes: Routes = [
     path: 'stock/inventaris/telling/:id',
     title: 'Jaarinventaris',
     canActivate: [authGuard],
+    canDeactivate: [unsavedChangesGuard],
     loadComponent: () => import('./features/inventory/stock-count-page').then((m) => m.StockCountPage),
   },
   {

@@ -364,6 +364,8 @@ button.ios-hero{width:calc(100% - 2 * var(--ios-inset));cursor:pointer}
 .ios-figures{display:grid;grid-template-columns:repeat(var(--fig-n,2),minmax(0,1fr));gap:.5px;margin:0 var(--ios-inset) 16px;overflow:hidden;border-radius:var(--ios-radius);background:var(--ios-sep)}.ios-figures--3{--fig-n:3}
 .ios-figures>div{display:grid;gap:1px;min-width:0;padding:12px 16px;background:var(--surface)}.ios-figures small{color:var(--muted);font-size:12px;font-weight:600}
 .ios-figures strong{overflow:hidden;font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.01em;text-overflow:ellipsis;white-space:nowrap}
+/* three amounts: each column as wide as its own; a border, since a gap of half a pixel can fall away between uneven columns */
+.ios-figures--fit{grid-template-columns:repeat(3,auto);gap:0}.ios-figures--fit>div{padding-right:12px}.ios-figures--fit>div+div{padding-left:12px;border-left:.5px solid var(--ios-sep)}
 .ios-widgets{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 var(--ios-inset) 16px}
 .ios-widget{display:grid;align-content:start;gap:4px;min-width:0;min-height:92px;padding:14px;border:0;border-radius:20px;background:var(--surface);color:var(--ink);font:inherit;text-align:left;text-decoration:none;cursor:pointer}.ios-widget--wide{grid-column:1/-1}
 .ios-widget__label{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12.5px;font-weight:600}.ios-widget__value{font-size:22px;font-weight:750;font-variant-numeric:tabular-nums;letter-spacing:-.02em}.ios-widget__sub{color:var(--muted);font-size:12px}

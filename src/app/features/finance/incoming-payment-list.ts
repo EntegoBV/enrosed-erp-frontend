@@ -80,7 +80,7 @@ import { Sheet } from '../../shared/ui';
         <button class="ios-chip" type="button" [attr.aria-pressed]="filterCount() > 0" (click)="filtersOpen.set(true)"><app-icon name="filter" [size]="16" />Filter
           @if (filterCount()) { <span class="ios-chip__badge">{{ filterCount() }}</span> }</button>
       </div>
-      <div class="ios-figures ios-figures--3">
+      <div class="ios-figures ios-figures--fit">
         <div><small>Ontvangen</small><strong [attr.title]="totals().grossReceivedEur | eur">{{ totals().grossReceivedEur | eur: 0 }}</strong></div>
         <div><small>Terug</small><strong [attr.title]="totals().refundedEur | eur">{{ totals().refundedEur | eur: 0 }}</strong></div>
         <div><small>Netto</small><strong [attr.title]="totals().receivedEur | eur">{{ totals().receivedEur | eur: 0 }}</strong></div>

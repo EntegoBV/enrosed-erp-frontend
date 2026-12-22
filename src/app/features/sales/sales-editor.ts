@@ -4273,7 +4273,7 @@ export class SalesEditor {
    * price must not fall back to the old one when he leaves the field.
    */
   readonly priceFocus = signal<number | null>(null);
-  /** The line whose price is being typed: a 0 stays in its field until he leaves it, or "0,50" could never be typed. */
+  /** The line whose price is being typed: a 0 stays in its field until the field is left, or "0,50" could never be typed. */
   private readonly typedPrice = signal<number | null>(null);
   unitPriceOf(line: PricedLine): number | null | undefined {
     const own = this.view()?.order.lines.find((item) => item.productId === line.productId)?.unitPriceEur;

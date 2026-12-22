@@ -75,7 +75,7 @@ import { purchaseBatchFigures, purchaseBatchSummary, type PurchaseBatchRow } fro
       @let figures = phoneFigures();
       <section class="ios-section pbc-phone" id="purchase-batches-section" aria-labelledby="pbc-phone-title">
         <div class="ios-section__head"><h2 id="pbc-phone-title">Batches uit deze container</h2></div>
-        <div class="ios-figures ios-figures--3">
+        <div class="ios-figures ios-figures--fit">
           <div><small>Producten</small><strong>{{ figures.products }}</strong></div>
           <div><small>Nog op voorraad</small><strong>{{ figures.valueLeftEur | eur: 0 }}</strong></div>
           <div><small>Uitverkocht</small><strong>{{ figures.soldOut }}</strong></div>
