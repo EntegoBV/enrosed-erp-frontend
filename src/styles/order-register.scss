@@ -399,6 +399,6 @@ app-purchase-list .rg-side.po-inspect {
     .rg-card { border: 0; box-shadow: none; }
     .rg-bar, .rg-card .wk-thead, .rg-foot { position: static; }
     .rg-tools, .rg-acts, .rg-side { display: none; }
-    .rg-line { break-inside: avoid; }
+    .rg-line, .rg-foot { break-inside: avoid; }
   }
 }

@@ -464,7 +464,7 @@ function purchaseRegisterFilters(value: unknown): PurchaseRegisterFilters | null
                         <span class="pl-ptitle">{{ containerName(row.order) }}</span>
                         <span class="pl-psub pl-pwho"><span class="pl-mark" aria-hidden="true" [style.background]="mark.color">{{ mark.initials }}</span><span class="pl-pwho__name">{{ shortSupplier(supplierName(row.order.supplierId)) }}</span><span class="pl-pwho__facts">&nbsp;· {{ phoneContainer(row.order.containerType) }}@if (fillOf(row); as fill) { · <span [class]="'pl-fill--' + fill.tone">{{ fill.pct | num: 0 }} %</span> }</span>@if (row.order.partnerCustomerId != null) { <span class="pl-tag">Partner</span> }</span>
                         @if (row.attention?.length) {
-                          <span class="pl-pattn"><b>{{ row.attention!.length }}</b><span>{{ sideBySide() ? keepEuro(row.attention![0]) : keepEuro(row.attention!.join(' · ')) }}</span></span>
+                          <span class="pl-pattn"><b>{{ row.attention!.length }}</b><span>{{ keepEuro(row.attention!.join(' · ')) }}</span></span>
                         }
                       </span>
                       <span class="ios-cell__trail pl-ptrail">
