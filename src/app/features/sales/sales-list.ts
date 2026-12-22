@@ -40,6 +40,7 @@ import {
   REGISTER_DOCK_MIN_PX, REGISTER_ONE_ROW_MIN_PX, rowsFillPanel, walkRows, wholeParts, type RegisterFigure, type RegisterPreview, type RegisterView,
 } from '../../shared/order-register';
 import { partyMark, type PartyMark } from '../../shared/party-mark';
+import { brusselsToday } from '../../shared/product-incoming';
 import { drawerUnderHeader, elementWidth } from '../../shared/workspace-layout';
 import { Workspace } from '../../core/platform/workspace';
 import { Icon } from '../../shared/icon';
@@ -103,8 +104,13 @@ export class SalesListStyles {}
 /** A subtitle or caption while the list is not known yet: keeps the line's height and says nothing (no false '0'). */
 const NOT_KNOWN_YET = '\u00a0';
 
-/** Today as the server writes due dates ('YYYY-MM-DD'). */
-const todayIso = (): string => new Date().toISOString().slice(0, 10);
+/** Today in Belgium, as the server writes due dates ('YYYY-MM-DD'). Every row asks, so the calendar is read once a minute. */
+let dayRead = { minute: -1, day: '' };
+const todayIso = (): string => {
+  const minute = Math.floor(Date.now() / 60_000);
+  if (minute !== dayRead.minute) dayRead = { minute, day: brusselsToday() };
+  return dayRead.day;
+};
 
 type SalesRegisterFilters = {
   query: string; customer: number | ''; docs: SalesDocsFilter; attention: boolean; website: boolean; open: boolean;

@@ -82,6 +82,7 @@ import { FilePicker } from '../../shared/file-picker';
 import { MediaApi } from '../../core/api/media-api';
 import { MediaAssetSummary } from '../../core/api/media-models';
 import { Diary } from './diary';
+import { brusselsToday } from '../../shared/product-incoming';
 import { ProductDraft } from '../../shared/product-picker';
 import { ProductPicker } from '../../shared/product-picker';
 import { DateField } from '../../shared/date-field';
@@ -2837,7 +2838,7 @@ export class PurchaseEditor {
       amount: capped > 0 ? Math.round(capped * 100) / 100 : null,
       amountInput: amountInputText(Math.round(capped * 100) / 100),
       currency: 'EUR',
-      paidOn: new Date().toISOString().slice(0, 10),
+      paidOn: brusselsToday(),
       label: label ?? (payee === 'SUPPLIER' ? (rest > 0.005 && this.paidTotalEur() > 0 ? 'Saldo' : '')
         : payee === 'LOGISTICS' ? 'Douane & transport' : payee === 'SEPARATE' ? 'Inspectie' : ''),
       payee,
@@ -4193,7 +4194,7 @@ export class PurchaseEditor {
     const first = this.plannedInstalments().find((step) => step.state === 'due');
     if (!first) return;
     this.firstInstalmentPrompt.set({ label: first.label, amount: first.amount, amountInput: amountInputText(first.amount), due: first.due, currency: 'EUR',
-      paidOn: new Date().toISOString().slice(0, 10), files: [] });
+      paidOn: brusselsToday(), files: [] });
   }
 
   async confirmFirstInstalment(): Promise<void> {

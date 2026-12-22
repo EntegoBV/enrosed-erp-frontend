@@ -104,6 +104,9 @@ rows always have the normal height.
 last render: two changes before the next render lose the first one (a payment date typed and at once followed by the
 amount was sent as today). Always `patchDraft(draft, $event)` from `shared/patch-draft.ts`.
 
+A day that means today is `brusselsToday()` (`shared/product-incoming.ts`), never `new Date().toISOString().slice(0, 10)`:
+that is still yesterday until 01:00, in summer until 02:00 (a new payment got the wrong day, an invoice was late a day later).
+
 ## Standing conventions (agreed with the owner)
 
 - **Code and code comments in English; UI texts in Dutch.** Commit
