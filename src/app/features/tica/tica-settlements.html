@@ -149,7 +149,7 @@
           @if (bankLoading()) { <app-skeleton kind="list" [rows]="2" /> } @else {
             <label class="field"><span>Zoek in de ontvangsten</span><input class="input" type="search" placeholder="Tegenpartij, referentie of rekening" [ngModel]="bankSearch()" (ngModelChange)="bankSearch.set($event); bankChoice.set(null)" /></label>
             <fieldset class="settlement-bank-options" [disabled]="busy()"><legend class="sr-only">Ontvangst selecteren</legend>
-              @for (line of candidates(); track line.id) { <label><input type="radio" name="ticaBankLine" [value]="line.id" [ngModel]="bankChoice()" (ngModelChange)="bankChoice.set($event)" /><span><strong>{{ euro(line.amountEur) }} · {{ line.counterparty || 'Onbekende tegenpartij' }}</strong><span>{{ day(line.bookedAt.slice(0, 10)) }} · {{ line.account }}</span><small>{{ line.reference || 'Geen referentie' }}</small></span></label> }
+              @for (line of candidates(); track line.id) { <label><input type="radio" name="ticaBankLine" [value]="line.id" [ngModel]="bankChoice()" (ngModelChange)="bankChoice.set($event)" /><span><strong>{{ euro(line.amountEur) }} · {{ line.counterparty || 'Onbekende tegenpartij' }}</strong><span>{{ bankDay(line) }} · {{ line.account }}</span><small>{{ line.reference || 'Geen referentie' }}</small></span></label> }
               @empty { <p class="settlement-small">Geen passende ontvangst gevonden. Banktransacties worden elke 12 uur opgehaald wanneer de automatische Odoo-verbinding actief is.</p><a routerLink="/costs" [queryParams]="{ view: 'bank' }">Bankverbinding bekijken</a> }
             </fieldset>
           }

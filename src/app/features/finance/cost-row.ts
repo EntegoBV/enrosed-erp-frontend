@@ -41,6 +41,7 @@ import { daysBetween } from './payables';
         @if (columns() === 'payable') {
           <span class="wk-td" role="gridcell">{{ date() }}
             @if (age() !== null && age()! > 0) { <span class="wk-pill fin-age" [class.tone-warn]="late() > 0 && late() <= 30" [class.tone-danger]="late() > 30">{{ age() }} d</span> }
+            @if (row.dueDate) { <span class="wk-td__sub">vervalt {{ due() }}</span> }
           </span>
           <span class="wk-td fin-what" role="gridcell"><app-icon class="tone-teal" name="receipt" [size]="16" /><b>{{ row.description }}@if (regimeNote()) { <i class="wk-dot tone-warn fin-regime-dot" role="img" [attr.title]="regimeNote()" [attr.aria-label]="regimeNote()"></i> }</b>@if (row.party) { <small>{{ row.party }}</small> }</span>
           <span class="wk-td wk-td--wrap" role="gridcell"><span [class]="'wk-dot tone-' + tone()"></span> {{ category() }}</span>
@@ -109,6 +110,7 @@ import { daysBetween } from './payables';
                   @default { {{ credit() ? 'Terug te ontvangen' : 'Open' }} }
                 }
               </span>
+              @if (columns() === 'payable' && row.dueDate) { <span>Vervalt op {{ due() }}</span> }
               @if (documents()) { <span><app-icon name="clip" [size]="12" />{{ documents() }} {{ documents() === 1 ? 'document' : 'documenten' }}</span> }
               @if (banked() !== 'none') { <span><app-icon name="bank" [size]="12" />{{ banked() === 'some' ? 'Deels bankgekoppeld' : 'Bankgekoppeld' }}</span> }
             </span>
@@ -151,6 +153,7 @@ export class CostRow {
     return open === 0 ? 'paid' : open < Math.abs(Math.round(this.incl() * 100)) ? 'partial' : 'open';
   });
   readonly date = computed(() => dayMonth(this.cost().date));
+  readonly due = computed(() => dayMonth(this.cost().dueDate));
   readonly paid = computed(() => dayMonth(this.cost().paidOn));
   /** Import VAT on a customs document is its own line in the books, not a category. */
   readonly importVat = computed(() => this.cost().vatRegime === 'IMPORT_VAT_PAID');

@@ -2755,6 +2755,8 @@ export class AnalysesPage {
     try {
       await this.sourcing.setReceiptLineValue(row.orderId, row.lineId, value);
       this.ui.toast('Ontvangstwaarde bewaard', 'ok');
+      /* The server has it now: acceptReport() must not keep its text as an unsaved change. */
+      this.report.update((report) => ({ ...report, rows: report.rows.map((item) => (this.valueKey(item) === key ? { ...item, receiptUnitValueEur: value } : item)) }));
       await this.loadVariances();
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Ontvangstwaarde bewaren mislukt'), 'err');
@@ -2780,9 +2782,11 @@ export class AnalysesPage {
     };
   }
 
+  /** What he typed and did not save yet survives a reload (another row's Bewaren, Vernieuwen, a filter); an unchanged field follows the new report. */
   private acceptReport(report: ReceiptVarianceReport): void {
+    const stored = new Map(this.report().rows.map((row) => [this.valueKey(row), row.receiptUnitValueEur]));
+    this.valueDrafts.update((drafts) => Object.fromEntries(Object.entries(drafts).filter(([key, text]) => parseValue(text) !== stored.get(key))));
     this.report.set(report);
-    this.valueDrafts.set(Object.fromEntries(report.rows.map((row) => [this.valueKey(row), formatValue(row.receiptUnitValueEur)])));
   }
 }
 

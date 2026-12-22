@@ -278,8 +278,8 @@ type RowMenu = { task: HomeTask; point: MenuPoint; inSheet: boolean };
     }
 
     <!-- One task row: the tick (planner) or the source tile, the title as the row's one link, the chip and
-         context, the amount or count, the verb and the "⋯" menu. Title and context may cut: the title button is
-         stretched over the row, so it carries the full title and context in its title (the hover anywhere). -->
+         context, the amount or count (if any), the verb and the "⋯" menu. The title (after two lines) and context may
+         cut: the title button is stretched over the row, so it carries both in full in its title (the hover anywhere). -->
     <ng-template #row let-task let-sheet="sheet">
       <li class="home-task" [class.is-escalated]="task.escalated">
         @if (task.plannerId !== null) {
@@ -290,13 +290,13 @@ type RowMenu = { task: HomeTask; point: MenuPoint; inSheet: boolean };
             <app-icon [name]="iconOf(task)" [size]="16" /></span>
         }
         <span class="home-task__body">
-          <button class="home-task__go" type="button" [title]="task.context ? task.title + ' — ' + task.context : task.title" (click)="open(task)">{{ task.title }}</button>
+          <button class="home-task__go" type="button" [title]="task.context ? task.title + ' — ' + task.context : task.title" (click)="open(task)"><span class="home-task__title">{{ task.title }}</span></button>
           <span class="home-task__sub">
             <span class="wk-pill home-task__chip" [class]="'tone-' + task.chip.tone">{{ task.chip.label }}</span>
             <span class="home-task__context" [title]="task.context">{{ task.context }}</span>
           </span>
         </span>
-        <span class="home-task__value" [class.is-none]="task.eur === null && task.count === null">{{ valueOf(task) }}</span>
+        @if (valueOf(task); as value) { <span class="home-task__value">{{ value }}</span> }
         <button class="wk-btn wk-btn--sm home-task__verb" type="button" (click)="verb(task)">{{ task.verb }}</button>
         <button class="wk-btn wk-btn--sm wk-btn--ghost wk-btn--icon home-task__menu" type="button" aria-haspopup="menu"
                 [attr.aria-label]="'Meer acties: ' + task.title" (click)="openRowMenu(task, $event, sheet)">
@@ -403,10 +403,10 @@ export class HomeDesk {
     return LOOK[task.source].icon;
   }
 
-  /** The euro amount, else the count ("Klanten wachten · 5"), else a dash. */
-  valueOf(task: HomeTask): string {
+  /** The euro amount, else the count ("Klanten wachten · 5"), else nothing. */
+  valueOf(task: HomeTask): string | null {
     if (task.eur !== null) return amount(task.eur);
-    return task.count !== null ? count(task.count) : '—';
+    return task.count !== null ? count(task.count) : null;
   }
 
   /** Row and verb lead to the target: a page, Kosten & bank, the Kasprognose, the bell sheet or the planner task. */

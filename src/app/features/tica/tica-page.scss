@@ -19,10 +19,14 @@ app-tica-page .tl-import{margin-top:16px}
 app-tica-page .tl-stock{margin-top:16px}
 app-tica-page .tl-panel{min-width:0}
 
-/* ---- desk toolbar: the search gives way first; the import state is one pill with its refresh button */
-app-tica-page .tl-search{flex:none;width:260px;min-width:0}
+/* ---- desk toolbar: the search gives way first, down to 96 px, then the title; the import state is one pill with its refresh button */
+app-tica-page .tl-search{flex:1 0 auto;width:96px;max-width:260px}
+@media (min-width: 1024px), (min-width: 680px) and (hover: hover) {
+  app-tica-page .appbar__lead{flex-grow:0}
+  app-tica-page .appbar__actions{flex:1 0 auto;justify-content:flex-end}
+}
 @media (max-width:1180px){
-  app-tica-page .tl-search{width:170px}
+  app-tica-page .tl-search{max-width:170px}
   app-tica-page .tl-search .wk-kbd{display:none}
   app-tica-page .tl-search input:placeholder-shown{padding-right:6px}
 }

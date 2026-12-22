@@ -6,7 +6,7 @@ import { categoryLabel } from './cost-categories';
 import { costSummary } from './cost-metrics';
 import { CONTAINER_PAYMENT_CATEGORIES, costLedgerTotals } from './cost-ledger';
 import { dayMonth } from './finance-format';
-import { COST_MONEY, largestCosts, monthlyCostSeries, topParties, yearComparison } from './finance-metrics';
+import { COST_MONEY, expenseOf, largestCosts, monthlyCostSeries, topParties, yearComparison } from './finance-metrics';
 import { FINANCE_SECTION, FinanceSectionApi, StripItem } from './finance-section';
 import { FinanceState, formatEuro } from './finance-state';
 
@@ -77,7 +77,7 @@ type TableId = 'category' | 'party' | 'channel';
             @for (cost of largest(); track cost.id) {
               <li><button class="fin-share__row-btn" type="button" (click)="state.inspectItem({ kind: 'cost', id: cost.id! })">
                 <span class="fin-share__label"><b>{{ cost.description }}</b><small>{{ day(cost.date) }} · {{ category(cost.category) }}{{ cost.party ? ' · ' + cost.party : '' }}</small></span>
-                <span class="fin-share__amount">{{ cost.amountExclEur | eur: 0 }}</span></button></li>
+                <span class="fin-share__amount">{{ expense(cost) | eur: 0 }}</span></button></li>
             } @empty { <li class="fin-hint">Niets in deze periode.</li> }
           </ul>
         </section>
@@ -87,7 +87,7 @@ type TableId = 'category' | 'party' | 'channel';
           <div class="ios-group">
             @for (cost of largest(); track cost.id) {
               <button class="ios-cell" type="button" (click)="state.inspectItem({ kind: 'cost', id: cost.id! })"><span class="ios-cell__body"><span class="ios-cell__title">{{ cost.description }}</span><span class="ios-cell__sub">{{ day(cost.date) }} · {{ category(cost.category) }}</span></span>
-                <span class="ios-cell__trail"><span class="ios-cell__value ios-cell__value--strong">{{ cost.amountExclEur | eur: 0 }}</span></span></button>
+                <span class="ios-cell__trail"><span class="ios-cell__value ios-cell__value--strong">{{ expense(cost) | eur: 0 }}</span></span></button>
             }
           </div>
         </section>
@@ -224,6 +224,7 @@ export class CostAnalysis implements FinanceSectionApi {
     ];
   });
   readonly largest = computed(() => largestCosts(this.rows(), 8));
+  readonly expense = expenseOf;
   /** The phone's year chips; a year picked elsewhere (the desk's 'Ander jaar') shows as its own chip. */
   readonly yearOptions = computed(() => {
     const options = [{ id: '', label: 'Dit jaar' }, { id: String(this.thisYear() - 1), label: 'Vorig jaar' }, { id: 'all', label: 'Alles' }];

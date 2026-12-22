@@ -16,7 +16,7 @@ import { HomeWidget, amount, count } from './home-w';
   imports: [HomeWidget],
   template: `
     <app-home-w [variant]="variant()" kind="partners" title="Gerealiseerd partnerresultaat" icon="customers" tone="ink" link="/analyses/purchasing"
-                [state]="state()">
+                [query]="{ deel: 'partners' }" [state]="state()">
       @if (state() === 'ready') {
         @let desk = variant() === 'desk';
         <span class="home-w__value">{{ whole(financing().resultEur) }}</span>

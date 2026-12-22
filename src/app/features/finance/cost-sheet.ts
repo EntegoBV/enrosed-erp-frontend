@@ -1971,6 +1971,8 @@ export class CostSheet {
     const read = [this.readName, this.reading()?.supplier?.name].some((row) => partyKey(row) === name) ? this.reading()?.supplier : null;
     const currency = (this.reading()?.currency ?? 'EUR').toUpperCase();
     const country = (draft.supplierCountry || read?.country || '').toUpperCase();
+    /* save() holds the lock already and still needs it after this step. */
+    const held = this.busy();
     this.busy.set(true);
     try {
       if (this.state.sourceErrors(['suppliers']).length) {
@@ -1991,7 +1993,7 @@ export class CostSheet {
       this.ui.toast(messageOf(failure, 'De leverancier kon niet worden aangemaakt'), 'err');
       await this.state.reload(['suppliers']);
       return null;
-    } finally { this.busy.set(false); }
+    } finally { this.busy.set(held); }
   }
 
   /** Goods, freight or an inspection on a container: its purchase invoice with the file; on an equal euro transaction also paid and linked. */

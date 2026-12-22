@@ -757,8 +757,7 @@ export function inventoryAnalysis(
     dataGaps: {
       unknownStockSkuCount: gapRows.unknown.length,
       unvaluedStockSkuCount: gapRows.unvalued.length,
-      unvaluedStockPieces: unvalued.reduce(
-        (sum, product) => sum + finiteNonNegative(product.stockQuantity), 0),
+      unvaluedStockPieces: unvalued.reduce((sum, product) => sum + physicalInventoryQuantity(product), 0),
       missingCartonSkuCount: gapRows.missingCarton.length,
       negativeStockSkuCount: gapRows.negative.length,
     },
@@ -1021,9 +1020,10 @@ function isSettlementDocument(view: SalesOrderView): boolean {
 
 /**
  * Pieces per product on issued regular invoices whose order date lies in the last `days` days up to today (advances
- * left out). With the partner's meldingen (`partner`), a reported sale counts on its sold day, sale minus buyback,
- * and the quantities an invoice made from them carries (reportBookedQuantities) are left out of that invoice, so a
- * piece counts once, when it was sold; a product never goes below 0.
+ * left out), less what the credit notes of those days took back. With the partner's meldingen (`partner`), a reported
+ * sale counts on its sold day, sale minus buyback, and the quantities an invoice made from them carries
+ * (reportBookedQuantities) are left out of that invoice and its credit notes, so a piece counts once, when it was
+ * sold; a product never goes below 0.
  */
 export function piecesSoldByProduct(
   sales: readonly SalesOrderView[],
@@ -1034,17 +1034,20 @@ export function piecesSoldByProduct(
   const sold = new Map<number, number>();
   const start = shiftIsoDay(today, -(days - 1));
   for (const row of sales) {
-    if (!isIssuedInvoice(row) || isAdvanceDocument(row)) continue;
+    if (!isIssuedClaim(row) || isAdvanceDocument(row)) continue;
     if (!inOrderDateRange(row.order.orderDate, start, today)) continue;
-    const booked = partner ? reportBooked(row) : null;
+    const credit = docType(row) === 'CREDITNOTA';
+    /* A price correction gives money back, not pieces; the pieces of a settlement stay sold, as in the server's accounting. */
+    if (credit && (row.order.creditReason === 'PRICE_CORRECTION' || row.order.purpose === 'PARTNER_SETTLEMENT')) continue;
+    const invoice = credit ? sales.find((view) => view.order.id === row.order.creditedInvoiceId) ?? row : row;
+    const booked = partner ? reportBooked(invoice) : null;
     for (const line of row.priced.lines) {
       if (!Number.isInteger(line.productId)) continue;
       const quantity = booked ? unbooked(booked, line.productId, finiteNonNegative(line.quantity)) : finiteNonNegative(line.quantity);
-      sold.set(line.productId, (sold.get(line.productId) ?? 0) + quantity);
+      sold.set(line.productId, (sold.get(line.productId) ?? 0) + claimSign(row) * quantity);
     }
   }
-  if (!partner) return sold;
-  for (const report of partner) {
+  for (const report of partner ?? []) {
     if (!Number.isInteger(report.productId) || !inOrderDateRange(report.soldOn, start, today)) continue;
     sold.set(report.productId, (sold.get(report.productId) ?? 0) + finite(report.saleQuantity) - finite(report.buybackQuantity));
   }

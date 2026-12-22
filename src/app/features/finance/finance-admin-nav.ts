@@ -5,6 +5,7 @@ import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { BrandMark } from '../../shared/brand-mark';
 import { Icon } from '../../shared/icon';
+import { signedEur } from '../../shared/signed-eur';
 import { WkSideFoot } from '../../shared/wk-side-foot';
 import { FINANCE_GROUPS, FINANCE_NAV, financeNavOf } from './finance-sections';
 import type { FinanceNavId, FinanceNavItem } from './finance-sections';
@@ -12,7 +13,6 @@ import { FinanceShell } from './finance-shell';
 import type { FinanceShellAccount } from './finance-shell';
 import { financeQueryParams, parseFinanceLocation, patchLocation, DEFAULT_LOCATION } from './finance-url';
 
-const euro = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
 const ACCOUNT_TONES = ['tone-blue', 'tone-teal', 'tone-amber', 'tone-plum', 'tone-green', 'tone-grey'];
 
 /**
@@ -134,7 +134,7 @@ export class FinanceAdminNav {
   /** '€ 32.365,27 · 5 d oud', or 'Nog geen saldo'. */
   balanceLine(row: FinanceShellAccount): string {
     if (row.balanceEur === null) return 'Nog geen saldo';
-    return euro.format(row.balanceEur) + (row.ageDays !== null && row.ageDays >= 1 ? ` · ${row.ageDays} d oud` : '');
+    return signedEur(row.balanceEur) + (row.ageDays !== null && row.ageDays >= 1 ? ` · ${row.ageDays} d oud` : '');
   }
 
   tone(index: number): string { return ACCOUNT_TONES[index % ACCOUNT_TONES.length]; }

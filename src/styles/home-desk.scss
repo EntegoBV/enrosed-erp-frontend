@@ -152,8 +152,11 @@ app-home-desk-agenda { display: block; }
   .home-task__sub > .wk-pill { flex: none; }
   .home-task__go, .home-task__context, .home-todo__titles, .home-ag__pin-text, .home-ag__chip:not(.is-geld) small > span:not(.home-ag__amt) {
     min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* On a span inside the button: Safari does not clamp a button itself. */
+  .home-task__title { display: -webkit-box; overflow: hidden; white-space: normal; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  /* No amount or count: the title takes that column too. */
+  .home-task__body:has(+ .home-task__verb) { grid-column: span 2; }
   .home-task__value { font-size: 14px; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .home-task__value.is-none { color: var(--muted-2); font-weight: 500; }
   .home-task__verb, .home-task__menu { position: relative; z-index: 1; }
   .home-task--more { grid-template-columns: 32px minmax(0, 1fr) auto; }
   .home-task__chev { padding-right: 8px; color: var(--muted-2); font-size: 18px; }

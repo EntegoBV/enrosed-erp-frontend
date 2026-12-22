@@ -214,6 +214,16 @@ export function vatReturn(year: number, quarter: number, lines: readonly ReturnL
       kind: 'cost', id: line.costId ?? 0, date: line.date, title: line.description, sub: line.party ?? '', baseEur, vatEur, badges, reference: line.reference,
     });
     if (line.baseGrid) put(line.baseGrid, row(line.baseEur, line.deductibleEur));
+    /* A credit note received is never a minus in 59 or 86-88: its base stands in 84 (on 86 and 88) or 85, the VAT printed on it goes back in 63.
+       Under reverse charge none is printed: what was due and what was deducted both fall away. */
+    if (line.exclEur < 0 || line.deductibleEur < 0) {
+      const intraEu = line.detailGrid === '86' || line.detailGrid === '88';
+      const base = Math.abs(intraEu ? line.detailEur : line.baseEur);
+      const vat = line.dueGrid ? 0 : Math.abs(line.deductibleEur);
+      if (line.baseGrid) put(intraEu ? '84' : '85', row(base, vat));
+      if (vat) put('63', row(base, vat));
+      continue;
+    }
     if (line.detailGrid) put(line.detailGrid, row(line.detailEur, line.dueEur));
     if (line.dueGrid) put(line.dueGrid, row(line.detailEur, line.dueEur));
     if (line.deductibleEur > 0) put('59', row(line.baseGrid ? line.baseEur : 0, line.deductibleEur));

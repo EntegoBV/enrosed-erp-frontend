@@ -148,7 +148,7 @@ app-home-website, app-home-markt, app-home-tica { display: contents; }
 .home-w__event-when.is-late { color: var(--warn); }
 .home-w__progress { grid-column: 1 / -1; height: 3px; overflow: hidden; border-radius: 2px; background: var(--line); }
 .home-w__progress > i { display: block; height: 100%; border-radius: inherit; background: #3b76b3; }
-/* Phone: the name on its own line, then the short supplier and "aankomst (verwacht) …" (critique N4). */
+/* Phone: the name on its own line, then the short supplier and "aankomst …" or "verwacht …" (critique N4). */
 .home-w--phone .home-w__event { grid-template-areas: 'name name' 'sup when' 'bar bar'; row-gap: 1px; }
 .home-w--phone .home-w__event-name { grid-area: name; }
 .home-w--phone .home-w__event-sup { grid-area: sup; min-width: 0; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }

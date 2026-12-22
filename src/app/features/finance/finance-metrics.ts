@@ -114,8 +114,9 @@ function regimeOf(row: VatRow): VatRegime | null {
 const cents = (value: number | null | undefined): number => Math.round(finite(value) * 100);
 /** The entered inclusive total in cents, when there is one. */
 const storedInclCents = (row: VatRow): number | null => (Number.isFinite(row.amountInclEur as number) && (row.amountInclEur as number) !== 0 ? cents(row.amountInclEur) : null);
-/** HALF_UP on positive cents, the Java scale-2 rule. */
-const vatCents = (exclCents: number, pct: number | null | undefined): number => (finite(pct) > 0 ? Math.round(exclCents * finite(pct) / 100) : 0);
+/** HALF_UP, the Java scale-2 rule: half a cent goes away from zero, so a credit note takes back exactly what its invoice gave. */
+const halfUp = (value: number): number => Math.sign(value) * Math.round(Math.abs(value));
+const vatCents = (exclCents: number, pct: number | null | undefined): number => (finite(pct) > 0 ? halfUp(exclCents * finite(pct) / 100) : 0);
 
 function vatCentsOf(row: VatRow): number {
   const regime = regimeOf(row);
@@ -167,7 +168,7 @@ function deductiblePctOf(row: VatRow): number {
 }
 
 function deductibleCentsOf(row: VatRow): number {
-  return Math.round(returnVatCentsOf(row) * deductiblePctOf(row) / 100);
+  return halfUp(returnVatCentsOf(row) * deductiblePctOf(row) / 100);
 }
 
 /** Grid 59: the deductible part of the return VAT. */
@@ -496,7 +497,7 @@ export interface MonthSeries {
   values: number[];
 }
 
-/** The costs per month for the last `count` months up to a day, months without costs at zero, oldest first. Excluding VAT. */
+/** The costs per month for the last `count` months up to a day, months without costs at zero, oldest first; counted as expenseOf, like the totals beside it. */
 export function monthlyCostSeries(costs: readonly CompanyCost[], count: number, today: string): MonthSeries {
   const [year, month] = today.split('-').map(Number);
   const months: string[] = [];
@@ -509,22 +510,22 @@ export function monthlyCostSeries(costs: readonly CompanyCost[], count: number, 
   const sums = new Map<string, number>(months.map((key) => [key, 0]));
   for (const cost of costs) {
     const key = (cost.date ?? '').slice(0, 7);
-    if (sums.has(key)) sums.set(key, round2((sums.get(key) ?? 0) + finite(cost.amountExclEur)));
+    if (sums.has(key)) sums.set(key, round2((sums.get(key) ?? 0) + expenseOf(cost)));
   }
   return { months, dates: months.map((key) => `${key}-01`), values: months.map((key) => sums.get(key) ?? 0) };
 }
 
 export interface YearMonthRow { month: number; thisYearEur: number; lastYearEur: number }
 
-/** Each month of a year against the same month a year earlier, January first. Excluding VAT. */
+/** Each month of a year against the same month a year earlier, January first; counted as expenseOf. */
 export function yearComparison(costs: readonly CompanyCost[], year: number): YearMonthRow[] {
   const rows: YearMonthRow[] = Array.from({ length: 12 }, (_, index) => ({ month: index + 1, thisYearEur: 0, lastYearEur: 0 }));
   for (const cost of costs) {
     const costYear = Number((cost.date ?? '').slice(0, 4));
     const month = Number((cost.date ?? '').slice(5, 7));
     if (!month) continue;
-    if (costYear === year) rows[month - 1].thisYearEur = round2(rows[month - 1].thisYearEur + finite(cost.amountExclEur));
-    if (costYear === year - 1) rows[month - 1].lastYearEur = round2(rows[month - 1].lastYearEur + finite(cost.amountExclEur));
+    if (costYear === year) rows[month - 1].thisYearEur = round2(rows[month - 1].thisYearEur + expenseOf(cost));
+    if (costYear === year - 1) rows[month - 1].lastYearEur = round2(rows[month - 1].lastYearEur + expenseOf(cost));
   }
   return rows;
 }
@@ -615,15 +616,15 @@ export function costsCsv(costs: readonly CompanyCost[], categoryLabel: (code: st
 
 export interface PartyRow { party: string; count: number; exclEur: number; sharePct: number }
 
-/** Who got the most, excluding VAT; costs without a party count under "Zonder naam". */
+/** Who got the most, counted as expenseOf; costs without a party count under "Zonder naam". */
 export function topParties(costs: readonly CompanyCost[], limit = 8): PartyRow[] {
-  const total = costs.reduce((sum, cost) => sum + finite(cost.amountExclEur), 0);
+  const total = costs.reduce((sum, cost) => sum + expenseOf(cost), 0);
   const map = new Map<string, PartyRow>();
   for (const cost of costs) {
     const party = (cost.party ?? '').trim() || 'Zonder naam';
     const row = map.get(party) ?? { party, count: 0, exclEur: 0, sharePct: 0 };
     row.count += 1;
-    row.exclEur = round2(row.exclEur + finite(cost.amountExclEur));
+    row.exclEur = round2(row.exclEur + expenseOf(cost));
     map.set(party, row);
   }
   return [...map.values()]
@@ -632,9 +633,9 @@ export function topParties(costs: readonly CompanyCost[], limit = 8): PartyRow[]
     .slice(0, limit);
 }
 
-/** The biggest single costs, excluding VAT. */
+/** The biggest single costs, counted as expenseOf. */
 export function largestCosts(costs: readonly CompanyCost[], limit = 8): CompanyCost[] {
-  return [...costs].sort((left, right) => finite(right.amountExclEur) - finite(left.amountExclEur) || left.date.localeCompare(right.date)).slice(0, limit);
+  return [...costs].sort((left, right) => expenseOf(right) - expenseOf(left) || left.date.localeCompare(right.date)).slice(0, limit);
 }
 
 

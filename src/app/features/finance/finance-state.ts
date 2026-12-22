@@ -1719,9 +1719,10 @@ export class FinanceState {
   deleteCost(cost: CompanyCost): void {
     if (cost.ticaSettlementId) { this.openTicaSettlement(cost.ticaSettlementId); return; }
     if (!cost.id) return;
+    const bank = this.backToLink([cost]);
     this.ui.confirm({
       title: 'Kost verwijderen',
-      message: `${escapeHtml(cost.description)} van ${escapeHtml(cost.date)} verdwijnt uit de boeken.`,
+      message: `${escapeHtml(cost.description)} van ${escapeHtml(displayDay(cost.date))} verdwijnt uit de boeken.${bank}`,
       confirmLabel: 'Verwijderen', danger: true,
     }, async () => {
       try {
@@ -1730,10 +1731,17 @@ export class FinanceState {
         this.costDraft.set(null);
         if (this.inspect()?.kind === 'cost' && this.inspect()?.id === cost.id) this.closeInspector();
         this.ui.toast('Kost verwijderd');
+        if (bank) void this.refreshBank();
       } catch (failure: unknown) {
         this.ui.toast(messageOf(failure, 'Verwijderen mislukt'), 'err');
       }
     });
+  }
+
+  /** The delete question's word on the bank: the server takes the payments off with the cost, so what they were linked to is to link again. '' without a link. */
+  private backToLink(costs: readonly CompanyCost[]): string {
+    const lines = new Set(costs.flatMap((cost) => [cost.bankStatementLineId, ...(cost.payments ?? []).map((payment) => payment.bankStatementLineId)]).filter((id) => !!id)).size;
+    return !lines ? '' : ` ${lines === 1 ? 'De banktransactie staat' : `De ${lines} banktransacties staan`} daarna weer bij Te koppelen.`;
   }
 
   /* ------------------------------------------------------ attachments */
@@ -2139,12 +2147,16 @@ export class FinanceState {
     const targets = costs.filter((cost) => !!cost.id && !cost.ticaSettlementId);
     if (!targets.length) return;
     if (targets.length === 1) { this.deleteCost(targets[0]); return; }
+    const bank = this.backToLink(targets);
     this.ui.confirm({
-      title: 'Kosten verwijderen', message: `${targets.length} kosten verdwijnen uit de boeken.`, confirmLabel: 'Verwijderen', danger: true,
-    }, () => void this.runBulk(targets, async (cost) => {
-      await this.finance.deleteCost(cost.id!);
-      this.costs.update((rows) => rows.filter((row) => row.id !== cost.id));
-    }, (count) => `${count} kosten verwijderd`));
+      title: 'Kosten verwijderen', message: `${targets.length} kosten verdwijnen uit de boeken.${bank}`, confirmLabel: 'Verwijderen', danger: true,
+    }, async () => {
+      await this.runBulk(targets, async (cost) => {
+        await this.finance.deleteCost(cost.id!);
+        this.costs.update((rows) => rows.filter((row) => row.id !== cost.id));
+      }, (count) => `${count} kosten verwijderd`);
+      if (bank) void this.refreshBank();
+    });
   }
 
   async downloadDocuments(costs: readonly CompanyCost[], share = false): Promise<void> {

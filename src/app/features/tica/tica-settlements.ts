@@ -16,7 +16,7 @@ import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
 import type { MenuPoint } from '../../shared/context-menu-position';
 import { LoadError } from '../../shared/load-error';
 import { ticaDate, ticaMoment, ticaRangeError, ticaToday, validTicaDay } from './tica-format';
-import { SettlementAmounts, settlementDifference, ticaBankCandidates, ticaSettlementReady } from './tica-settlement-rules';
+import { SettlementAmounts, bankLineDay, settlementDifference, ticaBankCandidates, ticaSettlementReady } from './tica-settlement-rules';
 import { settlementNote, settlementPeriod, settlementSections, settlementStatus, settlementSums, type SettlementFilter } from './tica-list-model';
 import { formatEur } from '../../shared/money';
 
@@ -83,6 +83,7 @@ export class TicaSettlements {
   readonly period = settlementPeriod;
   readonly euro = (amount: number) => formatEur(amount);
   readonly day = ticaDate;
+  readonly bankDay = (line: BankStatementLine) => ticaDate(bankLineDay(line));
   readonly moment = ticaMoment;
   readonly amountFields: { key: keyof SettlementAmounts; label: string }[] = [
     { key: 'salesExcl', label: 'Omzet na korting excl. btw' }, { key: 'salesVat', label: 'Btw op omzet' },
@@ -245,7 +246,7 @@ export class TicaSettlements {
   }
   linkBank(): void {
     const row = this.selected(), bank = this.selectedBank(); if (!row || !bank || this.busy()) return;
-    this.ui.confirm({ title: 'Bankontvangst koppelen', message: `${this.euro(bank.amountEur)} op ${this.day(bank.bookedAt.slice(0, 10))} · ${bank.counterparty || bank.reference || bank.account}. Koppelen aan TICA-afrekening ${row.reference}?`, confirmLabel: 'Koppelen' },
+    this.ui.confirm({ title: 'Bankontvangst koppelen', message: `${this.euro(bank.amountEur)} op ${this.bankDay(bank)} · ${bank.counterparty || bank.reference || bank.account}. Koppelen aan TICA-afrekening ${row.reference}?`, confirmLabel: 'Koppelen' },
       () => void this.perform(() => this.api.linkSettlementBank(row.id, bank.id), 'Bankontvangst aan TICA gekoppeld'));
   }
   unlinkBank(): void {

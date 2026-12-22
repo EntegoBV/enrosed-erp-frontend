@@ -16,7 +16,7 @@ import { FinanceState, formatEuro } from './finance-state';
 import { FinanceTable } from './finance-table';
 import { FinancePeriod } from './finance-url';
 import { InvoiceFinderState } from './invoice-finder-state';
-import { COST_MONEY, cashTotalOf, returnVatOf, reverseChargeOf } from './finance-metrics';
+import { COST_MONEY, cashTotalOf, reverseChargeOf, vatOf } from './finance-metrics';
 
 type SortKey = 'date' | 'description' | 'category' | 'excl' | 'incl';
 
@@ -114,8 +114,8 @@ type SortKey = 'date' | 'description' | 'category' | 'excl' | 'incl';
       </div>
       <details class="fin-cost-list-totals"><summary><span>Totaal binnen selectie</span><strong>{{ summary().inclEur | eur }} <small>incl. btw</small></strong></summary>
       <div class="ios-figures">
-        <div><small>Excl. btw</small><strong>{{ summary().exclEur | eur }}</strong></div>
-        <div><small>Btw</small><strong>{{ summary().vatEur - reverseVatEur() | eur }}</strong></div>
+        <div><small>Excl. btw</small><strong>{{ totals().exclEur | eur }}</strong></div>
+        <div><small>Btw</small><strong>{{ totals().vatEur | eur }}</strong></div>
         @if (reverseVatEur()) { <div><small>Verlegd</small><strong>{{ reverseVatEur() | eur }}</strong></div> }
         <div><small>Incl. btw</small><strong>{{ summary().inclEur | eur }}</strong></div>
         <div><small>Open ({{ summary().unpaidCount }})</small><strong [class.wk-amount--warn]="summary().unpaidCount > 0">{{ summary().unpaidEur | eur }}</strong></div>
@@ -176,6 +176,8 @@ export class CostList implements FinanceSectionApi {
   });
   readonly costs = computed(() => this.rows().map((row) => row.cost!));
   readonly summary = computed(() => costSummary(this.costs(), COST_MONEY));
+  /** Excl. and Btw as the rows show them: summary's exclEur is the expense, with the lost VAT in it that Btw counts too. */
+  readonly totals = computed(() => this.totalsOf(this.rows()));
   /** Reverse-charge VAT: in the return on both sides, never paid; shown apart so Excl + Btw = Incl. */
   readonly reverseVatEur = computed(() => Math.round(this.costs().reduce((sum, cost) => sum + reverseChargeOf(cost) * 100, 0)) / 100);
   readonly sorted = computed(() => {
@@ -215,8 +217,8 @@ export class CostList implements FinanceSectionApi {
   readonly strip = computed<StripItem[]>(() => {
     const summary = this.summary();
     return [
-      { label: 'Excl. btw', value: formatEuro(summary.exclEur), tone: 'strong' },
-      { label: 'Btw', value: formatEuro(Math.round((summary.vatEur - this.reverseVatEur()) * 100) / 100) },
+      { label: 'Excl. btw', value: formatEuro(this.totals().exclEur), tone: 'strong' },
+      { label: 'Btw', value: formatEuro(this.totals().vatEur) },
       ...(this.reverseVatEur() ? [{ label: 'Verlegd', value: formatEuro(this.reverseVatEur()), title: 'Btw verlegd: aangegeven en afgetrokken, niet betaald' }] : []),
       { label: 'Incl. btw', value: formatEuro(summary.inclEur) },
       { label: `Open (${summary.unpaidCount})`, value: formatEuro(summary.unpaidEur), tone: summary.unpaidCount ? 'warn' : 'muted' },
@@ -324,7 +326,7 @@ export class CostList implements FinanceSectionApi {
   private totalsOf(rows: readonly CostLedgerRow[]): { exclEur: number; vatEur: number; reverseEur: number; inclEur: number } {
     const sum = (value: (cost: CompanyCost) => number): number => Math.round(rows.reduce((total, row) => total + value(row.cost!) * 100, 0)) / 100;
     const reverseEur = sum(reverseChargeOf);
-    return { exclEur: sum((cost) => cost.amountExclEur || 0), vatEur: Math.round((sum(returnVatOf) - reverseEur) * 100) / 100, reverseEur, inclEur: sum(cashTotalOf) };
+    return { exclEur: sum((cost) => cost.amountExclEur || 0), vatEur: Math.round((sum(vatOf) - reverseEur) * 100) / 100, reverseEur, inclEur: sum(cashTotalOf) };
   }
 }
 

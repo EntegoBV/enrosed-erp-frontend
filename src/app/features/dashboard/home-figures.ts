@@ -178,7 +178,7 @@ export interface ContainerEventOrder {
 
 export interface ContainerEvent {
   orderId: number; label: string; supplier: string; date: string; status: string;
-  /** "aankomst do 22 okt"; "aankomst verwacht di 13 okt" once that day has passed. */
+  /** "aankomst do 22 okt"; "verwacht di 13 okt" once that day has passed. */
   text: string;
   /** From the order (or the sailing day) to the expected arrival, 0–100. */
   progressPct: number;
@@ -204,7 +204,7 @@ export function nextContainerEvents(milestones: readonly { kind: string; date: s
       const late = stone.date < today;
       const progressPct = late || span <= 0 ? 100 : Math.max(0, Math.min(100, Math.round((done / span) * 100)));
       return { orderId: order.orderId, label: order.label, supplier: order.supplier, date: stone.date, status: order.status,
-        text: `aankomst ${late ? 'verwacht ' : ''}${shortDate(stone.date)}`, progressPct, late };
+        text: `${late ? 'verwacht' : 'aankomst'} ${shortDate(stone.date)}`, progressPct, late };
     })
     .sort((left, right) => left.date.localeCompare(right.date) || left.label.localeCompare(right.label, 'nl') || left.orderId - right.orderId)
     .slice(0, n);

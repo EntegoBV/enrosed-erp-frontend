@@ -398,7 +398,9 @@ export function customerView(customerId: number | null, name: string, docs: read
   const marginRevenue = withMargin.reduce((sum, doc) => sum + doc.revenueExclEur, 0);
   const margin = withMargin.reduce((sum, doc) => sum + (doc.marginEur ?? 0), 0);
   const open = rows.reduce((sum, doc) => sum + doc.outstandingEur, 0);
-  const pct = marginRevenue > 0 ? `marge ${(margin / marginRevenue * 100).toLocaleString('nl-BE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %` : null;
+  /* A product without a cost counts as cost 0: the percentage would be too high. */
+  const pct = withMargin.some((doc) => doc.missingCostSkus.length) ? 'marge onbekend'
+    : marginRevenue > 0 ? `marge ${(margin / marginRevenue * 100).toLocaleString('nl-BE', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} %` : null;
   return {
     id: `sales.customer.${customerId ?? 'none'}`, title: name, scope: `${ctx.period} · excl. btw`,
     summary: [pct, `open ${amount(open)}`].filter(Boolean).join(' · '),

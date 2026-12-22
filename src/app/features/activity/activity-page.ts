@@ -96,7 +96,7 @@ const MAX_EXTRA_PAGES = 4;
         <div class="log-body" [class.log-body--docked]="docked()">
         <section class="wk-card log-card" aria-label="Activiteiten" (keydown)="rowKeys($event)">
           @for (day of days(); track day.key) {
-            <div class="log-day" role="heading" aria-level="2">{{ day.label }} <span>· {{ day.count }}</span></div>
+            <div class="log-day" role="heading" aria-level="2">{{ day.label }} <span>· {{ day.count }}{{ day.key === openDay() ? '+' : '' }}</span></div>
             @for (row of day.rows; track row.key) {
               <button class="wk-tr wk-tr--link log-row" type="button" [attr.data-row]="row.key" [attr.aria-selected]="selectedKey() === row.key"
                       [style.--cat]="rowColor(row)" (click)="select(row)">
@@ -122,7 +122,7 @@ const MAX_EXTRA_PAGES = 4;
       } @else {
         @for (day of days(); track day.key) {
           <section class="ios-section">
-            <div class="ios-section__head"><h2>{{ day.label }} · {{ day.count }}</h2></div>
+            <div class="ios-section__head"><h2>{{ day.label }} · {{ day.count }}{{ day.key === openDay() ? '+' : '' }}</h2></div>
             <div class="ios-group ios-group--icons">
               @for (row of day.rows; track row.key) {
                 <button class="ios-cell log-cell" type="button" (click)="select(row)">
@@ -249,6 +249,8 @@ export class ActivityPage {
 
   readonly rows = computed(() => activityRows(this.items()));
   readonly days = computed(() => activityDays(this.rows()));
+  /** The oldest loaded day while older events can be loaded: more of them may be of that day, so its count is "at least". */
+  readonly openDay = computed(() => (this.nextBefore() === null ? null : this.days().at(-1)?.key ?? null));
   readonly selectedRow = computed(() => {
     const key = this.selectedKey();
     return key === null ? null : this.rows().find((row) => row.key === key) ?? null;
@@ -256,7 +258,11 @@ export class ActivityPage {
   readonly subtitle = computed(() => `${this.items().length} geladen · nieuwste eerst`);
   /** With nothing selected the docked pane shows who did what in the loaded events: never an empty pane. */
   readonly overview = computed(() => activityOverview(this.items(), (event) => activityCategory(event)));
-  readonly todayText = computed(() => `${todayEvents(this.items())} vandaag`);
+  readonly todayText = computed(() => {
+    const count = todayEvents(this.items());
+    const more = this.nextBefore() !== null && count > 0 && count === this.items().length;
+    return `${count}${more ? '+' : ''} vandaag`;
+  });
   readonly actorOptions = computed<SegmentOption[]>(() => [
     { id: 'ALL', label: 'Iedereen' },
     ...this.accounts().map((account) => ({ id: account.username, label: account.displayName })),

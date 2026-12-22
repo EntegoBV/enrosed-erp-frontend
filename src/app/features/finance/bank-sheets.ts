@@ -13,6 +13,7 @@ import { dayMonthYear } from './finance-format';
 import { FinanceState, formatEuro } from './finance-state';
 import { OdooConnectionPanel } from './odoo-connection-panel';
 import { OdooSyncState } from './odoo-sync-state';
+import { parseAmount } from '../analyses/cash-view';
 import { containerName, containerNumberHint } from '../purchasing/container-name';
 import type { CostLedgerRow } from './cost-ledger';
 
@@ -224,7 +225,8 @@ export class BufferSheet {
   readonly state = inject(FinanceState);
   readonly text = signal(String(this.state.kaslijn().bufferEur).replace('.', ','));
   readonly busy = signal(false);
-  readonly value = computed(() => { const value = Number(this.text().trim().replace(/\./g, '').replace(',', '.')); return Number.isFinite(value) ? Math.round(value * 100) / 100 : NaN; });
+  /** The same reading as in Analyses › Kasprognose: '12.500', '12.500,50' and '12500.50'. */
+  readonly value = computed(() => { const value = parseAmount(this.text()); return value === null ? NaN : Math.round(value * 100) / 100; });
   readonly invalid = computed(() => !(this.value() >= 0));
   async save(value: number | null): Promise<void> {
     this.busy.set(true);

@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { Icon } from '../../../shared/icon';
 import type { PurchaseOrderView } from '../../../core/api/models';
 import { containerName } from '../../purchasing/container-name';
+import { orderedPieces } from '../dashboard-today-state';
 import { HomeData } from '../home-data';
 import { nextContainerEvents, shortCompany } from '../home-figures';
 import { HomeWidget, amount, count, counted } from './home-w';
@@ -11,7 +12,7 @@ interface Group { eur: number; pieces: number; orders: number; }
 
 const groupOf = (rows: readonly PurchaseOrderView[]): Group => ({
   eur: rows.reduce((sum, row) => sum + row.costing.totals.totalEur, 0),
-  pieces: rows.reduce((sum, row) => sum + row.costing.totals.pieces, 0),
+  pieces: rows.reduce((sum, row) => sum + orderedPieces(row), 0),
   orders: rows.length,
 });
 
@@ -23,7 +24,7 @@ const groupOf = (rows: readonly PurchaseOrderView[]): Group => ({
  * arrival row opens its order. The supplier shows short (shortCompany: "Yunnan
  * Pubei"), its full name in the row's title and aria-label: on the desk one
  * line, name · supplier and the arrival; on the phone the name on its own
- * line, then the supplier and "aankomst (verwacht) …" (the late signal).
+ * line, then the supplier and "aankomst …", or "verwacht …" when late.
  */
 @Component({
   selector: 'app-home-inkoop',

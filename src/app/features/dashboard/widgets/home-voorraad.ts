@@ -9,7 +9,7 @@ import { HomeWidget, amount, count } from './home-w';
  * pieces have no cost or products no known stock - the old home's formula,
  * the same as Analyses › Voorraad, over every stock location as there
  * (withAllLocations, design/analyses2 D-H2; the warehouse alone when the
- * levels could not load). In pieces.
+ * levels could not load). In pieces: a display counts what it holds.
  */
 @Component({
   selector: 'app-home-voorraad',
@@ -47,12 +47,14 @@ export class HomeVoorraad {
     let unvalued = 0;
     let unknown = 0;
     const levels = this.data.stockLevels();
+    const perUnit = new Map(levels?.map((level) => [level.productId, level.piecesPerUnit || 1]));
     for (const product of levels ? withAllLocations(this.data.products(), levels) : this.data.products()) {
       if (product.inventoryKnown !== true) { unknown++; continue; }
       if (product.stockQuantity <= 0) continue;
-      if (product.landedCostEur == null) { unvalued += product.stockQuantity; continue; }
+      const held = Math.round(product.stockQuantity * (perUnit.get(product.id!) ?? 1));
+      if (product.landedCostEur == null) { unvalued += held; continue; }
       eur += product.stockQuantity * product.landedCostEur;
-      pieces += product.stockQuantity;
+      pieces += held;
     }
     return { eur, pieces, unvalued, unknown };
   });

@@ -41,7 +41,7 @@ export const HOW_TEXTS: Record<HowKey, readonly string[]> = {
   inventory: [
     'Momentopname uit de productkaart en de open inkooporders, over alle locaties, in de verkoopeenheid van elk product (stuks of displays).',
     'Kostwaarde: tegen kostprijs met Enrosed-kost, excl. btw. Verkoopwaarde: lijstprijs excl. btw, vóór staffelkorting. Voor de boekhouding: Jaarinventaris.',
-    'Het tempo komt van de facturen van de laatste 90 dagen en van de veilingverkopen op hun verkoopdatum (min terugkoop); een factuur uit Veilingverkopen telt daar niet nog eens. TICA-verkopen tellen nog niet mee. Raakt op: binnen 8 weken op, met wat onderweg is.',
+    'Het tempo komt van de facturen van de laatste 90 dagen (min creditnota’s) en van de veilingverkopen op hun verkoopdatum (min terugkoop); een factuur uit Veilingverkopen telt daar niet nog eens. TICA-verkopen tellen nog niet mee. Raakt op: binnen 8 weken op, met wat onderweg is.',
     'Onderweg: de externe kost van de bestelde en vertrokken containers, zonder Enrosed-kost; tel die niet zomaar bij de kostwaarde op.',
   ],
   'purchasing-kosten': [

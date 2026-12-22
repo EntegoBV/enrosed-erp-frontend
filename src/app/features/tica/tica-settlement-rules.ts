@@ -1,4 +1,6 @@
 import type { BankStatementLine } from '../../core/api/banking-api';
+import { paymentLocalDay } from '../finance/incoming-money';
+import { ticaDate } from './tica-format';
 
 export type SettlementAmounts = {
   salesExcl: number | null; salesVat: number | null; commissionExcl: number | null;
@@ -11,12 +13,17 @@ export function settlementDifference(value: SettlementAmounts): number | null {
   return (cents(value.salesExcl!) + cents(value.salesVat!) - cents(value.commissionExcl!) - cents(value.commissionVat!) - cents(value.netReceivable!)) / 100;
 }
 
+/** The bank's own day, as Kosten & bank shows it: midnight in Brussels is still the day before in the stored UTC time. */
+export function bankLineDay(line: Pick<BankStatementLine, 'bookedAt' | 'timeZone'>): string {
+  return paymentLocalDay({ receivedAt: line.bookedAt, timeZone: line.timeZone });
+}
+
 /** An unallocated positive bank receipt; stale candidates are revalidated by the server. */
 export function ticaBankCandidates(lines: readonly BankStatementLine[], expected: number, query = ''): BankStatementLine[] {
   const terms = query.toLocaleLowerCase('nl').trim().split(/\s+/).filter(Boolean);
   return lines.filter(line => line.amountEur > 0 && !line.allocated && !line.salesPaymentId && !line.salesOrderId && !line.allocatedAt && !line.classification && !line.ticaSettlementId)
     .filter(line => Math.abs(cents(line.amountEur) - cents(expected)) <= 2)
-    .filter(line => terms.every(term => `${line.counterparty} ${line.reference} ${line.account} ${line.bookedAt}`.toLocaleLowerCase('nl').includes(term)))
+    .filter(line => terms.every(term => `${line.counterparty} ${line.reference} ${line.account} ${bankLineDay(line)} ${ticaDate(bankLineDay(line))}`.toLocaleLowerCase('nl').includes(term)))
     .sort((a, b) => b.bookedAt.localeCompare(a.bookedAt) || b.id - a.id);
 }
 

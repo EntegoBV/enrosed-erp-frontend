@@ -32,7 +32,7 @@ import { dayMonth, dayMonthYear, signedEur as signedMoney } from './finance-form
 import { containerName } from '../purchasing/container-name';
 import { SERVER_PENDING } from './finance-state';
 import { feePaymentPart, goodsAfterFee } from './transaction-fees';
-import { amountInputText } from '../purchasing/purchase-payment-amount';
+import { amountInputText, parsePurchasePaymentAmount } from '../purchasing/purchase-payment-amount';
 import type { FeeCard } from './transaction-fees';
 import { MailInvoiceCard } from './mail-invoice-cards';
 import { MailInvoiceState } from './mail-invoice-state';
@@ -1134,10 +1134,9 @@ export class TransactionDetail extends BankMovementPanel {
       : [{ ...base, ...goods, currency }];
     return fee !== null ? [...parts, feePaymentPart(base.paidOn, fee)] : parts;
   }
+  /** Read as the field's own check reads it, so '12500.50' is never sent as 1.250.050. */
   private parsedAmount(): number | null {
-    const text = this.purchaseAmountInput().trim().replace(/\./g, '').replace(',', '.');
-    const value = Number(text);
-    return text && Number.isFinite(value) && value > 0 ? value : null;
+    return parsePurchasePaymentAmount(this.purchaseAmountInput());
   }
   /** The footer of "Te koppelen": one existing cost payment or receipt follows the bank; anything else is the old sheet's submit. */
   async submitEngine(row: BankStatementLine): Promise<void> {

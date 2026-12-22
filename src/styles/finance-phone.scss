@@ -35,6 +35,8 @@
     :root:not([data-duo-hybrid]) & .fin-phone-add { color: var(--rose-dark); }
     /* the kit's segmented control under the large title: 12.5 px keeps 'Containers' whole at 375 */
     .fin-phone-seg .ios-seg__opt { padding: 0 4px; font-size: 12.5px; }
+    /* the folded Duo with the rail inside the page leaves 71 px a segment: 'Containers' needs the padding and a little spacing */
+    :root[data-duo-closed]:not([data-side-strip]) & .fin-phone-seg .ios-seg__opt { padding-inline: 2px; letter-spacing: -.02em; }
     /* container names and their terms wrap whole (the owner's rule: texts wrap, nothing ends in "…") */
     .fin-wrapall { white-space: normal; overflow: visible; overflow-wrap: anywhere; -webkit-line-clamp: none; }
     .fin-due { color: var(--ink-2); font-weight: 650; }

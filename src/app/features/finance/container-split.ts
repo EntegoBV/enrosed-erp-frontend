@@ -4,6 +4,7 @@ import type { PurchaseOrderView, PurchasePaymentRow, Supplier } from '../../core
 import { EurPipe } from '../../shared/pipes';
 import { containerName } from '../purchasing/container-name';
 import { containerStanding } from '../purchasing/purchase-also-containers';
+import { parsePurchasePaymentAmount } from '../purchasing/purchase-payment-amount';
 import { shareEffect } from '../purchasing/purchase-payment-links';
 import { splitCents } from '../purchasing/purchase-payment-share';
 import {
@@ -15,11 +16,8 @@ import { FEE_LABEL, feePaymentPart, feeSharePart } from './transaction-fees';
 
 const cents = (value: number): number => Math.round(value * 100);
 const normal = (text: string | null | undefined): string => (text ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
-const parse = (text: string): number | null => {
-  const clean = text.trim().replace(/\s/g, '').replace(/\./g, '').replace(',', '.');
-  const value = Number(clean);
-  return clean && Number.isFinite(value) && value > 0 ? Math.round(value * 100) / 100 : null;
-};
+/** Read at every key: a separator just typed ('1250,') or a leading one (',50') counts for what stands there already. */
+const parse = (text: string): number | null => parsePurchasePaymentAmount(text.trim().replace(/^[.,]/, '0$&').replace(/[.,]$/, ''));
 const amountText = (value: number): string => value.toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const EURO = new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' });
 const PAYEE_WORD: Record<ContainerPayable['payee'], string> = { SUPPLIER: 'Leverancier', LOGISTICS: 'Douane & transport', SEPARATE: 'Inspectie & andere kosten', OTHER: 'Bijkomende kosten' };
