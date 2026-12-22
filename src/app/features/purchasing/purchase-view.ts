@@ -87,6 +87,7 @@ import {
 } from './purchase-phone-model';
 import { PurchaseNavigation } from './purchase-navigation';
 import { DuoCanvas } from '../../core/platform/duo-canvas';
+import { patchDraft } from '../../shared/patch-draft';
 import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTabsStuck, scrollPhoneTabsTop, tappedSelectedTab } from './purchase-phone-scroll';
 
 /**
@@ -880,18 +881,18 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
             <!-- The product under the title: a long name wraps here instead of being cut in the sheet's head. -->
             <p class="mpo-sheet__lead">{{ report.productName }}</p>
             <div class="mpo-sheet__seg"><app-segmented variant="ios" label="Wat is er aan de hand?" [options]="issueKinds" [value]="report.kind"
-                                                       (changed)="issue.set({ ...report, kind: $event === 'SHORT' ? 'SHORT' : 'DAMAGED' })" /></div>
+                                                       (changed)="patchDraft(issue, { kind: $event === 'SHORT' ? 'SHORT' : 'DAMAGED' })" /></div>
             <div class="ios-group">
               <label class="ios-cell mpo-field-row" for="pv-issue-qty">
                 <span class="ios-cell__body"><span class="ios-cell__title">Aantal stuks</span></span>
                 <input class="mpo-input" id="pv-issue-qty" type="number" min="1" step="1" inputmode="numeric" required
-                       [value]="report.quantity || ''" (input)="issue.set({ ...report, quantity: +$any($event.target).value })" />
+                       [value]="report.quantity || ''" (input)="patchDraft(issue, { quantity: +$any($event.target).value })" />
               </label>
             </div>
             <section class="ios-section">
               <div class="ios-section__head"><h2><label for="pv-issue-note">Wat was er mis?</label></h2></div>
               <div class="ios-group"><textarea class="mpo-note" id="pv-issue-note" rows="2" placeholder="bijv. glazen stolpen gebarsten"
-                        [value]="report.note" (input)="issue.set({ ...report, note: $any($event.target).value })"></textarea></div>
+                        [value]="report.note" (input)="patchDraft(issue, { note: $any($event.target).value })"></textarea></div>
               <p class="ios-section__foot">Blijft bij het product staan en komt op de volgende leveranciersorder.</p>
             </section>
             @if (issueLine(); as line) {
@@ -959,6 +960,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
   `,
 })
 export class PurchaseView {
+  readonly patchDraft = patchDraft;
   /** One name for the container in sales texts: alias, else number. */
   readonly containerName = containerName;
   readonly pdfOpen = signal(false);

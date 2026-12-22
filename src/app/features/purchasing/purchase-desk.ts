@@ -1116,21 +1116,21 @@ export class PurchaseDeskStyles {}
               <div class="field mt-12">
                 <label for="step-tracking">Track &amp; trace <span class="opt"></span></label>
                 <input class="input" id="step-tracking" placeholder="Containernummer of BL: nummer"
-                       [ngModel]="prompt.tracking" (ngModelChange)="stepPrompt.set({ ...prompt, tracking: $event })" />
+                       [ngModel]="prompt.tracking" (ngModelChange)="patchDraft(stepPrompt, { tracking: $event })" />
                 <span class="hint">De vertrekdatum wordt vandaag; volgens het betaalplan valt nu de volgende termijn.</span>
               </div>
               <div class="form-grid mt-12">
                 <div class="field">
                   <label for="step-bl">Bill of lading <span class="opt"></span></label>
                   <input class="input" id="step-bl" placeholder="B/L-nummer van de rederij"
-                         [ngModel]="prompt.billOfLading" (ngModelChange)="stepPrompt.set({ ...prompt, billOfLading: $event })" />
+                         [ngModel]="prompt.billOfLading" (ngModelChange)="patchDraft(stepPrompt, { billOfLading: $event })" />
                 </div>
                 <div class="field">
                   <label for="step-bl-file">B/L-document <span class="opt"></span></label>
                   <input class="input" id="step-bl-file" type="file" accept=".pdf,.jpg,.jpeg,.png"
-                         (change)="stepPrompt.set({ ...prompt, billFile: $any($event.target).files?.[0] ?? null })" />
+                         (change)="patchDraft(stepPrompt, { billFile: $any($event.target).files?.[0] ?? null })" />
                 </div>
-                <div class="span-2 pdk-step-ref"><app-tracking-reference-hint [value]="stepReference(prompt)" [offerBill]="!prompt.billOfLading.trim()" (rewrite)="stepPrompt.set({ ...prompt, tracking: $event })" /></div>
+                <div class="span-2 pdk-step-ref"><app-tracking-reference-hint [value]="stepReference(prompt)" [offerBill]="!prompt.billOfLading.trim()" (rewrite)="patchDraft(stepPrompt, { tracking: $event })" /></div>
                 <span class="hint span-2">Het document komt bij de documenten van dit dossier.</span>
               </div>
             } @else {
@@ -1169,7 +1169,7 @@ export class PurchaseDeskStyles {}
             <div class="form-grid">
               <div class="field">
                 <label for="dk-doc-kind">Soort</label>
-                <select class="select" id="dk-doc-kind" [ngModel]="doc.kind" (ngModelChange)="addingDocument.set({ ...doc, kind: $event })">
+                <select class="select" id="dk-doc-kind" [ngModel]="doc.kind" (ngModelChange)="patchDraft(addingDocument, { kind: $event })">
                   @for (kind of documentKindOptions(); track kind.value) { <option [value]="kind.value">{{ kind.label }}</option> }
                 </select>
                 @if (roundOnServer()) { <span class="hint">Een betaalbewijs voeg je toe bij de betaling zelf (Aanpassen).</span> }
@@ -1177,12 +1177,12 @@ export class PurchaseDeskStyles {}
               <div class="field">
                 <label for="dk-doc-label">Omschrijving <span class="opt"></span></label>
                 <input class="input" id="dk-doc-label" placeholder="bijv. KBC 23/08, factuur 2e helft"
-                       [ngModel]="doc.label" (ngModelChange)="addingDocument.set({ ...doc, label: $event })" />
+                       [ngModel]="doc.label" (ngModelChange)="patchDraft(addingDocument, { label: $event })" />
               </div>
               @if (doc.kind === 'PAYMENT_PROOF' && (payments() ?? []).length) {
                 <div class="field span-2">
                   <label for="dk-doc-payment">Hoort bij betaling <span class="opt"></span></label>
-                  <select class="select" id="dk-doc-payment" [ngModel]="doc.paymentId ?? ''" (ngModelChange)="addingDocument.set({ ...doc, paymentId: $event ? +$event : null })">
+                  <select class="select" id="dk-doc-payment" [ngModel]="doc.paymentId ?? ''" (ngModelChange)="patchDraft(addingDocument, { paymentId: $event ? +$event : null })">
                     <option value="">— geen —</option>
                     @for (payment of payments() ?? []; track payment.id) {
                       <option [value]="payment.id">{{ paymentOptionLabel(payment) }}</option>
@@ -1193,12 +1193,12 @@ export class PurchaseDeskStyles {}
               <div class="field span-2">
                 @if (doc.kind === 'PAYMENT_PROOF') {
                   <app-payment-proof-picker [files]="doc.files ?? []" [maxFiles]="proofSlots(doc.paymentId)" [disabled]="uploadingDocument()"
-                    (filesChange)="addingDocument.set({ ...doc, files: $event, file: null })" />
+                    (filesChange)="patchDraft(addingDocument, { files: $event, file: null })" />
                 } @else {
                   <label for="dk-doc-file">Bestand</label>
                 <div class="doc-source">
                   <input class="input" id="dk-doc-file" type="file" accept=".pdf,.jpg,.jpeg,.png,.xlsx,.xls,.doc,.docx,.csv"
-                         (change)="addingDocument.set({ ...doc, file: $any($event.target).files?.[0] ?? null })" />
+                         (change)="patchDraft(addingDocument, { file: $any($event.target).files?.[0] ?? null })" />
                   <button class="btn" type="button" (click)="libraryOpen.set(true)">Uit bibliotheek</button>
                 </div>
                 <span class="hint">{{ doc.file ? doc.file.name + ' · ' : '' }}PDF, foto of Office-bestand, tot 25 MB.</span>
@@ -1219,19 +1219,19 @@ export class PurchaseDeskStyles {}
           <div body>
             <div class="per-toggle issue-kind" role="group" aria-label="Wat is er aan de hand?">
               <button type="button" [class.on]="report.kind === 'DAMAGED'"
-                      (click)="issue.set({ ...report, kind: 'DAMAGED' })">Beschadigd</button>
+                      (click)="patchDraft(issue, { kind: 'DAMAGED' })">Beschadigd</button>
               <button type="button" [class.on]="report.kind === 'SHORT'"
-                      (click)="issue.set({ ...report, kind: 'SHORT' })">Minder aangekomen</button>
+                      (click)="patchDraft(issue, { kind: 'SHORT' })">Minder aangekomen</button>
             </div>
             <div class="field mt-12">
               <label class="req" for="issue-qty">Aantal stuks</label>
               <input class="input num right" id="issue-qty" type="number" min="1" step="1" inputmode="numeric"
-                     [ngModel]="report.quantity || null" (ngModelChange)="issue.set({ ...report, quantity: +$event })" />
+                     [ngModel]="report.quantity || null" (ngModelChange)="patchDraft(issue, { quantity: +$event })" />
             </div>
             <div class="field mt-8">
               <label for="issue-note">Wat was er mis? <span class="opt"></span></label>
               <textarea class="textarea" id="issue-note" rows="2" placeholder="bijv. glazen stolpen gebarsten, binnendoos te dun"
-                        [ngModel]="report.note" (ngModelChange)="issue.set({ ...report, note: $event })"></textarea>
+                        [ngModel]="report.note" (ngModelChange)="patchDraft(issue, { note: $event })"></textarea>
               <span class="hint">Blijft bij het product staan en komt als waarschuwing op de volgende leveranciersorder.</span>
             </div>
             @if (issueLine(); as line) {
@@ -1281,7 +1281,7 @@ export class PurchaseDeskStyles {}
           [inspectionOffered]="payingInspectionOffered()" [payeePaymentCount]="payingPayeeCount()" [termStanding]="payingTermStanding()"
           [alsoState]="alsoState()" [supplierId]="data.order.supplierId ?? null" [orderName]="containerName(data.order)" [orderNumber]="data.order.number" [lineShares]="payingLineShares()"
           (alsoLoad)="loadAlso(data.order.id, data.order.supplierId ?? null, pay.payee)"
-          (patch)="paying.set({ ...pay, ...$event })" (amountInput)="setPaymentAmount($event)" (amountEurInput)="setPaymentAmountEur($event)" (payeeChange)="setPaymentPayee($event)"
+          (patch)="patchDraft(paying, $event)" (amountInput)="setPaymentAmount($event)" (amountEurInput)="setPaymentAmountEur($event)" (payeeChange)="setPaymentPayee($event)"
           (partInput)="setPaymentPart($event.part, $event.raw)" (confirm)="confirmPayment()" (cancel)="closePayment()" (remove)="removeEditing($event)"
           (originChanged)="refreshPaymentState()" (split)="splitFromSheet($event.line, $event.paymentId)" (unlinkLine)="unlinkSheetLine($event)" (removeProof)="removeSheetProof($event)" (removePart)="removeSheetPart($event)" (openDocument)="openDocumentFile({ documentId: $event, name: null })" />
       }
@@ -1302,14 +1302,14 @@ export class PurchaseDeskStyles {}
         @if (settlePayee(); as payee) {
           <app-purchase-settle-sheet [draft]="settle" [payee]="payee" [carriers]="settleCarrierOptions().options"
             [canonical]="!!paymentLedger()?.canonical" [busy]="payingBusy()"
-            (scope)="setSettleScope($event.scope, $event.due)" (carrier)="settling.set({ ...settle, paymentId: $event })"
+            (scope)="setSettleScope($event.scope, $event.due)" (carrier)="patchDraft(settling, { paymentId: $event })"
             (confirm)="confirmSettle()" (undo)="settling.set(null); requestUndoSettle(settle.payee, settle.scope === 'TERM' ? settle.due : undefined)"
             (cancel)="closeSettle()" (editCarrier)="settling.set(null); requestEdit($event)" />
         }
       }
       @if (firstInstalmentPrompt(); as first) {
         <app-purchase-first-instalment-sheet [prompt]="first" [supplierName]="supplierName()" [busy]="payingBusy()"
-          (patch)="firstInstalmentPrompt.set({ ...first, ...$event })" (amountInput)="setFirstPaymentAmount($event)"
+          (patch)="patchDraft(firstInstalmentPrompt, $event)" (amountInput)="setFirstPaymentAmount($event)"
           (confirm)="confirmFirstInstalment()" (dismiss)="firstInstalmentPrompt.set(null)" />
       }
 
@@ -1318,7 +1318,7 @@ export class PurchaseDeskStyles {}
           <div body>
             <div class="field">
               <label for="dk-rc-date">Ontvangen op</label>
-              <app-date-field fieldId="dk-rc-date" [value]="draft.receivedOn ?? ''" (valueChange)="receiving.set({ ...draft, receivedOn: $event })" />
+              <app-date-field fieldId="dk-rc-date" [value]="draft.receivedOn ?? ''" (valueChange)="patchDraft(receiving, { receivedOn: $event })" />
               <span class="hint">Standaard vandaag; pas aan als de container eerder binnenkwam.</span>
             </div>
             <p class="hint">Vul per product in wat er werkelijk in de container zat. Staat alles zoals besteld, dan hoef je niets te wijzigen.</p>
@@ -1359,17 +1359,17 @@ export class PurchaseDeskStyles {}
               <small>Leverancier: {{ paidTotalEur() | eur }} betaald van {{ supplierOwed() | eur }} · {{ remainingEur() | eur }} open</small>
               @for (open of receiveOpenPayees(); track open.label) { <small>{{ open.label }}: {{ open.openEur | eur }} open</small> }
               @if (remainingEur() > 0.005) {
-                <label class="receive-balance__final"><input type="checkbox" [ngModel]="draft.finalPayment" (ngModelChange)="receiving.set({ ...draft, finalPayment: $event })" /><span>Na ontvangst de slotbetaling van <b>{{ remainingEur() | eur }}</b> controleren en een banktransactie kiezen</span></label>
+                <label class="receive-balance__final"><input type="checkbox" [ngModel]="draft.finalPayment" (ngModelChange)="patchDraft(receiving, { finalPayment: $event })" /><span>Na ontvangst de slotbetaling van <b>{{ remainingEur() | eur }}</b> controleren en een banktransactie kiezen</span></label>
               }
               <span class="hint">Douane, transport en inspectie noteer je apart bij Betalingen.</span>
             </div>
             <div class="field mt-12">
               <label for="rc-note">Opmerking bij de ontvangst <span class="opt"></span></label>
-              <textarea class="textarea" id="rc-note" rows="2" [ngModel]="draft.note" (ngModelChange)="receiving.set({ ...draft, note: $event })" placeholder="Bijv. doos 3 nat aangekomen, foto's gemaild naar leverancier"></textarea>
+              <textarea class="textarea" id="rc-note" rows="2" [ngModel]="draft.note" (ngModelChange)="patchDraft(receiving, { note: $event })" placeholder="Bijv. doos 3 nat aangekomen, foto's gemaild naar leverancier"></textarea>
             </div>
             <label class="desk-switch mt-12">
               <span><b>Meteen bijboeken op {{ receivingLocationName(data.order.receivingLocationId) }}</b><small>Ontvangen min beschadigd gaat in de voorraad. Uit: later via "Voorraad bijboeken".</small></span>
-              <input type="checkbox" [ngModel]="draft.bookStock" (ngModelChange)="receiving.set({ ...draft, bookStock: $event })" />
+              <input type="checkbox" [ngModel]="draft.bookStock" (ngModelChange)="patchDraft(receiving, { bookStock: $event })" />
             </label>
           </div>
           <div foot style="display:contents">
