@@ -1023,7 +1023,11 @@ pallet round of 2026-11-04: the baseline to track.
   A `MutationObserver` keeps the mirror current. `app-page-header` adds its
   own bell as the `bell` action in both modes. So every one of the ~60
   header pages has native chrome, and no action appears twice: host.scss
-  hides the web controls on every page.
+  hides the web controls on every page. A header publishes from the moment
+  it has its title: the bridge's effect is a root effect and runs before the
+  views, when a bound title of a header that has just been made is not set
+  yet (`titleOf`; until 2026-12-22 that read threw NG0950 and ended the
+  render, so Open punten, a stock count and a closing opened empty).
 - Pages without a header use the **`[hostPage]`** directive
   (`shared/host-page.ts`): the login page (`chrome: false, tabBar: 'hidden',
   statusBar: 'light'`), the sales document view (its `.shero-bar` is

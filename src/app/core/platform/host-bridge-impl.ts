@@ -95,6 +95,16 @@ function mailPlace(url: string): string | null {
 }
 
 /**
+ * A header's title, or null while Angular has not set it yet. A page's effect (bind) is a root effect, and those run
+ * before the views: a header that has just been made still waits for its first render, so its required title has no value
+ * and reading it throws (NG0950). That error ended the whole render, and the page stayed empty. The read counts all the
+ * same: the effect runs again once the title is set, in the same tick.
+ */
+function titleOf(source: HostPageSource): string | null {
+  try { return source.title(); } catch { return null; }
+}
+
+/**
  * The ERP menu as the native host mirrors it (`nav`, plan 3.6): every NAV_GROUPS row this person sees (onlyUser), the
  * workspaces, the phone tabs' pages, symbols resolved as for the bars, the WorkQueue counts and the "nieuw" pills.
  */
@@ -172,7 +182,7 @@ export class HostBridgeImpl implements HostBridgeImplementation {
     const owner: Owner = { source, ids: new Set(), page: null };
     const ref = effect(() => {
       const page = this.compose(owner);
-      untracked(() => this.publish(owner, page));
+      if (page) untracked(() => this.publish(owner, page));
     }, { injector: this.injector });
     destroyRef.onDestroy(() => {
       ref.destroy();
@@ -184,13 +194,16 @@ export class HostBridgeImpl implements HostBridgeImplementation {
     });
   }
 
-  private compose(owner: Owner): HostPage {
+  /** The page as its sources say it now; null before the header has its title (titleOf). */
+  private compose(owner: Owner): HostPage | null {
     const src = owner.source;
     const url = this.navUrl();
     const input = src.input() ?? null;
     const explicit = input !== null;
     const mirror = explicit ? null : src.mirror?.() ?? null;
-    const title = cleanLabel(input?.title ?? src.title()) || 'Enrosed';
+    const named = input?.title ?? titleOf(src);
+    if (named === null) return null;
+    const title = cleanLabel(named) || 'Enrosed';
     const subtitleRaw = input?.subtitle !== undefined ? input.subtitle : src.subtitle?.();
     const subtitle = cleanLabel(subtitleRaw ?? '') || undefined;
     const largeTitle = input?.largeTitle ?? src.largeTitle?.() ?? false;
