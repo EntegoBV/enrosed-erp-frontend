@@ -81,7 +81,9 @@ app-workspace-strip {
       overflow: hidden;
       color: inherit;
       text-decoration: none;
-      > span { max-width: 188px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      /* `display` is said on purpose: the Website screens have a .ws-name of their own (a grid, so no dots), and their
+         styles stay in the page as long as such a screen is open in a tab. */
+      > span { display: block; max-width: 188px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       > app-icon { flex: none; }
       > .ws-name:not(:last-child) { min-width: 0; max-width: 124px; }
       > .ws-number { flex: none; color: var(--muted); font-size: 12px; font-weight: 500; }
