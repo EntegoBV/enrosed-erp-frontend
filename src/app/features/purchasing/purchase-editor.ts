@@ -4949,8 +4949,11 @@ export class PurchaseEditor {
       return null;
     }
     /* Ctrl+S and the bar of the app do not leave the box: the old number would be saved under the text it still shows. */
-    const unread = Object.keys(this.quantityDrafts()).map(Number).filter((id) => this.quantityUnread(id));
+    const typed = Object.keys(this.quantityDrafts()).map(Number);
+    const unread = typed.filter((id) => this.quantityUnread(id));
     if (unread.length) { unread.forEach((id) => this.leaveQuantity(id)); return null; }
+    /* The number that goes out now is what such a box returns to when it is emptied afterwards. */
+    typed.forEach((id) => this.quantityBefore.set(id, this.draftQuantity(id, 0)));
     if (this.previewTimer !== null) { clearTimeout(this.previewTimer); this.previewTimer = null; }
     this.saving.set(true);
     try {

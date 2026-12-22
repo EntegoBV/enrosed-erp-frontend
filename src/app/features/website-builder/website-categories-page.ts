@@ -91,7 +91,7 @@ interface CategoryRow {
           <app-icon name="alert" [size]="16" />
           <span class="wk-banner__text"><b>Nieuwere categorieversie beschikbaar.</b> Je invoer is niet overschreven.</span>
           <span class="wk-banner__actions">
-            <button class="wk-btn wk-btn--sm" type="button" [disabled]="saving()" (click)="clearDraft()">Formulier sluiten</button>
+            <button class="wk-btn wk-btn--sm" type="button" [disabled]="saving()" (click)="cancelEdit()">Formulier sluiten</button>
             <button class="wk-btn wk-btn--sm wk-btn--primary" type="button" [disabled]="saving()" (click)="reloadConflictedCategory()">Laatste versie laden</button>
           </span>
         </div>
@@ -380,6 +380,7 @@ export class WebsiteCategoriesPage implements HasUnsavedChanges {
   readonly announcement = signal('');
   private flashTimer: ReturnType<typeof setTimeout> | null = null;
   private moveToast: number | null = null;
+  private refusedToast = 0;
   /** A new draft gets its own key, so the form (and its translation editor) starts fresh for every category. */
   private newDraftSerial = 0;
 
@@ -667,14 +668,30 @@ export class WebsiteCategoriesPage implements HasUnsavedChanges {
         : messageOf(failure, 'Opslaan mislukt');
       this.conflict.set(conflict);
       this.saveError.set(message);
-      this.ui.toast(message, 'err');
+      this.refusedToast = this.ui.toast(message, 'err');
       return false;
     } finally {
       this.saving.set(false);
     }
   }
 
-  async reloadConflictedCategory(): Promise<void> {
+  /** The stored version takes the place of what is typed here: ask first. */
+  reloadConflictedCategory(): void {
+    if (!this.dirty()) {
+      void this.loadLatestCategory();
+      return;
+    }
+    /* On the phone the toast of the refused save stands over the buttons of this question. */
+    this.ui.dismissToast(this.refusedToast);
+    this.ui.confirm({
+      title: 'Laatste versie laden',
+      message: 'Je niet-opgeslagen wijzigingen worden vervangen door de laatste versie.',
+      confirmLabel: 'Laatste versie laden',
+      danger: true,
+    }, () => void this.loadLatestCategory());
+  }
+
+  private async loadLatestCategory(): Promise<void> {
     const draft = this.draft();
     if (!draft || draft.id === null || this.saving()) return;
     this.saving.set(true);

@@ -344,7 +344,7 @@ import {
         @if (conflict()) {
           <div class="conflict" role="alert">
             <div><b>Nieuwere versie beschikbaar</b><small>{{ saveError() }}</small></div>
-            <button class="btn btn--sm" type="button" [disabled]="saving()" (click)="reload()">
+            <button class="btn btn--sm" type="button" [disabled]="saving()" (click)="loadLatest()">
               Laatste versie laden
             </button>
           </div>
@@ -830,6 +830,16 @@ export class ProductTranslationEditor {
     const familyId = this.product().familyId;
     if (productId === null || !this.canLoad() || this.loading() || this.saving()) return;
     await this.load(productId, familyId);
+  }
+
+  /** After a refused save: the stored texts take the place of everything typed here, in every language, so ask first. */
+  loadLatest(): void {
+    this.ui.confirm({
+      title: 'Laatste versie laden',
+      message: 'Je niet-opgeslagen wijzigingen worden vervangen door de laatste versie.',
+      confirmLabel: 'Laatste versie laden',
+      danger: true,
+    }, () => void this.reload());
   }
 
   revert(): void {

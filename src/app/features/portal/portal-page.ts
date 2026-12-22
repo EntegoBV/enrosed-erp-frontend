@@ -552,7 +552,8 @@ const PORTAL_FALLBACKS: Record<LanguageCode, Record<PortalFallback, string>> = {
           }
 
           <div class="section-title">
-            {{ t('portalAddSection') }} <span class="opt">{{ t('portalOptional') }}</span>
+            <!-- Not the class "opt": that adds the Dutch word behind it, in every language. -->
+            {{ t('portalAddSection') }} ({{ t('portalOptional') }})
           </div>
           @if (additions().size) {
             @for (entry of additionList(); track entry.productId) {
@@ -1215,7 +1216,14 @@ export class PortalPage implements OnDestroy {
       /* An earlier try may have arrived with its answer lost, or somebody else answered first. Read again,
          the quotation shows that, and then there is nothing left to send. */
       const before = this.quote()?.status;
-      const now = status ? await this.sales.portalQuote(this.token(), this.language()).catch(() => null) : null;
+      const now = status ? await this.sales.portalQuote(this.token(), this.language())
+        .catch((again) => again.error?.status === 404 ? 'gone' as const : null) : null;
+      if (now === 'gone') {
+        /* Deleted while the page was open: trying again never helps, so it says what a first visit says.
+           The body's own status is read: a proxy may answer 404 too while the server restarts. */
+        this.showRefusal(PORTAL_NOT_FOUND);
+        return false;
+      }
       if (now) this.quote.set(now);
       const moved = !!now && now.status !== before;
       /* The server words a refusal in Dutch and the browser its failure in English: neither belongs on a page

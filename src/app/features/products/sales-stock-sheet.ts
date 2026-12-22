@@ -89,7 +89,7 @@ export class SalesStockSheet {
   readonly base = signal<StockSnapshot | null>(null);
   readonly draft = signal<Record<string, string>>({});
   readonly query = signal('');
-  /** Counts he typed that somebody else saved differently since he opened the list. */
+  /** Typed counts that somebody else saved differently since the list was opened. */
   private readonly clashes = signal<ReadonlySet<string>>(new Set());
   private readonly selectedIds = signal<Set<string> | null>(null);
   readonly filled = computed(() => this.selectedIds() !== null);
@@ -130,7 +130,7 @@ export class SalesStockSheet {
     return `= ${cartons.toLocaleString('nl-BE')} ${cartons === 1 ? 'omdoos' : 'omdozen'}`;
   }
 
-  /** What the list says by now, beside his own count in the field. */
+  /** What the list says by now, beside the typed count in the field. */
   meanwhile(product: Product): string | null {
     const id = String(product.id), now = this.base()?.quantities[id];
     if (!this.clashes().has(id) || this.draft()[id] === (now === undefined ? undefined : String(now))) return null;
@@ -196,8 +196,8 @@ export class SalesStockSheet {
   }
 
   /**
-   * Somebody else saved since he opened the list: the list of now with what he typed on top, for him to check and save.
-   * Returns what to tell him; null when the list did not change and the refusal has another reason.
+   * Somebody else saved since the list was opened: the list of now with what was typed on top, to check and save again.
+   * Returns what to say; null when the list did not change and the refusal has another reason.
    */
   private async takeOver(opened: StockSnapshot): Promise<string | null> {
     await this.guide().refresh();

@@ -30,7 +30,8 @@ export function preservePurchaseDraft(draft: PurchaseOrder, saved: PurchaseOrder
   /* What the server wrote under the diary (a booking, a payment) stays under what is being typed. */
   const diary = (saved.notes ?? '').trimEnd();
   const written = fresh.notes?.startsWith(diary) ? fresh.notes.slice(diary.length).trim() : '';
-  if (written && next.notes !== fresh.notes) {
+  /* Stored already by a save whose answer got lost: the draft starts with it, so it is not added a second time. */
+  if (written && next.notes !== fresh.notes && !draft.notes.startsWith(fresh.notes.trimEnd())) {
     const joined = [draft.notes.trimEnd(), written].filter(Boolean).join('\n');
     /* Full notes refuse every save: what no longer fits stays out, as on the server. The logbook has it. */
     if (joined.length <= 2000) next.notes = joined;

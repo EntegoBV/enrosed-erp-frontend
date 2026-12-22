@@ -2027,8 +2027,9 @@ function layoutKey(order: SalesOrder): string {
     }
 
     .quote-hero { overflow:hidden;border-radius:22px;color:#fff;background:var(--hero);box-shadow:0 12px 32px rgb(22 30 58/.15) }
-    .quote-hero__top { display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding:18px }
-    .quote-hero__top>div:first-child { min-width:0;flex:1 }
+    /* The status goes under the name when both do not fit: with its link it is wide enough to cover the name. */
+    .quote-hero__top { display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:14px;padding:18px }
+    .quote-hero__top>div:first-child { min-width:0;flex:1 1 130px }
     .quote-hero__label-row { display:flex;align-items:center;flex-wrap:wrap;gap:7px }
     .quote-hero__eyebrow { color:rgb(255 255 255/.58);font-size:10px;font-weight:750;letter-spacing:.14em;text-transform:uppercase }
     .website-request-pill { display:inline-flex;align-items:center;gap:5px;padding:4px 8px;
@@ -2037,7 +2038,7 @@ function layoutKey(order: SalesOrder): string {
     .website-request-pill>span { font-size:11px;line-height:1 }
     .quote-hero__customer { margin-top:3px;font-size:clamp(20px,6vw,28px);font-weight:740;line-height:1.18;letter-spacing:-.025em }
     .quote-hero__meta { margin-top:4px;color:rgb(255 255 255/.66);font-size:12px }
-    .history-button { min-height:44px;padding:5px 8px 5px 6px;display:flex;align-items:center;gap:5px;border:1px solid rgb(255 255 255/.14);border-radius:99px;background:rgb(255 255 255/.09);cursor:pointer;flex:none }
+    .history-button { max-width:100%;min-height:44px;padding:5px 8px 5px 6px;display:flex;flex-wrap:wrap;align-items:center;gap:5px;border:1px solid rgb(255 255 255/.14);border-radius:99px;background:rgb(255 255 255/.09);cursor:pointer;flex:none }
     .history-button .badge { background:#fff;border-color:#fff;color:#2c231f }
     .history-button__chev { color:rgb(255 255 255/.7);transition:transform .18s }
     .history-button__chev--open { transform:rotate(180deg) }

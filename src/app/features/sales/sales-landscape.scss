@@ -48,6 +48,7 @@ app-sales-view .sales-summary { display: contents; }
       margin-top: 10px; background: var(--surface-2);
       &::before { background: var(--bg); }
       .workflow-nav__active { color: white; background: var(--action); }
+      .workflow-nav__active small { color: inherit; }
     }
     .products-card .section-card__head { flex-wrap: wrap; gap: 8px; }
   }

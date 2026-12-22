@@ -49,6 +49,8 @@ interface StockRow {
   value: number | null;
   /** Phone: the figure at the chosen location, below zero too; null when nothing lies there. */
   here: number | null;
+  /** The stock in all, as the standard order goes by it (orderLevels). */
+  ranked: { total: number; loosePieces: number };
 }
 
 /** A series and its variants, or a lone product on its own. */
@@ -64,6 +66,7 @@ interface StockGroup {
   total: number;
   value: number | null;
   here: number | null;
+  ranked: { total: number; loosePieces: number };
   /** What is coming for the series: its colours together. */
   onway: Incoming | null;
   /** The unit word for the series' sums, only when every variant shares it. */
@@ -874,7 +877,7 @@ export class StockPage {
   readonly moveDelta = stockMovementDelta;
   readonly moveAfter = stockMovementAfter;
 
-  /** What decides which rows come first on the phone: while counting the levels of before, so a typed figure does not move its row. */
+  /** What the phone's order goes by: while counting the levels of before, so a typed figure does not move its row. */
   private readonly orderLevels = linkedSignal<{ levels: StockLevel[]; editing: boolean }, StockLevel[]>({
     source: () => ({ levels: this.levels(), editing: this.editing() }),
     computation: (now, previous) => (now.editing && previous ? previous.value : now.levels),
@@ -894,9 +897,11 @@ export class StockPage {
         ?? (productSalesUnit(product).isDisplay ? productSalesUnit(product).piecesPerDisplay : 1) ?? 1;
       const values = locationValues(levels, new Map([[product.id!, product.landedCostEur]]));
       const value = place === null ? knownValueSum([...values.values()]) : values.get(place) ?? null;
-      const placed = orderLevels.find(level => level.productId === product.id && level.locationId === place);
+      const order = this.desktop.active() ? levels : orderLevels.filter(level => level.productId === product.id);
+      const placed = order.find(level => level.locationId === place);
       const here = placed && (placed.quantity || placed.loosePieces) ? placed.quantity : null;
-      return { product, byLocation, looseByLocation, total, loosePieces, piecesPerUnit, value, here };
+      const ranked = { total: order.reduce((sum, level) => sum + level.quantity, 0), loosePieces: order.reduce((sum, level) => sum + (level.loosePieces ?? 0), 0) };
+      return { product, byLocation, looseByLocation, total, loosePieces, piecesPerUnit, value, here, ranked };
     });
   });
 
@@ -1028,7 +1033,7 @@ export class StockPage {
       let group = byKey.get(key);
       if (!group) {
         group = { key, name: (product.familyId != null && this.familyNames().get(product.familyId)) || product.name,
-          photo: null, colours: [], rows: [], byLocation: new Map(), looseByLocation: new Map(), loosePieces: 0, total: 0, value: null, here: null, onway: null, unit: null, demo: true };
+          photo: null, colours: [], rows: [], byLocation: new Map(), looseByLocation: new Map(), loosePieces: 0, total: 0, value: null, here: null, ranked: { total: 0, loosePieces: 0 }, onway: null, unit: null, demo: true };
         byKey.set(key, group);
       }
       group.rows.push(row);
@@ -1041,6 +1046,8 @@ export class StockPage {
       group.total += row.total;
       if (row.value !== null) group.value = Math.round(((group.value ?? 0) + row.value) * 100) / 100;
       if (row.here !== null) group.here = (group.here ?? 0) + row.here;
+      group.ranked.total += row.ranked.total;
+      group.ranked.loosePieces += row.ranked.loosePieces;
       group.demo = group.demo && !!product.demo;
     }
     const groups = [...byKey.values()];
@@ -1063,7 +1070,7 @@ export class StockPage {
   }
 
   private compareRows(a: StockRow, b: StockRow): number {
-    const tier = (row: StockRow) => row.product.demo ? 3 : (row.total > 0 || row.loosePieces > 0) ? 0 : this.incomingFor(row.product.id) ? 1 : 2;
+    const tier = (row: StockRow) => row.product.demo ? 3 : (row.ranked.total > 0 || row.ranked.loosePieces > 0) ? 0 : this.incomingFor(row.product.id) ? 1 : 2;
     /* Only what is coming, in the standard order: the first arrival on top. */
     if (this.onwayShown() && this.sortKey() === 'STOCK_SMART') {
       return compareIncoming(this.incomingFor(a.product.id), this.incomingFor(b.product.id)) || this.byName(a.product.name, b.product.name);
@@ -1076,13 +1083,13 @@ export class StockPage {
       case 'VALUE_DESC': return (b.value ?? -1) - (a.value ?? -1) || this.byName(a.product.name, b.product.name);
       case 'VALUE_ASC': return (a.value ?? Infinity) - (b.value ?? Infinity) || this.byName(a.product.name, b.product.name);
       case 'EXPECTED': return compareIncoming(this.incomingFor(a.product.id), this.incomingFor(b.product.id)) || this.byName(a.product.name, b.product.name);
-      default: return this.compareHere(a, b) || tier(a) - tier(b) || b.total - a.total || this.byName(a.product.name, b.product.name);
+      default: return this.compareHere(a, b) || tier(a) - tier(b) || b.ranked.total - a.ranked.total || this.byName(a.product.name, b.product.name);
     }
   }
 
   /** The list's default order (Standaardvolgorde): stock first, then on the way, then empty, demo last. */
   private compareGroups(a: StockGroup, b: StockGroup): number {
-    const tier = (group: StockGroup) => group.demo ? 3 : (group.total > 0 || group.loosePieces > 0) ? 0 : group.onway ? 1 : 2;
+    const tier = (group: StockGroup) => group.demo ? 3 : (group.ranked.total > 0 || group.ranked.loosePieces > 0) ? 0 : group.onway ? 1 : 2;
     if (this.onwayShown() && this.sortKey() === 'STOCK_SMART') return compareIncoming(a.onway, b.onway) || this.byName(a.name, b.name);
     switch (this.sortKey()) {
       case 'NAME_ASC': return this.byName(a.name, b.name);
@@ -1092,7 +1099,7 @@ export class StockPage {
       case 'VALUE_DESC': return (b.value ?? -1) - (a.value ?? -1) || this.byName(a.name, b.name);
       case 'VALUE_ASC': return (a.value ?? Infinity) - (b.value ?? Infinity) || this.byName(a.name, b.name);
       case 'EXPECTED': return compareIncoming(a.onway, b.onway) || this.byName(a.name, b.name);
-      default: return this.compareHere(a, b) || tier(a) - tier(b) || b.total - a.total || this.byName(a.name, b.name);
+      default: return this.compareHere(a, b) || tier(a) - tier(b) || b.ranked.total - a.ranked.total || this.byName(a.name, b.name);
     }
   }
 

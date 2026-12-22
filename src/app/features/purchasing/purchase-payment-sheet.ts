@@ -868,10 +868,10 @@ export class PurchasePaymentSheet {
     const amount = pay.id ? null : suggestionIn(currency, pay, this.suggestedEur(), this.eurOf());
     this.patch.emit({ currency, ...(amount === null ? {} : { amount, amountInput: amountInputText(amount) }) });
   }
-  /** The host puts another payee's open amount, in euro, over an untouched suggestion: one in USD or CNY goes back to euro first. */
+  /** The host puts another payee's open amount, in euro, over an untouched suggestion: one in USD or CNY goes back to euro first, unless the bank transaction already gives its euro. */
   pickPayee(payee: Payee): void {
     const pay = this.draft();
-    const amount = pay.id || pay.currency === 'EUR' ? null : suggestionIn('EUR', pay, this.suggestedEur(), this.eurOf());
+    const amount = pay.id || pay.bankTransaction || pay.currency === 'EUR' ? null : suggestionIn('EUR', pay, this.suggestedEur(), this.eurOf());
     if (amount !== null) this.patch.emit({ currency: 'EUR', amount, amountInput: amountInputText(amount) });
     this.payeeChange.emit(payee);
   }

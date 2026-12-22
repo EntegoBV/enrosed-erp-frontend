@@ -176,7 +176,8 @@ export class PurchasePartnerPanel {
    */
   readonly reported = signal<{ quantity: number; netEur: number } | null>(null);
   private availabilityRound = 0;
-  readonly partners = computed(() => this.customers().filter((customer) => customer.partner));
+  /** The partner of this container stays a choice when the customer is no longer marked as one: the form names it. */
+  readonly partners = computed(() => this.customers().filter((customer) => customer.partner || customer.id === this.order().partnerCustomerId));
   readonly partnerName = computed(() => {
     const id = this.order().partnerCustomerId;
     return id == null ? '' : this.customers().find((customer) => customer.id === id)?.company ?? '';

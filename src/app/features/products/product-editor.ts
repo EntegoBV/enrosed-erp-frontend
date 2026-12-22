@@ -4439,7 +4439,7 @@ export class ProductEditor implements OnDestroy {
     /* The server moves the whole series to the category it gets here; null keeps the series where it is. */
     const keepsCategory = !familyChanged && desiredFamilyId !== null
       && product.categoryId === this.savedDraft()?.categoryId && this.family()?.categoryId !== null;
-    const updated = await this.catalog.updateProduct(product.id, {
+    const body = {
       ...product,
       categoryId: keepsCategory ? null : product.categoryId,
       /* Several suppliers: with rows the four purchase fields go as null (keep); the rows own them. */
@@ -4447,10 +4447,15 @@ export class ProductEditor implements OnDestroy {
       /* A non-null family move belongs in the same transaction as the product edits.
          Null on the ordinary PUT preserves the current family; unlink is explicit below. */
       familyId: movesToFamily ? desiredFamilyId : null,
-    });
+    };
+    let updated = await this.catalog.updateProduct(product.id, body);
+    /* Taken out of the series in another window meanwhile: null then emptied the product's own category. */
+    if (keepsCategory && updated.categoryId === null && product.categoryId !== null) {
+      updated = await this.catalog.updateProduct(product.id, { ...body, categoryId: product.categoryId });
+    }
     /* The next save of the series sends its category along, so the copy in this editor follows the answer. */
     const follow = (family: ProductFamily | null) =>
-      family && family.id === desiredFamilyId && family.categoryId !== updated.categoryId
+      family && family.id === updated.familyId && family.categoryId !== updated.categoryId
         ? { ...family, categoryId: updated.categoryId } : family;
     this.family.update(follow);
     this.savedFamily.update(follow);

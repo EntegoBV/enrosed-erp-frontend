@@ -1573,12 +1573,15 @@ button, .btn, input, select {
     min-height: 44px;
   }
   .cal-nav { min-width: 44px; }
-  /* A text link keeps its size and also answers just above and below its words. Never sideways: that could make a box scroll. */
-  :where(.linklike, .wk-link, .an-link, .ios-section__link, .sales-hero__link, .quote-hero__link, .desk-hero__link, .cat-card__count, .pcp-edit) {
+  /* A text link keeps its size and also answers around its words, 44px high at most. Never sideways: that could make a box scroll.
+     Little above: of two links under each other the lower one lies on top and would take the taps meant for the upper one. */
+  :where(.linklike, .wk-link, .an-link, .ios-section__link, .sales-hero__link, .quote-hero__link, .desk-hero__link, .cat-card__count, .pcp-edit,
+  .pcp-head a, .mc__photos a, app-stock-movement-source a) {
     position: relative;
-    &::after { content: ''; position: absolute; inset: -8px 0; }
+    &::after { content: ''; position: absolute; inset: clamp(-4px, (100% - 44px) / 2, 0px) 0 clamp(-8px, (100% - 44px) / 2, 0px); }
   }
-  .ios-section__link::after { inset-block: -13px; }
+  /* The head of a section has room above, and its list right below. */
+  .ios-section__link::after { inset-block: clamp(-14px, 100% - 37px, 0px) clamp(-7px, 100% - 44px, 0px); }
 }
 
 /* Bottom chrome honours the iPhone safe area; buttons under the home
