@@ -111,7 +111,7 @@ export class WeekNlPipe implements PipeTransform {
     const number = +match[2];
     const weekWords: Record<string, string> = {
       nl: 'week', fr: 'semaine', en: 'week', de: 'Woche', es: 'semana',
-      pl: 'tydzień', pt: 'semana', tr: 'hafta',
+      pl: 'tydzień', pt: 'semana', tr: 'hafta', el: 'εβδομάδα',
     };
     const word = weekWords[locale.toLowerCase().split('-')[0]] ?? 'week';
     if (style === 'short') return `${word} ${number}`;

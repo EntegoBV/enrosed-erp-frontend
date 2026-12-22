@@ -1,5 +1,6 @@
 import { Directive, ElementRef, HostListener, forwardRef, inject, input } from '@angular/core';
 import { centUp, hasSubCents } from './money';
+import { readNumber } from './number-text';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 
 /**
@@ -92,9 +93,5 @@ export class DecimalInput implements ControlValueAccessor {
 }
 
 function toNumber(value: unknown): number | null {
-  if (value === null || value === undefined) return null;
-  const text = String(value).trim().replace(/\s/g, '').replace(',', '.');
-  if (text === '' || text === '.' || text === '-') return null;
-  const number = Number(text);
-  return Number.isFinite(number) ? number : null;
+  return value === null || value === undefined ? null : readNumber(String(value));
 }

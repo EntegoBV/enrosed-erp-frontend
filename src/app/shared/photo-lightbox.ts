@@ -2,9 +2,11 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, mo
 import { CatalogApi } from '../core/api/catalog-api';
 import { AuthImage } from '../core/api/auth-image';
 import { saveBlob } from '../core/api/download';
+import { messageOf, readableFailure } from '../core/api/errors';
 import { Sharing, photoFile } from './sharing';
 import { PhotoDto } from '../core/api/models';
 import { fileTypeLabel, formatBytes } from './format-bytes';
+import { Ui } from './ui';
 
 /**
  * Full-screen photo viewer with download.
@@ -126,6 +128,7 @@ import { fileTypeLabel, formatBytes } from './format-bytes';
 export class PhotoLightbox {
   private readonly catalog = inject(CatalogApi);
   private readonly sharing = inject(Sharing);
+  private readonly ui = inject(Ui);
   /** Delen sends the screen version (lighter for a chat); "Download origineel" stays for the full file. */
   readonly canShare = this.sharing.supported('image/jpeg');
 
@@ -168,6 +171,8 @@ export class PhotoLightbox {
     try {
       const blob = await this.catalog.photoBlob(photo.downloadUrl || photo.url);
       saveBlob(blob, photo.originalFilename || 'foto.jpg');
+    } catch (failure) {
+      this.ui.toast(messageOf(await readableFailure(failure), 'Downloaden van de foto mislukt.'), 'err');
     } finally {
       this.downloading.set(false);
     }

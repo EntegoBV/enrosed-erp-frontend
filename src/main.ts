@@ -1,9 +1,11 @@
 import { bootstrapApplication } from '@angular/platform-browser';
 import { appConfig } from './app/app.config';
 import { App } from './app/app';
+import { readCommasInNumberFields } from './app/shared/number-text';
 
 bootstrapApplication(App, appConfig)
   .catch((err) => console.error(err));
+readCommasInNumberFields(document);
 
 /* The desk kit's behaviour (app/desk/desk-kit.ts) is a chunk of its own, fetched only on a computer with a mouse:
    index.html marks that device before the first paint, and a window can become one later (dragged to another screen). */

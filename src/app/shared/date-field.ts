@@ -172,6 +172,8 @@ function toIso(raw: string): string | null {
 
   /* Two-digit years read as this century; quotes are not about 1926. */
   if (year < 100) year += 2000;
+  /* A digit short ("08/09/202"): no year anybody means. */
+  if (year < 1900) return null;
 
   if (month < 1 || month > 12 || day < 1 || day > 31) return null;
 

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AuthImage } from '../core/api/auth-image';
 import { messageOf } from '../core/api/errors';
@@ -86,7 +86,7 @@ import { Sheet, Ui } from './ui';
     .fp__count{color:var(--ok);font-size:12.5px;font-weight:650;text-align:center}
   `],
 })
-export class FilePicker {
+export class FilePicker implements OnInit {
   /** 'ios' on the phone (the bottom sheet with the iOS look); the desk keeps the dialog. */
   readonly variant = input<'default' | 'ios'>('default');
   readonly media = inject(MediaApi);
@@ -116,8 +116,10 @@ export class FilePicker {
 
   constructor() {
     void this.media.folders().then((folders) => this.folders.set(folders)).catch(() => {});
-    void this.reload();
   }
+
+  /** The kind to list is an input: it is not there yet in the constructor. */
+  ngOnInit(): void { void this.reload(); }
 
   folderPath(folder: MediaFolder): string {
     const byId = new Map(this.folders().map((item) => [item.id, item]));
