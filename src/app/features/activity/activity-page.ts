@@ -15,7 +15,7 @@ import { Skeleton } from '../../shared/skeleton';
 import { Sheet } from '../../shared/ui';
 import { WK_DOCK_MIN_PX, drawerUnderHeader, elementWidth } from '../../shared/workspace-layout';
 import {
-  activityActionLabel, activityCategory, activityCategoryColor, activityCategoryIcon, activityCategoryLabel, activityEntityLabel,
+  FINANCE_TYPES, activityActionLabel, activityCategory, activityCategoryColor, activityCategoryIcon, activityCategoryLabel, activityEntityLabel,
   activityQueryParams, activityRecordChip, activityRoute,
 } from './activity-copy';
 import {
@@ -87,10 +87,10 @@ const MAX_EXTRA_PAGES = 4;
       } @else if (!rows().length) {
         @if (desktop.active()) {
           <div class="wk-card"><div class="wk-empty"><div class="wk-empty__icon"><app-icon name="activity" [size]="22" /></div>
-            <h2 class="wk-empty__title">Geen activiteiten gevonden</h2><p class="wk-empty__text">Kies een ander onderdeel of een andere medewerker.</p></div></div>
+            <h2 class="wk-empty__title">Geen activiteiten gevonden</h2><p class="wk-empty__text">{{ emptyText() }}</p></div></div>
         } @else {
           <div class="ios-empty"><div class="ios-empty__icon"><app-icon name="activity" [size]="26" /></div>
-            <h2 class="ios-empty__title">Geen activiteiten gevonden</h2><p class="ios-empty__text">Kies een ander onderdeel of een andere medewerker.</p></div>
+            <h2 class="ios-empty__title">Geen activiteiten gevonden</h2><p class="ios-empty__text">{{ emptyText() }}</p></div>
         }
       } @else if (desktop.active()) {
         <div class="log-body" [class.log-body--docked]="docked()">
@@ -142,7 +142,7 @@ const MAX_EXTRA_PAGES = 4;
         }
       }
 
-      @if (rows().length) {
+      @if (rows().length || !loading()) {
         @if (moreError()) {
           <div class="log-more log-more--error" role="alert"><span>Meer activiteiten laden is niet gelukt.</span>
             <button class="wk-btn wk-btn--sm" type="button" [disabled]="loadingMore()" (click)="loadMore()">Opnieuw proberen</button></div>
@@ -256,6 +256,9 @@ export class ActivityPage {
     return key === null ? null : this.rows().find((row) => row.key === key) ?? null;
   });
   readonly subtitle = computed(() => `${this.items().length} geladen · nieuwste eerst`);
+  /** A filtered chip can come up empty while older events wait behind Meer laden. */
+  readonly emptyText = computed(() => (this.nextBefore() === null
+    ? 'Kies een ander onderdeel of een andere medewerker.' : 'Alleen de nieuwste zijn doorzocht. Laad meer om verder terug te zoeken.'));
   /** With nothing selected the docked pane shows who did what in the loaded events: never an empty pane. */
   readonly overview = computed(() => activityOverview(this.items(), (event) => activityCategory(event)));
   readonly todayText = computed(() => {
@@ -323,7 +326,7 @@ export class ActivityPage {
   /** One page, filtered for the chip (B4); a short filtered page fetches on by itself. */
   private async fetchPage(filters: ActivityFilters, before?: number): Promise<{ items: ActivityEvent[]; nextBefore: number | null }> {
     let request = categoryRequest(filters.category, financeSupported);
-    const ask = () => this.api.list({
+    const ask = () => request.keep === 'finance' && !filters.entityType ? this.financePage(filters.actor, before) : this.api.list({
       actor: filters.actor ?? undefined, category: request.category,
       entityType: filters.entityType ?? undefined, entityId: filters.entityId ?? undefined, before, limit: 50,
     });
@@ -338,6 +341,20 @@ export class ActivityPage {
       page = await ask();
     }
     return { items: page.items.filter((event) => keepForChip(event, request.keep)), nextBefore: page.nextBefore };
+  }
+
+  /**
+   * Costs and bank stand under OTHER, between every sent mail, so each of their kinds is asked by itself; the page goes
+   * back only as far as all of them are complete.
+   */
+  private async financePage(actor: string | null, before?: number): Promise<{ items: ActivityEvent[]; nextBefore: number | null }> {
+    const pages = await Promise.all([...FINANCE_TYPES].map((entityType) =>
+      this.api.list({ actor: actor ?? undefined, entityType, before, limit: 50 })));
+    const end = Math.max(0, ...pages.map((page) => page.nextBefore ?? 0));
+    return {
+      items: pages.flatMap((page) => page.items).filter((event) => event.id >= end).sort((a, b) => b.id - a.id),
+      nextBefore: end || null,
+    };
   }
 
   /** Fetches on while a filtered result is short (at most four extra pages per action). */
@@ -376,7 +393,8 @@ export class ActivityPage {
   /** A failure here stays inline: the loaded list stays (bug 11). */
   async loadMore(): Promise<void> {
     const before = this.nextBefore();
-    if (before === null || this.loadingMore()) return;
+    /* While another choice loads, the rows and the place to go on from are still the old one's. */
+    if (before === null || this.loadingMore() || this.loading()) return;
     const id = this.requestId;
     const filters = this.filters();
     this.loadingMore.set(true);

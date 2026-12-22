@@ -52,6 +52,15 @@ export function dateText(value: string | null | undefined): string {
   return DAY_LABEL.format(date).replaceAll('.', '').replace(/\bsept\b/, 'sep');
 }
 
+/** 14 nov 2026 om 12:20, Belgian time: a copied login link works for one hour. */
+export function momentText(value: string | null | undefined): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (isNaN(date.getTime())) return value;
+  const time = new Intl.DateTimeFormat('nl-BE', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Brussels' }).format(date);
+  return dateText(value) + ' om ' + time;
+}
+
 /** Same rules as escapeHtml in shared/ui, which this module cannot import at runtime. */
 function escapeHtml(value: string): string {
   return value
@@ -367,7 +376,7 @@ export function linkLine(account: Pick<CustomerLogin, 'status' | 'linkExpiresAt'
   if (account.status !== 'INVITED') return null;
   const expires = account.linkExpiresAt ? new Date(account.linkExpiresAt) : null;
   if (!expires || isNaN(expires.getTime()) || expires.getTime() <= now.getTime()) return 'Link verlopen';
-  return 'Link geldig tot ' + dateText(account.linkExpiresAt);
+  return 'Link geldig tot ' + momentText(account.linkExpiresAt);
 }
 
 /** HTML for the confirm sheet; the company is escaped here. */

@@ -265,14 +265,18 @@
                       </div>
                     }
                     @if (mail && mail.files.length) {
+                      @let fewer = mail.files.length > 3 && !expanded().has('files' + item.key);
                       <ul class="mb__files" aria-label="Bijlagen">
-                        @for (file of (mail.files.length > 3 && !expanded().has('files' + item.key) ? mail.files.slice(0,2) : mail.files); track file.id) {
+                        @for (file of (fewer ? mail.files.slice(0,2) : mail.files); track file.id) {
                           @let details = fileMeta(file);
                           <li><button class="mb__file" type="button" [attr.data-file]="file.id" [disabled]="downloading() === file.id" [attr.title]="file.fileName"
                                       [attr.aria-label]="file.fileName + ' downloaden · ' + details" (click)="download(file)">
                             <span class="mb__file-mark" [class.is-pdf]="isPdf(file)"><app-mail-icon [name]="isPdf(file) ? 'pdf' : 'file'" [size]="22" /></span>
                             <span class="mb__file-text"><b>{{ cut(file.fileName) }}</b><small>{{ details }}</small></span>
                             <app-mail-icon class="mb__file-get" name="download" [size]="20" /></button></li>
+                        }
+                        @if (fewer) {
+                          <li><button class="mb__more" type="button" (click)="open1('files' + item.key, $any($event.currentTarget))">Nog {{ mail.files.length - 2 }} bijlagen</button></li>
                         }
                       </ul>
                     }

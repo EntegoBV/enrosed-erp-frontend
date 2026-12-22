@@ -88,7 +88,7 @@ export interface MailForward {
 }
 
 /** Old words of the address that an opened chat takes away with it (see inbox-page.ts, "old addresses"). */
-const OLD_WORDS = { nieuw: null, aan: null, klant: null, leverancier: null, prospect: null, contact: null, map: null } as const;
+const OLD_WORDS = { nieuw: null, aan: null, onderwerp: null, klant: null, leverancier: null, prospect: null, contact: null, map: null } as const;
 
 /** How often the open mail app asks whether anything changed (one cheap call); with `fast` the server answers 204 when nothing did. */
 const POLL_MS = 20_000;

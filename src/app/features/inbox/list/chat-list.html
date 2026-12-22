@@ -287,13 +287,15 @@
       <a class="ml-lookup-item" [attr.href]="lookupLink(person.key)" [attr.data-open]="person.key" [attr.aria-label]="person.name">
         <app-mail-icon name="relations" [size]="19" />
         <span><strong>{{ person.name }}</strong>
-          @if (person.counterpartEmail && person.name !== person.counterpartEmail) { <small>{{ person.counterpartEmail }}</small> }
+          @if (person.line && person.name !== person.line) { <small>{{ person.line }}</small> }
         </span>
         <app-mail-icon name="forward" [size]="15" />
       </a>
     }
     @if (!chatsAll() && lookupPeople().length > 4) {
       <button type="button" class="mu-btn mu-btn--quiet" (click)="chatsAll.set(true)">Toon alle</button>
+    } @else if (p.nextCursor()) {
+      <button type="button" class="mu-btn mu-btn--quiet" [disabled]="p.loadingMore()" (click)="p.loadMore()">Meer resultaten</button>
     }
   }
   @if (!lookup && !filesOnly && p.billMode()) {
@@ -339,7 +341,8 @@
   }
   @if (hitRows().length && !filesOnly) {
     <section class="ml-group" aria-labelledby="mail-hits-title">
-      <h2 class="ml-group__head" id="mail-hits-title">Mails</h2>
+      <!-- The server gives the twenty newest at most. -->
+      <h2 class="ml-group__head" id="mail-hits-title">{{ p.hits().length < 20 ? 'Mails' : hitRows().length + ' nieuwste mails' }}</h2>
       @for (h of hitRows(); track h.messageId) {
         @if (lookup) {
           <a class="ml-lookup-item" [attr.href]="h.href" [attr.data-open]="h.key" [attr.data-m]="h.messageId" [attr.aria-label]="h.label">
@@ -371,7 +374,7 @@
   @if (lookup && !filesOnly && p.rows().length && !p.loading() && !lookupPeople().length && !hitRows().length && !noticeRows().length && !find.fileTotal() && !find.fileBusy()) {
     <p class="ml-search-help">Geen mails of personen gevonden.</p>
   }
-  @if (lookup && !filesOnly && p.nextCursor()) {
+  @if (lookup && !filesOnly && p.nextCursor() && !lookupPeople().length) {
     <div class="ml-more">
       <button class="mu-btn" type="button" [disabled]="p.loadingMore()" (click)="p.loadMore()">Meer resultaten</button>
     </div>

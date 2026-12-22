@@ -100,7 +100,7 @@ const PARTY_WORDS: readonly { word: string; type: InboxPartyType }[] = [
  * (a mail to stand at), ?toon= (ongelezen, beantwoorden, ster, afgehandeld; none is Alle), ?soort= (klanten,
  * leveranciers, contacten, prospects, onbekend, meldingen), ?box=<mailbox>, ?kaart=1 (the relation card beside the
  * chat). Old addresses still land: /mail/<id> of one conversation, ?klant= / ?leverancier= / ?prospect= / ?contact=,
- * ?map= and ?nieuw=1 (&aan=) are translated once and replaced (readAddress).
+ * ?map= and ?nieuw=1 (&aan=, &onderwerp=) are translated once and replaced (readAddress).
  * Searching looks through every chat, the handled ones too, and through the text of the mails: the mails found
  * stand under the chats as a group of their own, and one opens its chat at that mail.
  * Fresh mail: the shell's store asks the server every 20 seconds (10 with `fast`); when its change token moved the list
@@ -843,7 +843,7 @@ export class InboxPage {
    * Takes what is shown from the address. An old address is translated first and replaced, so the rest of the page
    * only knows today's words: /mail/<id> asks the server which chat that conversation belongs to; one relation's
    * mail (?klant= and its kin) is that relation's chat; ?map=klaar and ?map=ster are ?toon=; ?nieuw=1 opens a chat
-   * to write in (the one ?chat= names, the relation's, the one of ?aan=), or the people picker.
+   * to write in (the one ?chat= names, the relation's, the one of ?aan=, with ?onderwerp= as its subject), or the people picker.
    * Round 8: ?q= (the native search's hand-off, 'Meer in Meldingen') is searched for when it is new in the address;
    * typing never writes it there. Chats and Meldingen each keep their own search.
    */
@@ -887,8 +887,9 @@ export class InboxPage {
            address's (or its relation's); else the picker asks. */
         const target = (named !== null && parseChatKey(named) ? named : null) ?? key;
         const to = parseAddresses(params.get('aan') ?? '').addresses[0];
-        if (target) this.store.startChat(target, to ? { to } : {});
-        else if (to) void this.store.writeTo(to);
+        const subject = params.get('onderwerp') ?? undefined;
+        if (target) this.store.startChat(target, to ? { to, subject } : {});
+        else if (to) void this.store.writeTo(to, { subject });
         else this.store.picking.set({});
       }
       void this.router.navigate(['/mail'], { queryParams: patch, queryParamsHandling: 'merge', replaceUrl: true });
@@ -2367,7 +2368,7 @@ function partyOf(params: ParamMap): { type: InboxPartyType; id: number } | null 
  */
 function oldWords(params: ParamMap): Record<string, string | null> | null {
   const patch: Record<string, string | null> = {};
-  for (const word of ['map', 'nieuw', 'aan', ...PARTY_WORDS.map((entry) => entry.word)]) {
+  for (const word of ['map', 'nieuw', 'aan', 'onderwerp', ...PARTY_WORDS.map((entry) => entry.word)]) {
     if (params.has(word)) patch[word] = null;
   }
   if (!Object.keys(patch).length) return null;

@@ -81,9 +81,9 @@ export function settingsViewQuery(view: SettingsView): Record<string, string> | 
 }
 
 /**
- * The old categories drawer lives at /website/categories now; its deep link
- * (catalog-translation-issues: ?sectie=categories&category=…&language=…&focus=…)
- * carries the parameters that are present, nothing else.
+ * The old categories drawer lives at /website/categories now; an older link to it
+ * (?sectie=categories&category=…&language=…&focus=…) carries the parameters
+ * that are present, nothing else.
  */
 export function settingsCategoryRedirect(
   params: Readonly<Record<string, string | null | undefined>>,

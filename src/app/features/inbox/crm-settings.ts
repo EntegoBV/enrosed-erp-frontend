@@ -7,7 +7,7 @@ import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { LoadError } from '../../shared/load-error';
 import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { Skeleton } from '../../shared/skeleton';
-import { Sheet, Ui } from '../../shared/ui';
+import { Sheet, Ui, escapeHtml } from '../../shared/ui';
 import { TEMPLATE_TOPICS } from './crm-model';
 import { MailLayout } from './mail-layout';
 import { MailPrefs } from './mail-prefs';
@@ -523,7 +523,15 @@ export class CrmTemplates {
     }
   }
 
-  async remove(id: number): Promise<void> {
+  remove(id: number): void {
+    const title = this.list().find((item) => item.id === id)?.title ?? 'Dit sjabloon';
+    this.ui.confirm({
+      title: 'Sjabloon verwijderen', message: `<b>${escapeHtml(title)}</b> verdwijnt voor het hele team.`,
+      confirmLabel: 'Verwijderen', danger: true,
+    }, () => void this.runRemove(id));
+  }
+
+  private async runRemove(id: number): Promise<void> {
     if (this.saving()) return;
     this.saving.set(true);
     try {

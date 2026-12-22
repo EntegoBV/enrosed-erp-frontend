@@ -27,9 +27,21 @@ const ACTION_LABELS: Record<string, string> = {
   IDENTITY_FINALIZED: 'Identiteit vastgelegd',
   CATALOG_EXPORTED: 'Catalogus met prijzen gemaakt',
   VOIDED: 'Ingetrokken',
+  CANCELLED: 'Geannuleerd',
+  CUSTOMER_CANCELLED: 'Door klant geannuleerd',
+  RESTORED: 'Hersteld',
+  /* Written on the invoice when the credit note is made, still in concept: nothing is credited yet. */
+  CREDITED: 'Creditnota gemaakt',
+  STOCK_RETURNED: 'Goederen terug in voorraad',
+  CONFIRMED: 'Bevestigd',
+  UNCONFIRMED: 'Teruggezet',
+  CLOSING_FINALIZED: 'Definitief gemaakt',
+  CLOSING_VERSION_STARTED: 'Nieuwe versie gestart',
+  CLOSING_CONCEPT_DELETED: 'Concept verwijderd',
+  MAIL_SENT: 'Mail verstuurd',
 };
 
-const FINANCE_TYPES = new Set(['COMPANY_COST', 'RECURRING_COST', 'BANK_BALANCE', 'BANK_STATEMENT']);
+export const FINANCE_TYPES = new Set(['COMPANY_COST', 'RECURRING_COST', 'BANK_BALANCE', 'BANK_STATEMENT']);
 
 const ENTITY_CATEGORIES: Record<string, ActivityCategory> = {
   SALES_ORDER: 'SALES',
@@ -108,6 +120,15 @@ export function activityEntityLabel(event: ActivityEvent): string {
   if (type === 'RECURRING_COST') return 'Vaste kost';
   if (type === 'BANK_BALANCE') return 'Banksaldo';
   if (type === 'BANK_STATEMENT') return 'Bankbeweging';
+  if (type === 'BANK_ACCOUNT') return 'Bankrekening';
+  if (type === 'COST_PARTY') return 'Aan wie';
+  if (type === 'FAIR') return 'Beurs';
+  if (type === 'STOCK_COUNT') return 'Telling';
+  if (type === 'STOCK_CLOSING') return 'Jaarinventaris';
+  if (type === 'MEDIA_ASSET') return 'Bestand';
+  if (type === 'INBOX_THREAD') return 'Mail';
+  if (type === 'INBOX_MAILBOX') return 'Mailbox';
+  if (type === 'INBOX_SETTING') return 'Mailinstelling';
   return event.entityType.replaceAll('_', ' ').toLocaleLowerCase('nl-BE');
 }
 
@@ -130,6 +151,8 @@ export function activityRecordPhrase(event: ActivityEvent): string {
   if (type === 'PLANNER_ITEM') return 'dit agendapunt';
   if (type === 'PARTNER_PORTAL_SETTINGS') return 'het partnerportaal';
   if (type === 'BANK_BALANCE') return 'dit banksaldo';
+  if (type === 'MEDIA_ASSET') return 'dit bestand';
+  if (type === 'COST_PARTY') return 'deze naam';
   return `deze ${activityEntityLabel(event).toLocaleLowerCase('nl-BE')}`;
 }
 
@@ -149,6 +172,7 @@ export function activityRoute(event: ActivityEvent): string[] | null {
   if (type === 'SUPPLIER') return ['/suppliers'];
   if (type === 'CONTACT') return ['/contacten'];
   if (type === 'PLANNER_ITEM') return ['/dashboard/agenda'];
+  if (type === 'INBOX_THREAD') return ['/mail', String(event.entityId)];
   return null;
 }
 

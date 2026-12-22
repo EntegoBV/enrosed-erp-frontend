@@ -1,7 +1,7 @@
 import { CompanyResearchCard } from '../company-research/company-research-card';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { ContactInquiriesApi, ContactInquiry, ContactInquiryStatus } from '../../core/api/contact-inquiries-api';
 import { messageOf } from '../../core/api/errors';
@@ -19,7 +19,7 @@ const STATUSES: { value: ContactInquiryStatus; label: string }[] = [
 @Component({
   selector: 'app-contact-inquiries-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CompanyResearchCard, FormsModule, PageHeader, DateTimeNlPipe, Sheet],
+  imports: [CompanyResearchCard, FormsModule, PageHeader, DateTimeNlPipe, RouterLink, Sheet],
   template: `
     <app-page-header title="Contactaanvragen" subtitle="Berichten via het contactformulier van de website" />
     <div class="content contact-content">
@@ -82,7 +82,7 @@ const STATUSES: { value: ContactInquiryStatus; label: string }[] = [
             <dl class="contact-facts">
               <dt>Contactpersoon</dt><dd>{{ row.contactName }}</dd>
               @if (row.companyName) { <dt>Bedrijf</dt><dd>{{ row.companyName }}</dd> }
-              <dt>E-mail</dt><dd><a [href]="replyUrl(row)">{{ row.email }}</a></dd>
+              <dt>E-mail</dt><dd><a routerLink="/mail" [queryParams]="{ nieuw: 1, aan: row.email, onderwerp: 'Re: ' + row.reference }">{{ row.email }}</a></dd>
               @if (row.phone) { <dt>Telefoon</dt><dd><a [href]="phoneUrl(row.phone)">{{ row.phone }}</a></dd> }
               <dt>Onderwerp</dt><dd>{{ topicLabel(row.topic) }}</dd>
               <dt>Taal</dt><dd>{{ row.language }}</dd>
@@ -105,7 +105,7 @@ const STATUSES: { value: ContactInquiryStatus; label: string }[] = [
         </div>
         <div foot class="contact-sheet-actions">
           <button class="btn" type="button" (click)="close()">Sluiten</button>
-          @if (detail(); as row) { <a class="btn btn--primary" [href]="replyUrl(row)">Beantwoorden via e-mail</a> }
+          @if (detail(); as row) { <a class="btn btn--primary" routerLink="/mail" [queryParams]="{ nieuw: 1, aan: row.email, onderwerp: 'Re: ' + row.reference }">Beantwoorden via e-mail</a> }
         </div>
       </app-sheet>
     }
@@ -266,9 +266,6 @@ export class ContactInquiriesPage {
   topicLabel(topic: string): string {
     return ({ GENERAL: 'Algemene vraag', PRODUCT: 'Productvraag', ORDER_DELIVERY: 'Bestelling of levering',
       PARTNERSHIP: 'Samenwerking', OTHER: 'Overig' } as Record<string, string>)[topic] ?? topic;
-  }
-  replyUrl(row: ContactInquiry): string {
-    return `mailto:${encodeURIComponent(row.email)}?subject=${encodeURIComponent('Re: ' + row.reference)}`;
   }
   phoneUrl(phone: string): string { return 'tel:' + phone.replace(/[^+\d]/g, ''); }
 }

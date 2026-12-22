@@ -96,7 +96,7 @@ import { usesEnrosedSignature } from '../inbox/data/mail-signature';
                 <label class="smb-switch">
                   <input class="ios-switch" type="checkbox" role="switch" [checked]="box.erpSender" [disabled]="busy() !== null || !canSendErp(box)"
                          [attr.aria-labelledby]="'smb-erp-label-' + box.id" [attr.aria-describedby]="explain ? 'smb-erp-' + box.id : null"
-                         (change)="setErpSender(box, $any($event.target).checked)" /></label>
+                         (change)="setErpSender(box, $any($event.target))" /></label>
                 @if (explain) { <small [id]="'smb-erp-' + box.id">{{ erpWords(box) }}</small> }
               </span>
             </div>
@@ -444,17 +444,34 @@ export class SettingsMailboxes {
       : 'Laat het ERP offertes en facturen vanuit deze mailbox versturen, zodat het antwoord van de klant in hetzelfde gesprek komt.';
   }
 
-  async setErpSender(box: InboxMailbox, on: boolean): Promise<void> {
+  async setErpSender(box: InboxMailbox, input: HTMLInputElement): Promise<void> {
+    const on = input.checked;
     if (box.erpSender === on) return;
     await this.run(`erp:${box.id}`, async () => {
-      await this.api.updateMailbox(box.id, { erpSender: on });
+      try {
+        await this.api.updateMailbox(box.id, { erpSender: on });
+      } catch (failure: unknown) {
+        /* The bound value did not change, so nothing else puts the switch back. */
+        input.checked = !on;
+        throw failure;
+      }
       this.ui.toast(on ? `Offertes en facturen vertrekken voortaan vanuit ${box.email}` : 'Offertes en facturen vertrekken weer zoals vroeger');
     }, 'Dat kon niet worden gewijzigd.');
   }
 
+  /** The server lets no private mailbox send the ERP's customer mail and switches that off by itself: said before it happens. */
   async setVisibility(box: InboxMailbox, visibility: 'TEAM' | 'OWNER'): Promise<void> {
-    if (box.visibility === visibility) return;
-    await this.run(`visibility:${box.id}`, () => this.api.updateMailbox(box.id, { visibility }), 'Dat kon niet worden gewijzigd.');
+    if (this.busy() || box.visibility === visibility) return;
+    const save = () => this.run(`visibility:${box.id}`, () => this.api.updateMailbox(box.id, { visibility }), 'Dat kon niet worden gewijzigd.');
+    if (visibility === 'OWNER' && box.erpSender) {
+      this.ui.confirm({
+        title: 'Mailbox alleen voor jou',
+        message: `Offertes en facturen vertrekken dan niet meer vanuit <b>${escapeHtml(box.email)}</b>. Die schakelaar gaat uit en blijft uit.`,
+        confirmLabel: 'Alleen ik',
+      }, () => void save());
+      return;
+    }
+    await save();
   }
 
   async saveSignature(box: InboxMailbox): Promise<void> {

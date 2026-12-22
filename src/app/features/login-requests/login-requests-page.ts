@@ -24,8 +24,8 @@ import { Skeleton } from '../../shared/skeleton';
 import { Sheet, Ui, escapeHtml } from '../../shared/ui';
 import {
   LoginChoice, LoginRequestSegment, NewCustomerDraft, REJECT_NOTE_MAX, applicantEntries, canApprove, choiceLocked,
-  choiceOf, dateText, defaultChoice, draftFromLater, draftFromRequest, existingAccountAlert, intakeFullTexts,
-  linkLine, loginStatusLabel, matchLoginBadges, matchReasonLabel, mergePages, needsMismatchConfirm, newLinkAlert,
+  choiceOf, defaultChoice, draftFromLater, draftFromRequest, existingAccountAlert, intakeFullTexts,
+  linkLine, loginStatusLabel, matchLoginBadges, matchReasonLabel, mergePages, momentText, needsMismatchConfirm, newLinkAlert,
   newLinkMarker, olderCustomerPreselected, reconcileChoice, rejectMessage, rejectNote, rowContactParts,
   rowFactParts, segmentToStatus, sourceLabel, statusBadge, subtitle,
 } from './login-request-state';
@@ -166,7 +166,7 @@ const EMPTY_DRAFT: NewCustomerDraft = { address: '', postalCode: '', city: '', c
             <dl class="lr-facts">
               <dt>Bedrijf</dt><dd>{{ d.request.companyName }}</dd>
               <dt>Contact</dt><dd>{{ d.request.contactName || '—' }}</dd>
-              <dt>E-mail</dt><dd><a [href]="'mailto:' + d.request.email">{{ d.request.email }}</a></dd>
+              <dt>E-mail</dt><dd><a routerLink="/mail" [queryParams]="{ nieuw: 1, aan: d.request.email }">{{ d.request.email }}</a></dd>
               <dt>Telefoon</dt>
               <dd>@if (d.request.phone) { <a [href]="'tel:' + d.request.phone">{{ d.request.phone }}</a> } @else { — }</dd>
               <dt>BTW-nummer</dt><dd>{{ d.request.vatNumber || '—' }}</dd>
@@ -914,7 +914,7 @@ export class LoginRequestsPage {
         this.ui.toast(request.source === 'NEW_LINK'
           ? this.linkSentText(result.account, result.invitation)
           : 'Goedgekeurd. De link is verstuurd naar ' + result.account.email + ' en geldig tot '
-            + dateText(result.invitation.expiresAt));
+            + momentText(result.invitation.expiresAt));
         closed = this.closeIfOpen(request.id);
       } else {
         /* The approval stands; the sheet stays open in its decided state, which has the retry button. */
@@ -1021,7 +1021,7 @@ export class LoginRequestsPage {
   }
 
   private linkSentText(account: CustomerLogin, invitation: LoginInvitation): string {
-    return 'Nieuwe link verstuurd naar ' + account.email + ', geldig tot ' + dateText(invitation.expiresAt);
+    return 'Nieuwe link verstuurd naar ' + account.email + ', geldig tot ' + momentText(invitation.expiresAt);
   }
 
   /** Every action moves the count and the lists; the pages that were loaded stay loaded. */

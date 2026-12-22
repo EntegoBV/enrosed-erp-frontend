@@ -28,9 +28,10 @@ export function isFinanceEntity(entityType: string): boolean {
 
 /**
  * What to ask the API for a category chip. The backend has no FINANCE yet:
- * "Kosten & bank" asks FINANCE once; after a 400 (financeSupported false) it
- * asks OTHER and keeps only the cost and bank events, and "Overig" drops
- * them. Adopts the backend category by itself once it exists.
+ * "Kosten & bank" asks FINANCE once; after a 400 (financeSupported false) the
+ * page asks those kinds one by one (ActivityPage.financePage; OTHER only with a
+ * record filter), and "Overig" drops them. Adopts the backend category by
+ * itself once it exists.
  */
 export function categoryRequest(chip: CategoryChip, financeSupported: boolean | null): {
   category: ActivityCategory | undefined;

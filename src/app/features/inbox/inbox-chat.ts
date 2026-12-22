@@ -46,7 +46,7 @@ import { AppInstall } from '../../core/platform/app-install';
 import { environment } from '../../../environments/environment';
 import { ClaudeDesk, type ClaudeHost } from './claude/claude-desk';
 import { ClaudeRow, type ClaudePill } from './claude/claude-row';
-import { openingPage } from './data/chat-opening';
+import { FIRST_READ_MS, openingPage } from './data/chat-opening';
 import { ChatCache, RECENT_MAIL } from './data/chat-cache';
 import { ChatPreview, type StoredExcerpt } from './data/chat-preview';
 import { ChatDrafts } from './data/chat-drafts';
@@ -700,7 +700,9 @@ export class InboxChat {
     /* Opened at a mail (a bill, a sales hit): the cache too, when its page holds that mail (mail-categorieen 8.8). */
     const kept = this.cache.peek(key);
     const cached = direct || kept?.mails.some((mail) => mail.id === through) ? this.cache.get(key) : null;
-    if (cached) {
+    /* Unread mail that neither the kept page nor its refresh brings: load() reads it in before anything is shown. */
+    const unread = Math.max(cached?.detail.chat.unread ?? 0, untracked(() => this.row())?.unread ?? 0);
+    if (cached && (unreadIn(cached.mails) >= unread || (!cached.fresh && unread <= RECENT_MAIL.limit))) {
       this.version++;
       this.loading.set(false);
       if (cached.fresh) {
@@ -744,11 +746,13 @@ export class InboxChat {
     this.error.set(null);
     try {
       const options = through ? { through, bodies:40, html:false, files:true } : RECENT_MAIL;
-      const detail = await openingPage(key,options,prefetched,params => this.api.detail(key,params),current);
-      if (!detail || !current()) return;
+      const newest = await openingPage(key,options,prefetched,params => this.api.detail(key,params),current);
+      if (!newest || !current()) return;
+      const detail = await this.withUnread(tidy(newest));
+      if (!current()) return;
       this.lightAsked = true;
       this.stamp = detail.stamp ?? null;
-      this.show(tidy(detail), through);
+      this.show(detail, through);
       /* Another mail was asked for while this page was on its way (the next search hit): there, or read in with it. */
       const asked = untracked(() => this.focusMessage());
       if (asked !== null && asked !== through) {
@@ -774,6 +778,23 @@ export class InboxChat {
     }
   }
 
+  /** Opening a chat marks all of it read: the unread mails before its first page come along, so their line stands above them. */
+  private async withUnread(detail: ChatDetail): Promise<ChatDetail> {
+    if (!detail.olderCursor || unreadIn(detail.messages) >= detail.chat.unread) return detail;
+    try {
+      const older = tidy(await this.api.detail(detail.chat.key, {
+        before: detail.olderCursor, limit: 100, bodies: 40, html: false, files: true, timeoutMs: FIRST_READ_MS,
+      }));
+      const known = new Set(detail.messages.map((mail) => mail.id));
+      return {
+        ...detail, messages: [...older.messages.filter((mail) => !known.has(mail.id)), ...detail.messages],
+        moments: mergeMoments(detail.moments, older.moments), olderCursor: older.olderCursor,
+      };
+    } catch {
+      return detail;
+    }
+  }
+
   private show(detail: ChatDetail, focus: number | null, cached = false): void {
     this.edits++;
     this.lastJson = cached ? '' : JSON.stringify(detail);
@@ -792,7 +813,7 @@ export class InboxChat {
     const first = unread[0];
     const marker = !!first && (first !== detail.messages[0] || !!detail.olderCursor);
     this.firstUnread.set(marker ? first.id : null);
-    this.unreadCount.set(marker ? unread.length : 0);
+    this.unreadCount.set(marker ? Math.max(unread.length, detail.chat.unread) : 0);
     this.goal = focus !== null && detail.messages.some((mail) => mail.id === focus) ? focus : null;
     if (this.goal !== null) this.flash(this.goal);
     this.positioned = false;
@@ -2215,7 +2236,7 @@ export class InboxChat {
   readonly findWords = computed(() => {
     const hits = this.findHits();
     if (!hits.length) return this.findAsked() ? 'Niets' : '';
-    return `${this.findAt() + 1} van ${Math.max(this.findTotal(), hits.length)}`;
+    return `${this.findAt() + 1} van ${hits.length}${this.findTotal() > hits.length ? '+' : ''}`;
   });
   private readonly findAsked = signal(false);
   private findTimer: ReturnType<typeof setTimeout> | undefined;
@@ -2250,13 +2271,13 @@ export class InboxChat {
     }
     this.findTimer = setTimeout(async () => {
       try {
-        const answer = await this.api.chatSearch(key, words, 50);
+        const answer = await this.api.chatSearch(key, words, 200);
         if (version !== this.findVersion) return;
         this.findHits.set(answer.hits ?? []);
         this.findTotal.set(answer.total ?? answer.hits?.length ?? 0);
         this.findAsked.set(true);
         this.findAt.set(0);
-        if (answer.hits?.length) void this.revealMail(answer.hits[0].messageId);
+        if (answer.hits?.length) this.showHit(answer.hits[0].messageId);
       } catch (failure: unknown) {
         if (version === this.findVersion) this.ui.toast(messageOf(failure, 'Zoeken is niet gelukt.'), 'err');
       }
@@ -2269,7 +2290,18 @@ export class InboxChat {
     if (!hits.length) return;
     const at = Math.min(hits.length - 1, Math.max(0, this.findAt() + (older ? 1 : -1)));
     this.findAt.set(at);
-    void this.revealMail(hits[at].messageId);
+    this.showHit(hits[at].messageId);
+  }
+
+  /** The search covers the entire chat, even while the reader shows just one topic. */
+  private showHit(id: number): void {
+    if (!this.onlyThread() || this.bubbleOf(id)) {
+      void this.revealMail(id);
+      return;
+    }
+    this.onlyThread.set(null);
+    this.threadPage.set(null);
+    afterNextRender(() => void this.revealMail(id), { injector: this.injector });
   }
 
   findKey(event: KeyboardEvent): void {
@@ -2973,6 +3005,8 @@ function tidy(detail: ChatDetail): ChatDetail {
     senders: detail.senders ?? [], subjects: detail.subjects ?? [],
   };
 }
+
+const unreadIn = (mails: readonly ChatMessage[]): number => mails.filter((mail) => mail.unread && mail.direction === 'IN').length;
 
 /** A mail without what only arrives with its body: what a shell and the whole mail have in common. */
 function shellOf(mail: ChatMessage): string {

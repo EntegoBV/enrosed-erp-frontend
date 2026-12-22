@@ -1,4 +1,4 @@
-import { splitClosing } from '../data/mail-closing';
+import { splitClosing, typedUnder } from '../data/mail-closing';
 import type { ChainPart, ChatKey, ChatMessage } from '../../../core/api/chat-api';
 import type { InboxAttachment, InboxMoment, InboxNote, InboxTask } from '../../../core/api/inbox-api';
 import { STATUS_LABEL } from '../../sales/quote-status';
@@ -332,22 +332,24 @@ export function signatureAt(text: string, signatures: readonly string[]): number
   return -1;
 }
 
-const OWN = new WeakMap<ChatMessage, { text: string; long: boolean }>();
+const OWN = new WeakMap<ChatMessage, { text: string; long: boolean; under: string }>();
 
 /**
  * The words a bubble shows (be-contract 3.2): `ownText` (the server took off earlier mails, signature and footer), else
  * round 8's reading of `bodyText` (blank lines joined, the signature folded off), else the first words of a shell.
+ * `under`: the end of that text when the server filed it with their signature (an order typed under the name).
  */
-export function ownWords(mail: ChatMessage): { text: string; long: boolean } {
+export function ownWords(mail: ChatMessage): { text: string; long: boolean; under: string } {
   const known = OWN.get(mail);
   if (known) return known;
   let text: string;
-  if (typeof mail.ownText === 'string') text = calm(mail.ownText);
+  const under = mail.direction === 'OUT' ? '' : typedUnder(calm(mail.signatureText));
+  if (typeof mail.ownText === 'string') text = [calm(mail.ownText), under].filter(Boolean).join('\n\n');
   else if (mail.bodyLoaded && mail.bodyText) {
     const whole = calm(mail.bodyText);
     text = splitSignature(whole)?.body ?? whole;
   } else text = calm(mail.bodyText ?? mail.snippet);
-  const words = { text, long: text.length > LONG_CHARS || (text.match(/\n/g)?.length ?? 0) > LONG_LINES };
+  const words = { text, long: text.length > LONG_CHARS || (text.match(/\n/g)?.length ?? 0) > LONG_LINES, under };
   OWN.set(mail, words);
   return words;
 }
@@ -727,7 +729,9 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
     const side: ThreadSide = mail.direction === 'OUT' ? 'ours' : 'theirs';
     const who = side === 'ours' ? '\u0000us' : personOf(mail);
     const words = ownWords(mail);
-    const dutch = input.dutch(mail);
+    const reading = input.dutch(mail);
+    /* The server translates its `ownText` only: what was typed under the signature stands below it as written. */
+    const dutch = reading && words.under ? `${reading}\n\n${words.under}` : reading;
     /* Who may sign it (a bare first name at the end is a sign-off): the writer; for ours, me or the colleague who sent it. */
     const signers = signersOf(mail, input.me);
     const doc = hasSalesLink(mail) ? docTile(mail, input.moments) : null;

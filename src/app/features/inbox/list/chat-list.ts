@@ -828,11 +828,17 @@ export class ChatList {
     const env = this.env();
     return this.noticeViews.map(this.place().visibleNotices(), { ...env, notices: true, stamp: `${env.stamp}|n` }, this.overlay());
   }, { equal: sameViews });
-  /** Contact matches and individual mail matches have distinct destinations. */
+  /**
+   * Contact matches and individual mail matches have distinct destinations. The server also finds a chat by its subject
+   * and its mails ("linde levering"): the names that hold the words stand first, below the others stands the subject.
+   */
   readonly lookupPeople = computed(() => {
-    const term = this.place().foundWords().trim().toLocaleLowerCase();
-    return this.place().results().filter(row => !term || [row.name, row.counterpartEmail, row.counterpartName]
-      .some(value => value?.toLocaleLowerCase().includes(term)));
+    const words = this.place().foundWords().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    return this.place().results().map(row => {
+      const who = [row.name, row.counterpartEmail, row.counterpartName].join(' ').toLocaleLowerCase();
+      const missing = words.filter(word => !who.includes(word)).length;
+      return { key: row.key, name: row.name, missing, line: (missing ? row.subject : null) || row.counterpartEmail };
+    }).sort((a, b) => a.missing - b.missing);
   });
   lookupLink(key:ChatKey): string {
     return this.hrefBase() + 'chat=' + encodeURIComponent(key);
