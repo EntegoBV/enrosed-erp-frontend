@@ -1,0 +1,377 @@
+/* ==========================================================================
+   Verkoop and Inkoop · the desk list (2026-12-22). One panel: the quick
+   filters and the list's tools on top, column heads that sort, two-line rows,
+   and a line with the figures below. Beside it, on request, the side panel.
+   Loaded with the two lists (OrderRegisterStyles in shared/order-register.ts),
+   never with the start of the app. The phone keeps studio-registers.scss.
+   ========================================================================== */
+:is(app-sales-list, app-purchase-list) {
+  .rg {
+    --rg-side-w: 344px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: start;
+    gap: 14px;
+    padding-top: 14px;
+  }
+  .rg--docked { grid-template-columns: minmax(0, 1fr) var(--rg-side-w); }
+
+  .rg-card {
+    --rg-bar-h: 48px;
+    --wk-pad-x: 16px;
+    --wk-gap: 12px;
+    container: rg / inline-size;
+    overflow: clip;
+  }
+
+  .rg-warn { color: var(--warn-ink, var(--warn)); }
+  .rg-ok { color: var(--ok); }
+  .rg-quiet { color: var(--muted); font-weight: 500; }
+
+  /* ---- the bar: what you can press. It stays under the page header while the rows scroll. */
+  .rg-bar {
+    position: sticky;
+    top: var(--appbar-h, 0px);
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--rg-bar-h);
+    padding: 7px 8px 7px 9px;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+  }
+  .rg-views { display: flex; flex: 1 1 auto; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .rg-tools { display: flex; flex: none; align-items: center; gap: 2px; margin-inline-start: auto; }
+
+  :is(.rg-view, .rg-tool) {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    height: 32px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--ink-2);
+    font: inherit;
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color .12s linear, color .12s linear;
+  }
+  .rg-view { gap: 6px; padding: 0 10px; }
+  .rg-view b { color: var(--ink); font-weight: 720; font-variant-numeric: tabular-nums; }
+  .rg-view--warn b { color: var(--warn-ink, var(--warn)); }
+  .rg-tool { gap: 6px; padding: 0 9px; }
+  .rg-tool app-icon { color: var(--muted); }
+  .rg-tool--icon { justify-content: center; width: 32px; padding: 0; }
+  /* The panel opens on the right: the sidebar's icon the other way round. */
+  .rg-tool--panel app-icon { transform: scaleX(-1); }
+  @media (hover: hover) { :is(.rg-view, .rg-tool):not(:disabled):hover { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); } }
+  :is(.rg-view[aria-pressed='true'], .rg-tool[aria-pressed='true'], .rg-tool--on, .rg-tool[aria-expanded='true']) {
+    background: var(--rose-soft);
+    color: var(--rose-dark);
+    app-icon, b { color: inherit; }
+  }
+  :is(.rg-view, .rg-tool):disabled { color: var(--muted); cursor: default; }
+  :is(.rg-view, .rg-tool, .rg-foot__clear, .rg-group__fold):focus-visible { outline: 2px solid var(--rose); outline-offset: -1px; }
+  .rg-tool--select { position: relative; }
+  .rg-tool--select select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font: inherit; cursor: pointer; }
+  .rg-tool--select:focus-within { outline: 2px solid var(--rose); outline-offset: -1px; }
+
+  /* ---- the table */
+  .rg-table { font-size: 13px; }
+  .rg-table .wk-thead { top: calc(var(--appbar-h, 0px) + var(--rg-bar-h)); z-index: 4; min-height: 34px; background: var(--surface-2); }
+  .rg-table .wk-th > .wk-th__btn { min-width: 0; min-height: 34px; }
+  .rg-table .wk-th > .wk-th__btn > span { overflow: hidden; text-overflow: ellipsis; }
+
+  /* A stage: its name and count left; its sums stand under their own column (the last lines of the grid). */
+  .rg-group {
+    display: grid;
+    grid-template-columns: var(--wk-cols);
+    align-items: center;
+    column-gap: var(--wk-gap);
+    min-height: 36px;
+    padding: 0 var(--wk-pad-x);
+    border-bottom: 1px solid var(--line);
+    background: color-mix(in srgb, var(--surface-2) 55%, var(--surface));
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .rg-group--fold { cursor: pointer; user-select: none; }
+  @media (hover: hover) { .rg-group--fold:hover { background: var(--surface-2); } }
+  .rg-group__label { display: flex; grid-column: 1 / -4; align-items: center; gap: 7px; min-width: 0; }
+  .rg-group__label b { overflow: hidden; color: var(--ink); font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+  .rg-group__count, .rg-group__hint { flex: none; color: var(--muted); font-weight: 550; }
+  .rg-group__hint { margin-inline-start: 4px; }
+  .rg-group__hint.rg-warn { color: var(--warn-ink, var(--warn)); font-weight: 650; }
+  .rg-group__fold {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    margin-inline: -3px -1px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .rg-group__fold app-icon { transition: transform .14s ease-out; }
+  .rg-group__fold[aria-expanded='false'] app-icon { transform: rotate(-90deg); }
+  .rg-group__due { grid-column: -4 / -3; font-weight: 680; white-space: nowrap; }
+  .rg-group__total { grid-column: -3 / -2; color: var(--ink-2); font-weight: 680; text-align: right; white-space: nowrap; }
+
+  /* ---- a row: who, and one cell per column, never more than two lines beside the name */
+  .rg-line { position: relative; }
+  .rg-row { min-height: 60px; color: var(--ink); text-decoration: none; }
+  /* Reached by the keyboard, a row stops clear of the column heads and the foot. */
+  .rg-line > :is(.rg-row, .sl-head) { scroll-margin-block: calc(var(--appbar-h, 0px) + var(--rg-bar-h) + 40px) 44px; }
+  .rg-cell { display: grid; align-content: center; justify-items: start; gap: 2px; min-width: 0; padding-block: 8px; line-height: 1.35; }
+  .rg-who { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 11px; min-width: 0; padding-block: 8px; }
+  .rg-who__text { display: grid; gap: 1px; min-width: 0; }
+  .rg-mark {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--mark, var(--muted)) 17%, var(--surface));
+    color: color-mix(in srgb, var(--mark, var(--muted)) 74%, var(--ink));
+    font-size: 11px;
+    font-weight: 760;
+    letter-spacing: .02em;
+  }
+  .rg-name { font-size: 13.5px; font-weight: 660; letter-spacing: -.005em; line-height: 1.3; overflow-wrap: anywhere; }
+  .rg-sub { max-width: 100%; overflow: hidden; color: var(--muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+  .rg-sub.rg-warn { color: var(--warn-ink, var(--warn)); font-weight: 600; }
+  /* Number · kind · day: a part that does not fit is left out whole. */
+  .rg-parts { display: flex; flex-wrap: wrap; column-gap: 4px; height: 17px; line-height: 17px; }
+  .rg-parts > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .rg-main { max-width: 100%; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rg-main--wrap { white-space: normal; }
+  .rg-main.rg-warn { font-weight: 680; }
+  .rg-main.rg-quiet { font-weight: 500; }
+  .rg-total { justify-items: end; font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .rg-total small { color: var(--warn-ink, var(--warn)); font-size: 11.5px; font-weight: 600; }
+  .rg-cell .wk-pill { max-width: 100%; }
+
+  /* How full the container is: the colour of the container desk (over, exactly full), the figure in plain ink. */
+  .rg-fill { display: flex; align-items: center; gap: 7px; max-width: 100%; font-weight: 600; white-space: nowrap; }
+  .rg-meter { flex: 0 1 46px; min-width: 14px; height: 5px; overflow: hidden; border-radius: 99px; background: color-mix(in srgb, var(--ink) 11%, transparent); }
+  .rg-meter i { display: block; height: 100%; border-radius: inherit; background: var(--tone, var(--muted)); }
+  .rg-fill--ok { --tone: var(--ok); }
+  .rg-fill--warn { --tone: var(--warn); }
+  .rg-fill--bad { --tone: var(--danger); }
+  .rg-fill__pct { color: var(--ink-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+  /* The row's two buttons lie over its last column, outside the link; they follow a swipe. */
+  .rg-acts {
+    position: absolute;
+    top: 50%;
+    right: calc(var(--wk-pad-x) - 5px);
+    z-index: 2;
+    display: flex;
+    gap: 2px;
+    translate: 0 -50%;
+    transition: transform .25s cubic-bezier(.16, 1, .3, 1);
+  }
+  .rg-acts .wk-btn { color: var(--muted); opacity: .6; transition: opacity .12s linear, background-color .12s linear; }
+  .rg-line:is(:hover, :focus-within) > .rg-acts .wk-btn, .rg-acts .wk-btn[aria-expanded='true'] { color: var(--ink-2); opacity: 1; }
+  @media (hover: hover) {
+    .rg-line:hover > .rg-row { background: var(--surface-2); }
+    .rg-line:hover > .rg-row[aria-selected='true'] { background: var(--rose-soft); }
+  }
+  @media (pointer: coarse) { .rg-acts .wk-btn { opacity: 1; } }
+  .swipe--open > .rg-acts { transform: translateX(-76px); }
+  .swipe--open-start > .rg-acts { transform: translateX(76px); }
+  .swipe--dragging > .rg-acts { transform: translateX(var(--swipe-offset, 0px)); transition: none; }
+
+  /* The last row leaves its line to the foot. */
+  .rg-table > :last-child > .wk-tr, .rg-table > .rg-group:last-child { border-bottom-color: transparent; }
+
+  /* ---- the foot: how many, and the figures nobody presses; at the bottom of the window while the list is longer */
+  .rg-foot {
+    position: sticky;
+    bottom: 0;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 36px;
+    padding: 0 var(--wk-pad-x);
+    border-top: 1px solid var(--line);
+    background: var(--surface-2);
+    color: var(--muted);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .rg-foot b { color: var(--ink-2); font-weight: 680; }
+  .rg-foot .rg-warn b { color: inherit; }
+  .rg-foot__clear { height: 26px; padding: 0 8px; border: 0; border-radius: 7px; background: none; color: var(--rose-dark); font: inherit; font-weight: 650; cursor: pointer; }
+  @media (hover: hover) { .rg-foot__clear:hover { background: var(--rose-soft); } }
+  .rg-foot__figures { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 18px; min-width: 0; margin-inline-start: auto; padding-block: 8px; }
+
+  /* ---- a failed refresh, loading, nothing to show, a failed load: inside the same panel */
+  .rg-banner { margin: 10px 12px; }
+  .rg-card > :is(app-load-error, app-skeleton) { display: block; }
+  .rg-card .skel-table__row { height: 60px; }
+  .wk-empty > .wk-btn { margin-top: 10px; }
+
+  /* ---- half a screen: a column less, what it said stands under another one; the tools keep their icon, not their word */
+  .rg-small { display: none; }
+  @container rg (max-width: 719.98px) {
+    .rg-tool__text, .rg-away { display: none; }
+    .rg-small { display: block; }
+    .rg-total .rg-small { color: var(--ink-2); font-weight: 600; }
+    .rg-total .rg-small.rg-warn { color: var(--warn-ink, var(--warn)); }
+    .rg-total .rg-small.rg-ok { color: var(--ok); }
+    .rg-table, .rg-foot { --wk-pad-x: 12px; --wk-gap: 10px; }
+  }
+  @container rg (max-width: 619.98px) {
+    .rg-who { grid-template-columns: minmax(0, 1fr); }
+    .rg-mark { display: none; }
+  }
+
+  /* ---- the side panel: beside the rows when the window leaves them room, else over them from the right */
+  .rg-side {
+    position: sticky;
+    top: calc(var(--appbar-h, 0px) + 14px);
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    max-height: calc(100dvh - var(--appbar-h, 0px) - 28px);
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--surface);
+    font-size: 13px;
+  }
+  .rg-side--drawer {
+    position: fixed;
+    top: var(--appbar-h, 0px);
+    right: 8px;
+    bottom: 0;
+    z-index: 45;
+    width: 372px;
+    max-height: none;
+    border-block: 0;
+    border-right: 0;
+    border-radius: 0;
+    box-shadow: -18px 0 44px rgb(26 22 20 / 15%);
+    animation: rg-side-in .16s ease-out;
+  }
+}
+
+/* Beside a wide sidebar, or on half a screen, the tabs take a row of their own under the title (the lists measure themselves). */
+:is(app-sales-list, app-purchase-list).rg-two-rows {
+  --appbar-h: calc(91px + var(--safe-t) + var(--strip-h, 0px));
+  .appbar { padding-bottom: 39px; }
+  :is(.sl-tabs, .pl-tabs).wk-seg { position: absolute; bottom: 7px; inset-inline: 16px; }
+  :is(.sl-tabs, .pl-tabs) .wk-seg__opt { flex: 1; }
+  .sl-search { flex-basis: 230px; }
+  .pl-search { flex: 0 1 230px; width: auto; }
+}
+
+@keyframes rg-side-in { from { opacity: 0; translate: 14px 0; } }
+@media (prefers-reduced-motion: reduce) { :is(app-sales-list, app-purchase-list) .rg-side--drawer { animation: none; } }
+
+/* ---- Inkoop's columns: Container · Lading · Planning · Betaling · Totaal · acties */
+app-purchase-list {
+  .rg-table { --wk-cols: minmax(0, 1fr) 104px 118px 110px 94px 24px; }
+  .rg-group__label { grid-column: 1 / -4; }
+  .rg-wide { display: none; }
+  @container rg (min-width: 860px) {
+    .rg-table { --wk-cols: minmax(0, 2.5fr) minmax(136px, 1fr) minmax(132px, .9fr) minmax(116px, .85fr) 108px 56px; }
+    .rg-wide { display: inline; }
+  }
+  @container rg (max-width: 859.98px) { .rg-acts .rg-look { display: none; } }
+  @container rg (max-width: 719.98px) { .rg-table { --wk-cols: minmax(0, 1fr) 116px 106px 92px 22px; } }
+}
+
+/* ---- Verkoop's columns: Klant · Inhoud · Status · Betaling · Totaal · acties; Offertes have no Betaling */
+app-sales-list {
+  .rg-table { --wk-cols: minmax(0, 1fr) 172px 132px 104px 24px; }
+  .rg-table:not(.rg-table--quotes) .rg-load { display: none; }
+  .rg-table--quotes { --wk-cols: minmax(0, 1fr) 126px 172px 104px 24px; }
+  @container rg (min-width: 860px) {
+    .rg-table { --wk-cols: minmax(0, 2.2fr) minmax(128px, 1fr) minmax(156px, 1.05fr) minmax(138px, 1fr) 116px 56px; }
+    .rg-table--quotes { --wk-cols: minmax(0, 2.2fr) minmax(136px, 1fr) minmax(168px, 1.15fr) 116px 56px; }
+    .rg-table:not(.rg-table--quotes) .rg-load { display: grid; }
+    .rg-table:not(.rg-table--quotes) .wk-th.rg-load { display: flex; }
+  }
+  @container rg (max-width: 859.98px) { .rg-acts .rg-look { display: none; } }
+  @container rg (max-width: 719.98px) {
+    .rg-table, .rg-table--quotes { --wk-cols: minmax(0, 1fr) 166px 126px 22px; }
+    .rg-table--quotes .rg-load { display: none; }
+    .rg-group__label { grid-column: 1 / -3; }
+    .rg-group__due { grid-column: -3 / -2; text-align: right; }
+    .sl-members > .rg-line > .rg-row { padding-inline-start: calc(var(--wk-pad-x) + 12px); }
+  }
+
+  .sl-part[class*='tone-'] { color: color-mix(in srgb, var(--tone) 78%, var(--ink)); font-weight: 600; }
+
+  /* A partner container or a split order: a row that opens its documents, one step in, below it. */
+  .sl-head { display: block; min-height: 0; padding: 0; }
+  .sl-head__cell { display: block; }
+  .sales-container__toggle {
+    display: grid;
+    grid-template-columns: var(--wk-cols);
+    align-items: center;
+    column-gap: var(--wk-gap);
+    width: 100%;
+    min-height: 60px;
+    padding: 0 var(--wk-pad-x);
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    &:focus-visible { outline: 2px solid var(--rose); outline-offset: -2px; }
+    .rg-total { text-align: right; }
+  }
+  @media (hover: hover) { .sl-head-wrap:hover .sales-container__toggle { background: var(--surface-2); } }
+  .rg-mark--plain { background: var(--surface-2); color: var(--ink-2); }
+  .sl-chev { display: inline-block; margin-inline-start: 5px; color: var(--muted); vertical-align: -2px; transition: transform .14s ease-out; }
+  .sales-container__toggle[aria-expanded='false'] .sl-chev { transform: rotate(-90deg); }
+  .sl-members > .rg-line > .rg-row { min-height: 52px; padding-inline-start: calc(var(--wk-pad-x) + 20px); background: color-mix(in srgb, var(--surface-2) 45%, var(--surface)); }
+  .sl-members .rg-name { font-size: 13px; }
+
+  /* Los scannen and Scansessies are two of the bar's tools here; on the phone they keep their own row. */
+  .rg-bar app-pick-launcher { gap: 2px; margin: 0; }
+}
+
+/* ---- Inkoop's dossier in the side panel (on the Duo: studio-registers.scss) */
+app-purchase-list .rg-side.po-inspect {
+  header { padding: 14px 14px 0 16px; }
+  header > div { display: flex; align-items: flex-start; gap: 8px; }
+  h2 { flex: 1; min-width: 0; font-size: 15.5px; font-weight: 700; letter-spacing: -.01em; line-height: 1.3; overflow-wrap: anywhere; }
+  header > div > span { flex: none; padding: 3px 8px; border-radius: 99px; background: var(--rose-soft); color: var(--rose-dark); font-size: 11px; font-weight: 650; }
+  .po-close { flex: none; margin: -3px -4px 0 0; color: var(--muted); }
+  p { margin: 3px 0 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
+  nav { display: flex; gap: 2px; margin: 12px 2px 0 0; padding: 3px; border-radius: 9px; background: var(--surface-2); }
+  nav button { flex: 1; height: 26px; padding: 0 4px; border: 0; border-radius: 7px; background: none; color: var(--ink-2); font: 600 12.5px var(--font); cursor: pointer; }
+  nav button[aria-pressed='true'] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(26 22 20 / 13%); }
+  nav button:focus-visible { outline: 2px solid var(--rose); outline-offset: -1px; }
+  .po-inspect__body { flex: 1; min-height: 0; padding: 6px 16px 12px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; font-variant-numeric: tabular-nums; }
+  .po-inspect__body:focus-visible { outline: 2px solid var(--rose); outline-offset: -2px; }
+  .po-item { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 8px 0; border-bottom: 1px solid var(--line); color: var(--muted); line-height: 1.4; text-decoration: none; }
+  .po-item:last-child { border-bottom: 0; }
+  .po-item b { max-width: 66%; color: var(--ink); font-weight: 600; text-align: right; }
+  .po-item small { display: block; color: var(--muted); font-size: 12px; font-weight: 500; }
+  a.po-item, .po-item:has(> .cargo-photo) { align-items: center; }
+  a.po-item { color: var(--rose-dark); font-weight: 620; }
+  .po-item > .product { color: var(--ink); font-weight: 560; line-height: 1.35; }
+  @media (hover: hover) { a.po-item:hover { text-decoration: underline; } }
+  .po-stat { display: grid; gap: 1px; padding: 10px 0; color: var(--muted); }
+  .po-stat b { color: var(--ink); font-size: 18px; font-weight: 720; letter-spacing: -.02em; }
+  .po-attention { margin: 8px 0; padding: 7px 10px; border-radius: 9px; background: color-mix(in srgb, var(--warn) 11%, var(--surface)); color: var(--warn-ink, var(--warn)); font-weight: 600; }
+  footer { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }
+  footer .btn { flex: 1; min-height: 32px; height: 32px; padding: 0 12px; font-size: 13px; }
+}

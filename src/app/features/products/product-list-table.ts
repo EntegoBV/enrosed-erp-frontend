@@ -2,9 +2,11 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input
 import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { AuthImage } from '../../core/api/auth-image';
+import { Workspace } from '../../core/platform/workspace';
 import type { Product } from '../../core/api/models';
 import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
 import type { MenuPoint } from '../../shared/context-menu-position';
+import { productTab } from '../../shared/product-tab';
 import { Icon } from '../../shared/icon';
 import { keyContext } from '../../shared/key-context';
 import { EurPipe } from '../../shared/pipes';
@@ -231,7 +233,8 @@ interface Channels { website: boolean; app: boolean; title: string }
            [class.pl-tr--selected]="list.inspectTable() && list.currentProduct()?.id === product.id"
            [attr.aria-current]="list.inspectTable() && list.currentProduct()?.id === product.id ? 'true' : null"
            [class.pl-tr--inactive]="!product.active" [attr.data-row]="rowKey" [attr.data-head]="head || null"
-           [attr.tabindex]="tabIndexOf(rowKey)" (contextmenu)="context($event, product, false)" (click)="rowClick($event, null, product)"
+           [attr.tabindex]="tabIndexOf(rowKey)" [attr.data-tab-url]="'/products/' + product.id" [attr.data-tab-name]="productTab(product)"
+           (contextmenu)="context($event, product, false)" (click)="rowClick($event, null, product)"
            [animate.enter]="nested ? 'mo-enter' : ''" [animate.leave]="list.removingId() === product.id ? 'mo-leave' : ''">
         <span class="wk-td" role="cell">
           @if (list.salesPhotoUrl(product); as photo) { <img class="pl-thumb" [class.pl-thumb--sm]="nested" [appAuthSrc]="photo" alt="" draggable="false" /> }
@@ -241,9 +244,9 @@ interface Channels { website: boolean; app: boolean; title: string }
           <span class="pl-name">
             @if (nested) {
               @if (list.colourHex(product); as hex) { <i class="pl-cdot" [style.background]="hex" aria-hidden="true"></i> }
-              <a class="pl-link" [routerLink]="['/products', product.id]" tabindex="-1"><b>{{ list.variantLabel(product) || product.name }}</b></a>
+              <a class="pl-link" [routerLink]="['/products', product.id]" [attr.data-tab-name]="productTab(product)" tabindex="-1"><b>{{ list.variantLabel(product) || product.name }}</b></a>
             } @else {
-              <a class="pl-link" [routerLink]="['/products', product.id]" tabindex="-1"><b>{{ product.name }}</b></a>
+              <a class="pl-link" [routerLink]="['/products', product.id]" [attr.data-tab-name]="productTab(product)" tabindex="-1"><b>{{ product.name }}</b></a>
             }
             @if (product.demo) { <span class="wk-pill pl-pill--demo">demo</span> }
             @if (list.attentionLabel(product, nested); as attention) {
@@ -319,7 +322,9 @@ interface Channels { website: boolean; app: boolean; title: string }
 })
 export class ProductListTable {
   readonly host = input.required<ProductListTableHost>();
+  readonly productTab = productTab;
   private readonly router = inject(Router);
+  private readonly workspace = inject(Workspace);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
 
   /** The row that takes Tab (roving tabindex); null = the first row. */
@@ -510,6 +515,7 @@ export class ProductListTable {
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
     const items: ContextMenuItem[] = [
       { id: 'open', label: 'Openen', iconName: 'chevron-right' },
+      { id: 'tab', label: 'Openen in nieuw tabblad', iconName: 'external' },
       { id: 'edit', label: 'Bewerken', iconName: 'pencil' },
     ];
     if (!head) items.push({ id: 'delete', label: 'Verwijderen…', iconName: 'trash', danger: true, divider: true });
@@ -522,6 +528,7 @@ export class ProductListTable {
     this.menu.set(null);
     if (!product || product.id === null) return;
     if (item.id === 'open') void this.router.navigate(['/products', product.id]);
+    else if (item.id === 'tab') this.workspace.openTab('/products/' + product.id, productTab(product));
     else if (item.id === 'edit') void this.router.navigate(['/products', product.id, 'edit']);
     else if (item.id === 'delete') this.host().remove(product);
   }

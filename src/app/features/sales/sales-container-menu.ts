@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, effect, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { PartnerContainerDeletionApi, type PartnerContainerDeletionPreview, type PartnerContainerDeletionResult } from '../../core/api/partner-container-deletion-api';
 import { messageOf } from '../../core/api/errors';
@@ -12,7 +12,7 @@ import { STATUS_LABEL } from './quote-status';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Sheet, RouterLink, EurPipe],
   template: `
-    <app-sheet [title]="reviewing() ? 'Container verwijderen' : 'Partnercontainer ' + (container().purchaseOrderName || '#' + container().purchaseOrderId)" [wide]="reviewing()" (closed)="close()">
+    <app-sheet [title]="reviewing() ? 'Container verwijderen' : 'Partnercontainer ' + (container().purchaseOrderName || '#' + container().purchaseOrderId)" [wide]="reviewing() && !review()" (closed)="close()">
       <div body>
         @if (!reviewing()) {
           <p class="container-menu__who">{{ customerName() }} · {{ container().purchaseOrderName || 'Inkoop #' + container().purchaseOrderId }}@if (container().purchaseOrderNumber && container().purchaseOrderNumber !== container().purchaseOrderName) { · inkooporder {{ container().purchaseOrderNumber }} }@for (fact of facts(); track $index) { · {{ fact }} }</p>
@@ -37,12 +37,12 @@ import { STATUS_LABEL } from './quote-status';
         }
       </div>
       @if (reviewing()) {
-        <div foot class="container-menu__actions"><button class="btn" type="button" [disabled]="deleting()" (click)="back()">Terug</button><button class="btn btn--danger" type="button" [disabled]="!preview()?.allowed || checking() || deleting() || externalBusy()" (click)="remove()">{{ deleting() ? 'Verwijderen…' : 'Container en facturen verwijderen' }}</button></div>
+        <div foot class="container-menu__actions"><button class="btn" type="button" [disabled]="deleting()" (click)="review() ? close() : back()">{{ review() ? 'Annuleren' : 'Terug' }}</button><button class="btn btn--danger" type="button" [disabled]="!preview()?.allowed || checking() || deleting() || externalBusy()" (click)="remove()">{{ deleting() ? 'Verwijderen…' : 'Container en facturen verwijderen' }}</button></div>
       }
     </app-sheet>
   `,
   styles: `
-    .container-menu__who{font-size:12px;color:var(--muted);line-height:1.6;overflow-wrap:anywhere;margin:0 0 14px}.container-menu__intro{font-size:14px;line-height:1.65;margin:0 0 10px;overflow-wrap:anywhere}.container-menu__scope,.container-menu__recovery{font-size:12px;color:var(--muted);line-height:1.7;margin:0 0 15px}.container-menu__recovery{margin:16px 0 0}.container-menu__invoices{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}.container-menu__invoices li{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:14px;border-bottom:1px solid var(--line)}.container-menu__invoices li:last-child{border:0}.container-menu__invoices li>span{display:grid;gap:6px;min-width:0;overflow-wrap:anywhere}.container-menu__invoices li>span:last-child{text-align:right}.container-menu__invoices b{font-size:13px}.container-menu__invoices small{font-size:10px;color:var(--muted)}.container-menu__blocked{padding:13px;border:1px solid var(--line);border-radius:11px;font-size:12px;line-height:1.7;background:var(--surface-2)}.container-menu__error{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px;background:var(--surface-2);color:var(--danger);border-radius:11px;margin-bottom:14px;font-size:12px;line-height:1.6}.container-menu__error>span{flex:1;min-width:160px}.container-menu__loading{font-size:13px;color:var(--muted)}.container-menu__actions{display:flex;justify-content:space-between;gap:12px;width:100%}.container-menu__actions .btn{min-height:44px}@media(max-width:520px){.container-menu__actions .btn--danger{flex:1;font-size:12px;padding-inline:12px}.container-menu__invoices li{gap:12px}.container-menu__invoices li>span:last-child{flex-shrink:0}.container-menu__scope,.container-menu__recovery{font-size:11px}}
+    .container-menu__who{font-size:12px;color:var(--muted);line-height:1.6;overflow-wrap:anywhere;margin:0 0 14px}.container-menu__intro{font-size:14px;line-height:1.65;margin:0 0 10px;overflow-wrap:anywhere}.container-menu__scope,.container-menu__recovery{font-size:12px;color:var(--muted);line-height:1.7;margin:0 0 15px}.container-menu__recovery{margin:16px 0 0}.container-menu__invoices{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:12px;overflow:hidden}.container-menu__invoices li{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:14px;border-bottom:1px solid var(--line)}.container-menu__invoices li:last-child{border:0}.container-menu__invoices li>span{display:grid;gap:6px;min-width:0;overflow-wrap:anywhere}.container-menu__invoices li>span:last-child{text-align:right}.container-menu__invoices b{font-size:13px}.container-menu__invoices small{font-size:10px;color:var(--muted)}.container-menu__blocked{margin:12px 0 0;padding:13px;border:1px solid var(--line);border-radius:11px;font-size:12px;line-height:1.7;background:var(--surface-2)}.container-menu__error{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px;background:var(--surface-2);color:var(--danger);border-radius:11px;margin-bottom:14px;font-size:12px;line-height:1.6}.container-menu__error>span{flex:1;min-width:160px}.container-menu__loading{font-size:13px;color:var(--muted)}.container-menu__actions{display:flex;justify-content:space-between;gap:12px;width:100%}.container-menu__actions .btn{min-height:44px}@media(max-width:520px){.container-menu__actions .btn--danger{flex:1;font-size:12px;padding-inline:12px}.container-menu__invoices li{gap:12px}.container-menu__invoices li>span:last-child{flex-shrink:0}.container-menu__scope,.container-menu__recovery{font-size:11px}}
   `,
 })
 export class SalesContainerMenu implements OnDestroy {
@@ -51,6 +51,8 @@ export class SalesContainerMenu implements OnDestroy {
   /** The phone list's head cell says only the total and one status: its other figures read here, after the name. */
   readonly facts = input<readonly string[]>([]);
   readonly externalBusy = input(false);
+  /** Opens at the check before deleting: on the desk the row's own menu holds the other actions. */
+  readonly review = input(false);
   readonly closed = output<void>();
   readonly deleted = output<PartnerContainerDeletionResult>();
   readonly busyChange = output<boolean>();
@@ -70,7 +72,14 @@ export class SalesContainerMenu implements OnDestroy {
   private destroyed = false;
 
   constructor() {
-    effect(() => { this.container().purchaseOrderId; this.version++; this.reviewing.set(false); this.preview.set(null); this.error.set(''); this.checking.set(false); });
+    effect(() => {
+      this.container().purchaseOrderId;
+      const review = this.review();
+      untracked(() => {
+        this.version++; this.reviewing.set(false); this.preview.set(null); this.error.set(''); this.checking.set(false);
+        if (review) void this.check();
+      });
+    });
   }
 
   statusLabel(status: string): string { return (STATUS_LABEL as Record<string, string>)[status] ?? status; }

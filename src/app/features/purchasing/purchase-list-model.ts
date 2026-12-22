@@ -105,6 +105,11 @@ export function dayParts(text: string): { lead: string; day: string } {
   return { lead: match[1] ? `${match[1]} ` : '', day: match[2] };
 }
 
+/** Whether a reason of the server ('Actie vereist') is about paying: the Betaling column and the payments say those themselves. */
+export function isPaymentReason(text: string): boolean {
+  return text.startsWith('Betaling open') || text === 'Nog geen betaling genoteerd' || /nog te betalen\.?$/.test(text);
+}
+
 /** A server text with amounts in it ('Betaling open: … (€ 4500,00)'): the euro sign never wraps away from its figure (N9). */
 export function keepEuro(text: string): string {
   return text.replace(/€ (?=[\d−-])/g, '€\u00a0');
@@ -167,17 +172,6 @@ export function planningLine(order: Pick<PurchaseOrder, 'status' | 'orderDate' |
 export function nextArrival(orders: readonly Pick<PurchaseOrder, 'expectedArrival'>[]): string | null {
   const days = orders.map((order) => order.expectedArrival).filter((day): day is string => !!day).sort();
   return days.length ? shortDay(days[0]) : null;
-}
-
-/** Muted, non-status hues for the supplier mark; white text reads on each. */
-const MARK_HUES = ['#5b7c99', '#8a6d9e', '#6b8f71', '#a07a55', '#4f8a8b', '#9a6b7b', '#7a7f4e', '#6a6fa8'];
-
-/** A supplier's round mark: the first letters of its first two words, on a colour that stays with the supplier id. */
-export function supplierMark(id: number, name: string): { initials: string; color: string } {
-  const words = name.normalize('NFD').replace(/[^\p{L}\s]/gu, ' ').split(/\s+/).filter(Boolean);
-  const initials = words.slice(0, 2).map((word) => word.charAt(0)).join('').toLocaleUpperCase('nl-BE') || '?';
-  const index = ((Number.isFinite(id) ? Math.trunc(id) : 0) % MARK_HUES.length + MARK_HUES.length) % MARK_HUES.length;
-  return { initials, color: MARK_HUES[index] };
 }
 
 /** The supplier in a row: its first two words (the full name goes in the title). */

@@ -204,8 +204,8 @@ body { font-kerning: normal; }
 }
 .wk-side .wk-side__brand app-brand-mark { filter: none; }
 .wk-side__brand::before { color: var(--nav-active); background: var(--nav-selected); }
-:where(.wk-popover, .tabbar-menu, .register-tools__saved-actions) { background: var(--glass-menu); }
-:root .wk-popover, :root .tabbar-menu, .shell .register-tools__saved-actions {
+:where(.wk-popover, .tabbar-menu) { background: var(--glass-menu); }
+:root .wk-popover, :root .tabbar-menu {
   background: var(--glass-sheen), var(--glass-menu); border: 1px solid var(--glass-edge);
   border-radius: 18px; -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter);
   box-shadow: var(--glass-shadow), var(--glass-highlight);
@@ -217,34 +217,24 @@ body { font-kerning: normal; }
 }
 
 .workspace-strip { display: none; }
-@media (min-width:1024px) {
+@media (min-width:1024px), (min-width:680px) and (hover:hover) {
   .shell:has(.workspace-strip) .sidebar .sidebar__search { display: none; }
+  /* The tabs above the page (app-workspace-strip, styles/workspace-strip.scss) stay in view with the page header under
+     them. --appbar-h is what stands still on top of a page: every sticky bar, rail and drawer keeps clear of it. */
+  .main--tabs { --strip-h: 41px; --appbar-h: calc(52px + var(--safe-t) + var(--strip-h)); }
+  .main--tabs .appbar { top: var(--strip-h); height: calc(var(--appbar-h) - var(--strip-h)); }
   .workspace-strip {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    padding: 8px 14px;
-    background: var(--bg);
-    color: var(--muted);
-    font-size: 13px;
-    font-weight: 540;
-    :is(a,button), &__link, &__active {
-      display: flex; align-items: center; min-width: 0; gap: 7px; color: inherit;
-      border-radius: 10px; white-space: nowrap; text-decoration: none; height: 32px;
+    position: sticky; top: 0; z-index: 59; box-sizing: border-box; height: var(--strip-h);
+    display: flex; align-items: center; gap: 8px; padding: 0 8px;
+    color: var(--muted); font-size: 13px; font-weight: 540; background: var(--surface-2); border-bottom: 1px solid var(--line);
+    &__search {
+      display: flex; flex: none; align-items: center; gap: 7px; height: 30px; margin-inline-start: auto; padding: 0 9px;
+      border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: inherit; font: 450 13px var(--font); white-space: nowrap; cursor: pointer;
+      &:hover { color: var(--rose); background: var(--rose-soft); }
     }
-    button { border: 0; background: transparent; padding: 0 7px; cursor: pointer; }
-    a { padding-inline-start: 10px; }
-    app-icon { flex: none; }
-    :is(a,&__active) > span { overflow: hidden; text-overflow: ellipsis; }
-    &__active, button.workspace-strip__search {
-      background: var(--glass-bg); border: 1px solid var(--line); box-shadow: var(--glass-highlight);
-      padding: 0 11px; color: var(--ink);
-    }
-    &__active { font-weight: 650; max-width: 220px; }
-    &__link { gap: 0; max-width: 180px; transition: background .16s; }
-    &__link:hover, button:hover { color: var(--rose); background: var(--rose-soft); }
-    button.workspace-strip__search { flex: none; margin-inline-start: auto; min-width: 205px; color: var(--muted); font-weight: 450; }
-    kbd { margin-left: auto; font: 550 11px var(--font); padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; }
+    kbd { font: 550 11px var(--font); padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; }
+    @media (max-width:1180px) { &__search > span { display: none; } }
+    @media (max-width:1023.98px) { &__search > kbd { display: none; } }
   }
 }
 
@@ -280,13 +270,9 @@ body { font-kerning: normal; }
       background: var(--bg); border: 1px solid var(--line); border-radius: var(--desk-radius);
       overflow: clip; box-shadow: var(--sh-1);
     }
-    .workspace-strip {
-      flex: none; padding: 6px 10px; background: var(--surface-2); border-bottom: 1px solid var(--line);
-    }
     :where(.wk-card:has(> .wk-table)) { overflow: clip; border-radius: var(--desk-radius); }
     .wk-card > .wk-table > .wk-tr:last-child { border-bottom-color: transparent; }
     .wk-card > .wk-table > :is(.wk-tr,.wk-thead,.wk-group) { border-radius: 0; }
-    .workspace-strip__active { box-shadow: var(--glass-highlight), 0 1px 3px #340d2010; }
     .appbar { border-bottom-color: var(--line); }
   }
 }

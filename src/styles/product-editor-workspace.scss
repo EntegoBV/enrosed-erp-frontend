@@ -58,7 +58,7 @@
   .editor-rail__note { margin: 8px 0 0; color: var(--muted); font-size: 11.5px; }
   .editor-rail .desk-chain__row b { font-variant-numeric: tabular-nums; }
   .editor-rail .desk-facts > div { grid-template-columns: 78px minmax(0, 1fr); }
-  .editor-desktop-only { scroll-margin-top: 112px; }
+  .editor-desktop-only { scroll-margin-top: calc(112px + var(--strip-h, 0px)); }
   @media (min-width: 1024px), (min-width: 680px) and (hover: hover) {
     .product-editor-hero { grid-template-columns: 104px minmax(0, 1fr) auto;
       grid-template-areas: 'media identity actions' 'media facts facts'; padding: 14px 16px; }
@@ -160,7 +160,7 @@
   .photo-workspace { display: grid; gap: 18px; min-width: 0; }
   .photo-workspace :is(app-photo-manager, app-product-photos-panel), .photo-scope-panel { min-width: 0; }
   .photo-scope-panel[hidden] { display: none; }
-  .photo-workspace .photo-details { scroll-margin-block: 90px 24px; }
+  .photo-workspace .photo-details { scroll-margin-block: calc(90px + var(--strip-h, 0px)) 24px; }
   .photo-scope-hint { margin: 12px 0 0; color: var(--muted); font-size: 12px; line-height: 1.6; }
   @media (max-width: 360px) {
     .photo-workspace .photo-details__actions { flex-direction: column; align-items: stretch; }
@@ -211,7 +211,7 @@
   @media (min-width: 1024px) {
     > app-page-header { display: none; }
     /* The foundation's 52 px desk toolbar: crumb to the product, the title, the save status stacked under it. */
-    .editor-toolbar { position: sticky; top: 0; z-index: 45; display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: var(--appbar-h); padding: var(--safe-t) 26px 0; border-bottom: 1px solid var(--line); background: var(--surface); }
+    .editor-toolbar { position: sticky; top: var(--strip-h, 0px); z-index: 45; display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: calc(var(--appbar-h) - var(--strip-h, 0px)); padding: var(--safe-t) 26px 0; border-bottom: 1px solid var(--line); background: var(--surface); }
     .editor-toolbar__title, .editor-toolbar__actions { display: flex; align-items: center; gap: 4px; }
     .editor-toolbar__title { min-width: 0; }
     .editor-toolbar__crumb { flex: 0 1 auto; min-width: 0; max-width: 240px; margin-left: -6px; padding: 4px 6px; overflow: hidden; border-radius: 7px; color: var(--muted); font-size: 14px; font-weight: 600; line-height: 1.2; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; transition: background-color var(--dur-1, 120ms) var(--ease-out, ease), color var(--dur-1, 120ms) var(--ease-out, ease); }

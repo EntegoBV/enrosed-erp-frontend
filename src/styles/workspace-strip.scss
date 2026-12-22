@@ -1,0 +1,165 @@
+/* The tabs above the page (app/shared/workspace-strip.ts). Loaded after the first screen: the bar itself, its height and
+   the search button stand in studio.scss. The tab in front has the page's own colour and no line under it, so it reads
+   as one with the page; the others lie on the bar. */
+app-workspace-strip {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-end;
+  align-self: stretch;
+  gap: 2px;
+  min-width: 0;
+
+  .ws-home {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 34px;
+    height: 32px;
+    margin-bottom: 4px;
+    border-radius: 9px;
+    color: var(--muted);
+    &:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
+    &[aria-current] { color: var(--rose); }
+  }
+
+  .ws-tabs {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: flex-end;
+    align-self: stretch;
+    min-width: 0;
+    margin: 0;
+    padding: 0 8px;
+    overflow: auto hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    list-style: none;
+    /* The row fades where tabs go on. */
+    --ws-l: 0px;
+    --ws-r: 0px;
+    &[data-more-left] { --ws-l: 22px; }
+    &[data-more-right] { --ws-r: 22px; }
+    &:is([data-more-left], [data-more-right]) { mask-image: linear-gradient(to right, transparent, #000 var(--ws-l), #000 calc(100% - var(--ws-r)), transparent); }
+  }
+
+  .ws-tab {
+    position: relative;
+    display: flex;
+    /* The row fills like water: every tab gets the width its name needs, and when it is full the longest give way first. */
+    flex: 1 1 0;
+    align-items: center;
+    /* A page's name is never cut; a record's gives way to here ('PO-2026-014' still fits). From there on the row scrolls. */
+    min-width: max-content;
+    max-width: max-content;
+    height: 36px;
+    &.ws-tab--record { min-width: 158px; }
+    &.ws-tab--numbered { min-width: 214px; }
+    border: 1px solid transparent;
+    border-bottom: 0;
+    border-radius: 10px 10px 0 0;
+    color: var(--muted);
+    font-weight: 590;
+    /* The line between two tabs that lie beside each other on the bar. */
+    &::before {
+      content: '';
+      position: absolute;
+      left: -1px;
+      width: 1px;
+      height: 16px;
+      background: var(--line);
+    }
+    &:is(:first-child, .ws-tab--here, :hover, .ws-tab--dragged)::before, &:is(.ws-tab--here, :hover) + .ws-tab::before { opacity: 0; }
+
+    > a {
+      display: flex;
+      flex: 1 1 auto;
+      align-items: center;
+      align-self: stretch;
+      gap: 7px;
+      min-width: 0;
+      padding-inline: 11px 30px;
+      overflow: hidden;
+      color: inherit;
+      text-decoration: none;
+      > span { max-width: 188px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      > app-icon { flex: none; }
+      > .ws-name:not(:last-child) { min-width: 0; max-width: 124px; }
+      > .ws-number { flex: none; color: var(--muted); font-size: 12px; font-weight: 500; }
+    }
+    > button {
+      position: absolute;
+      right: 6px;
+      display: grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      padding: 0;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      opacity: .55;
+      &:hover { background: color-mix(in srgb, var(--ink) 11%, transparent); color: var(--ink); }
+      &:active { background: color-mix(in srgb, var(--ink) 17%, transparent); }
+    }
+    &:is(:hover, :focus-within, .ws-tab--here) > button { opacity: 1; }
+    &:hover { color: var(--ink); }
+    &:not(.ws-tab--here):hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+    :is(a, button):focus-visible { outline: 2px solid var(--rose); outline-offset: -2px; border-radius: 9px; }
+  }
+  .ws-tab--here {
+    z-index: 1;
+    border-color: var(--line);
+    background: var(--surface);
+    color: var(--ink);
+    > a > app-icon { color: var(--rose); }
+    /* The two small curves with which a tab grows out of the page. */
+    &::after {
+      content: '';
+      position: absolute;
+      inset: auto -8px 0;
+      height: 8px;
+      background:
+        radial-gradient(circle at 0 0, transparent 7px, var(--line) 7.5px, var(--surface) 8.5px) left / 8px 8px no-repeat,
+        radial-gradient(circle at 100% 0, transparent 7px, var(--line) 7.5px, var(--surface) 8.5px) right / 8px 8px no-repeat;
+      pointer-events: none;
+    }
+  }
+  .ws-tab--new { color: var(--ink); }
+  .ws-tab--dragged { z-index: 2; cursor: grabbing; > a { pointer-events: none; } }
+  .ws-tab.ws-tab--dragged:not(.ws-tab--here) { background: var(--surface); box-shadow: 0 3px 12px rgb(0 0 0 / .16); }
+
+  .ws-all {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 2px;
+    height: 28px;
+    margin-bottom: 5px;
+    padding: 0 7px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--muted);
+    font: 600 12px var(--font);
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    &:is(:hover, [aria-expanded=true]) { background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ws-tab, .ws-tab > button, .ws-home { transition: background-color .14s, color .14s, opacity .14s; }
+    .ws-tab--aside { transition: translate .16s ease-out; }
+    .ws-tab--new { animation: ws-arrive 2.2s ease-out; }
+  }
+  @media (prefers-reduced-motion: reduce) { .ws-tab--new { background: var(--rose-soft); } }
+}
+/* The page header lies over the row (its bell opens a sheet); while a menu of the row is open it is the other way round. */
+.workspace-strip:has(.cm) { z-index: 61; }
+@keyframes ws-arrive {
+  from { background: var(--rose-soft); transform: translateY(9px); opacity: 0; }
+  10% { transform: none; opacity: 1; }
+  70% { background: var(--rose-soft); }
+  to { background: transparent; }
+}

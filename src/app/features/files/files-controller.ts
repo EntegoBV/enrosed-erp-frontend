@@ -1829,17 +1829,18 @@ export class FilesController {
     });
   }
 
-  private savingFolder = false;
+  /** The draft that is being saved: a second Enter on it does nothing, the next new folder does. */
+  private savingFolder: FolderDraft | null = null;
 
   async saveFolder(): Promise<void> {
     const draft = this.folderDraft();
-    if (!draft || !draft.name.trim() || this.savingFolder) return;
-    this.savingFolder = true;
+    if (!draft || !draft.name.trim() || this.savingFolder === draft) return;
+    this.savingFolder = draft;
     const saved = draft.id === null
       ? await this.store.createFolder(draft.name, draft.parentId)
       : await this.store.updateFolder(draft.id, draft.name, draft.parentId);
-    this.savingFolder = false;
-    if (!saved) return;
+    if (this.savingFolder === draft) this.savingFolder = null;
+    if (!saved || this.folderDraft() !== draft) return;
     this.folderDraft.set(null);
     if (draft.id === null) this.openFolder(saved.id);
   }

@@ -698,7 +698,7 @@ const PORTAL_FALLBACKS: Record<LanguageCode, Record<PortalFallback, string>> = {
       padding: 4px 2px;
       cursor: pointer;
     }
-    .portal__select option { color: light-dark(#1a1614, var(--ink)); }
+    .portal__select option { color: #1a1614; color: light-dark(#1a1614, var(--ink)); }
     /* The logo is very wide (roughly 6:1). Fixed height with width:auto
        keeps the ratio; without max-width it pushes the bar apart on narrow
        screens. */

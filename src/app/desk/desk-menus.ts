@@ -8,7 +8,6 @@ import { deskOn } from './desk-screen';
  * - Type-ahead. In a menu without a search field, letters go to the next item that starts with them.
  * - The row a menu is about stays marked (`data-dk-menu-row`) while the menu is open.
  * - A right-click on a row that has a ⋯ button but no right-click of its own presses that ⋯ (ROW_MENUS below).
- * - "Bewaarde filters" (a native <details>, shared/order-register.ts) closes on a press outside it and on Escape.
  * The phone shape of a menu (`.cm--touch`, the sheet) is never touched; every handler returns at once without
  * `<html data-desk>`.
  */
@@ -21,7 +20,6 @@ const ROW_SEARCH_DEPTH = 6;
 const TYPE_AHEAD_MS = 600;
 const NAV_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End']);
 const FIELD = 'input, textarea, select, [contenteditable]:not([contenteditable=false])';
-const SAVED_FILTERS = 'details.register-tools__saved[open]';
 
 /**
  * Lists whose rows have a ⋯ menu but no right-click: a right-click on such a row presses its ⋯, so the row's own menu
@@ -111,17 +109,6 @@ export function installDeskMenus(doc: Document): () => void {
     if (target instanceof Element && !target.closest(MENU)) opener = target;
   };
 
-  /* ---- "Bewaarde filters". ---- */
-  const closeSavedFilters = (target: EventTarget | null, refocus: boolean): void => {
-    for (const details of Array.from(doc.querySelectorAll<HTMLDetailsElement>(SAVED_FILTERS))) {
-      if (target instanceof Node && details.contains(target)) continue;
-      const hadFocus = details.contains(doc.activeElement);
-      details.open = false;
-      /* Escape from elsewhere leaves the focus where it is; the <details> handles Escape inside itself. */
-      if (refocus && hadFocus) details.querySelector('summary')?.focus();
-    }
-  };
-
   /* ---- Keys and the mouse inside a menu. ---- */
   let typed = '';
   let typedAt = 0;
@@ -153,7 +140,6 @@ export function installDeskMenus(doc: Document): () => void {
     if (!deskOn(doc)) return;
     noteOpener(event);
     settle();
-    if (event.key === 'Escape') closeSavedFilters(null, true);
     const active = doc.activeElement;
     const menu = active instanceof HTMLElement ? active.closest(MENU) : null;
     if (!menu || !(active instanceof HTMLElement)) return;
@@ -208,7 +194,6 @@ export function installDeskMenus(doc: Document): () => void {
     if (!deskOn(doc)) return;
     noteOpener(event);
     if (event.button === 2) selectedBeforePress = hasSelection(doc);
-    closeSavedFilters(event.target, false);
   };
 
   const onAfter = (): void => {

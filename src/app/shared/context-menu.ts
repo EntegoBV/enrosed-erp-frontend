@@ -58,10 +58,10 @@ export interface ContextMenuItem {
         @if (heading() && !trigger()) { <div class="cm__head">{{ heading() }}</div> }
         @if (items().length > 8) {
           <label class="cm__search"><app-icon name="search" [size]="15" />
-            <input #filter type="search" placeholder="Zoek een actie" aria-label="Zoek een actie"
+            <input #filter type="search" [placeholder]="searchLabel()" [attr.aria-label]="searchLabel()"
               [value]="query()" (input)="query.set(filter.value)" autocomplete="off" />
           </label>
-          @if (!choices().length) { <p class="cm__empty" role="status">Geen acties gevonden</p> }
+          @if (!choices().length) { <p class="cm__empty" role="status">Niets gevonden</p> }
         }
         @for (item of choices(); track item.id) {
           @if (item.divider && !$first) { <hr class="cm__divider" /> }
@@ -82,10 +82,10 @@ export interface ContextMenuItem {
         <div body class="desk-actions">
           @if (items().length > 8) {
           <label class="cm__search"><app-icon name="search" [size]="15" />
-            <input #filter type="search" placeholder="Zoek een actie" aria-label="Zoek een actie"
+            <input #filter type="search" [placeholder]="searchLabel()" [attr.aria-label]="searchLabel()"
               [value]="query()" (input)="query.set(filter.value)" autocomplete="off" />
           </label>
-          @if (!choices().length) { <p class="cm__empty" role="status">Geen acties gevonden</p> }
+          @if (!choices().length) { <p class="cm__empty" role="status">Niets gevonden</p> }
         }
         @for (item of choices(); track item.id) {
             <button class="desk-action" type="button" [class.desk-action--danger]="item.danger"
@@ -173,6 +173,8 @@ export class ContextMenu {
   readonly desktop = inject(DesktopViewport);
 
   readonly items = input<ContextMenuItem[]>([]);
+  /** A menu of more than eight gets a search field; this is what it asks for. */
+  readonly searchLabel = input('Zoek een actie');
   readonly query = signal('');
   readonly choices = computed(() => {
     const words = this.query().toLocaleLowerCase('nl').trim().split(/\s+/);

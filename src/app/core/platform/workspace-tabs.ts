@@ -23,7 +23,9 @@ type Position = { windowY: number; panes: [HTMLElement, number, number][] };
 type Page = Position & {
   handle: DetachedRouteHandle; title: string; url: string; expires: number; timer: ReturnType<typeof setTimeout>;
 };
-type View = { canSuspend?: () => boolean };
+/** `canSuspend`: may this page wait alive behind another. `tabState`: what the list shows (search, filters, the chosen row),
+ * as the history state its constructor reads, for when the page has to be built again. */
+type View = { canSuspend?: () => boolean; tabState?: () => Record<string, unknown> };
 const routePath = (route: ActivatedRouteSnapshot) => '/' + route.url.map(s => s.path).join('/');
 
 /** A detached view lives in this window only. Angular still runs the normal
@@ -38,6 +40,7 @@ export class WorkspaceTabs extends BaseRouteReuseStrategy {
   private readonly destroy = inject(DestroyRef);
   private readonly pages = new Map<string, Page>();
   private readonly filters = new Map<string, string>();
+  private readonly states = new Map<string, Record<string, unknown>>();
   private readonly changed = signal(0);
   private readonly scrolled = new Set<HTMLElement>();
   private readonly session = computed(() => {
@@ -61,7 +64,7 @@ export class WorkspaceTabs extends BaseRouteReuseStrategy {
       if (this.owner !== session) untracked(() => {
         this.owner = null;
         this.opened = 0;
-        this.filters.clear();
+        this.forgetLists();
         this.clear();
       });
     });
@@ -111,13 +114,12 @@ export class WorkspaceTabs extends BaseRouteReuseStrategy {
   }
 
   enter(component: unknown): void {
-    this.active = component && typeof component === 'object' && 'canSuspend' in component
-      && typeof component.canSuspend === 'function' ? component as View : null;
+    this.active = component && typeof component === 'object' ? component as View : null;
     this.scrolled.clear();
     this.opened = this.returning ? this.returning.expires - LIFETIME : Date.now();
     const session = this.session();
     if (this.owner !== session) {
-      this.filters.clear();
+      this.forgetLists();
       this.clear();
     }
     this.owner = session;
@@ -136,7 +138,9 @@ export class WorkspaceTabs extends BaseRouteReuseStrategy {
 
   override shouldDetach(route: ActivatedRouteSnapshot): boolean {
     this.position = null;
-    if (!this.eligible(route) || this.opened + LIFETIME <= Date.now() || this.injector.get(InFlight).writes
+    if (!this.eligible(route)) return false;
+    this.rememberList(routePath(route));
+    if (this.opened + LIFETIME <= Date.now() || this.injector.get(InFlight).writes
       || this.active?.canSuspend?.() === false
       || this.doc.querySelector('#inhoud :is(.overlay, .cm, .wk-popover, [data-kit-overlay], dialog[open], .load-error, app-load-error, app-order-pallets-3d)')) return false;
     this.position = {
@@ -163,15 +167,8 @@ export class WorkspaceTabs extends BaseRouteReuseStrategy {
     }
     if (known) this.drop(key);
     const expires = this.opened + LIFETIME;
-    const url = this.leaving.split(/[?#]/)[0] === key ? this.leaving : key;
-    // A write or expiry should refresh rows, not take away the list's
-    // search. Keep only the address of a normal list, never a command.
-    if (/^\/(products|stock|sales|purchasing|customers|suppliers|prospects)$/.test(key)) {
-      if (url.includes('?')) this.filters.set(key, url);
-      else this.filters.delete(key);
-    }
     this.pages.set(key, {
-      handle, expires, url, title: this.doc.title, ...this.position!,
+      handle, expires, url: this.leftAs(key), title: this.doc.title, ...this.position!,
       timer: setTimeout(() => this.drop(key), Math.max(0, expires - Date.now())),
     });
     this.position = null;
@@ -181,6 +178,22 @@ export class WorkspaceTabs extends BaseRouteReuseStrategy {
       while (this.pages.size > LIMIT) this.drop(this.pages.keys().next().value!);
     });
   }
+
+  private leftAs(key: string): string { return this.leaving.split(/[?#]/)[0] === key ? this.leaving : key; }
+  /**
+   * A write or expiry should refresh rows, not take away the list's search, so its tab knows what it showed whether or
+   * not the page itself can wait. Only the address of a normal list and its own state, in memory, never a command.
+   */
+  private rememberList(key: string): void {
+    if (!/^\/(products|stock|sales|purchasing|customers|suppliers|prospects)$/.test(key)) return;
+    const url = this.leftAs(key), state = this.active?.tabState?.();
+    if (url.includes('?')) this.filters.set(key, url);
+    else this.filters.delete(key);
+    if (state) this.states.set(key, state);
+    else this.states.delete(key);
+    this.changed.update(v => v + 1);
+  }
+  private forgetLists(): void { this.filters.clear(); this.states.clear(); }
 
   override shouldAttach(route: ActivatedRouteSnapshot): boolean {
     if (!this.eligible(route)) return false;
@@ -213,9 +226,19 @@ export class WorkspaceTabs extends BaseRouteReuseStrategy {
     }
     return this.filters.get(link) ?? link;
   }
+  /** What the list on that address showed, for the navigation back to its tab (`history.state`). */
+  stateOf(link: string): Record<string, unknown> | undefined { return this.owner && this.owner === this.session() ? this.states.get(link) : undefined; }
+
+  /** A tab he has not visited yet, or one that has to show something else: where it goes when he opens it. */
+  point(link: string, url: string): void {
+    this.dismiss(link);
+    this.filters.set(link, url);
+    this.changed.update(v => v + 1);
+  }
 
   dismiss(link: string): void {
     this.filters.delete(link);
+    this.states.delete(link);
     this.drop(link);
     this.drop(link + '/edit');
   }

@@ -58,7 +58,8 @@ import { messageOf } from '../../core/api/errors';
 import { STATUS_LABEL } from '../sales/quote-status';
 import { Icon } from '../../shared/icon';
 import { drawerUnderHeader, elementWidth } from '../../shared/workspace-layout';
-import { containerNumberHint } from './container-name';
+import { containerNumberHint, containerTab } from './container-name';
+import { isPaymentReason } from './purchase-list-model';
 import { PAYEE_LABEL } from './purchase-payment-ledger';
 import { calculationMadeOn, differenceCount, paymentTile, progressSteps, readNextStep, stepLabel, type PhoneStep } from './purchase-phone-model';
 
@@ -124,7 +125,7 @@ export class PurchaseDeskStyles {}
       @let title = containerName(data.order);
       @let trackedOrder = trackingOrder() ?? data.order;
       @let departureDay = orderDepartureDay(data, trackedOrder);
-      <app-page-header [title]="title" [subtitle]="containerNumberHint(title, data.order.number) ?? ''"
+      <app-page-header [title]="title" [tabName]="containerTab(data.order)" [subtitle]="containerNumberHint(title, data.order.number) ?? ''"
                        [showBack]="true" [showBell]="false">
         @if (editing()) {
           <button class="btn btn--sm" type="button" [disabled]="saving()" (click)="cancelEdit()">Annuleren</button>
@@ -1552,6 +1553,7 @@ export class PurchaseDesk extends PurchaseEditor {
 
   readonly statusLabel$ = STATUS_LABEL;
   readonly containerNumberHint = containerNumberHint;
+  readonly containerTab = containerTab;
 
   /* ---- the summary card (Inkoop redesign I2): the phone's helpers, so desk and phone never disagree */
   /** Concept, Besteld, Vertrokken, Ontvangen with the day each was reached (Ontvangen 'verwacht …' until it happened). */
@@ -1618,11 +1620,11 @@ export class PurchaseDesk extends PurchaseEditor {
     { id: 'nacalc', label: 'Nacalculatie', dot: this.nacalc()?.headline.kind === 'review' ? 'warn' : null },
   ]);
   /** The server's attention list names a payment: offer the way there. */
-  readonly paymentAttention = computed(() => (this.view()?.attention ?? []).some(PurchaseDesk.isPaymentAttention));
+  readonly paymentAttention = computed(() => (this.view()?.attention ?? []).some(isPaymentReason));
   /** In the payments view the strip already answers what is due; the banner keeps only the rest. */
   readonly attentionShown = computed(() => {
     const items = this.view()?.attention ?? [];
-    return this.mainView() === 'payments' ? items.filter(item => !PurchaseDesk.isPaymentAttention(item)) : items;
+    return this.mainView() === 'payments' ? items.filter(item => !isPaymentReason(item)) : items;
   });
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly workbench = viewChild(PurchasePaymentWorkbench);
@@ -1824,10 +1826,6 @@ export class PurchaseDesk extends PurchaseEditor {
     const target = event.target instanceof Element ? event.target : null;
     if (!target?.isConnected || target.closest('#pdk-drawer, [data-pdk-rail]') || target.closest(OVERLAY) || document.querySelector(OVERLAY)) return;
     this.closeDrawer(false);
-  }
-
-  private static isPaymentAttention(item: string): boolean {
-    return item.startsWith('Betaling open') || item === 'Nog geen betaling genoteerd' || /nog te betalen\.?$/.test(item);
   }
 
   /** The payments workbench, scrolled into view below the app bar; with a payee, that payee's row selected. */

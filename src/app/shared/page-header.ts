@@ -10,7 +10,7 @@ import {
   input,
   output,
   signal,
-  viewChild,
+  untracked, viewChild,
 } from '@angular/core';
 import { Location } from '@angular/common';
 import { NavigationEnd, Router, TitleStrategy } from '@angular/router';
@@ -22,6 +22,7 @@ import { NotificationBell } from './notification-bell';
 import { observeLargeTitle } from './large-title';
 import { DesktopViewport } from '../core/platform/desktop-viewport';
 import { NavHistory } from '../core/platform/nav-history-service';
+import { Workspace } from '../core/platform/workspace';
 import { documentTitle } from '../core/platform/document-title';
 import { parentOf } from '../core/platform/page-parent';
 import { isPhoneTabRoot, phoneTabRootFor } from '../core/platform/phone-tabs';
@@ -203,6 +204,7 @@ export class PageHeader {
   private readonly canvas = inject(DuoCanvas);
   private readonly history = inject(NavHistory);
   private readonly router = inject(Router);
+  private readonly space = inject(Workspace);
   private readonly location = inject(Location);
   private readonly documentTitle = inject(Title);
   private readonly titleStrategy = inject(TitleStrategy);
@@ -211,6 +213,8 @@ export class PageHeader {
 
   readonly title = input.required<string>();
   readonly subtitle = input('');
+  /** A record's page: what its tab above the page is called (core/platform/workspace.ts). */
+  readonly tabName = input<string | null>(null);
   /**
    * Kept for the call sites: the phone decides its back control itself
    * (critique B10) and the desk has the crumb, so this no longer changes
@@ -359,6 +363,10 @@ export class PageHeader {
         onTitle: (value) => { if (value && value !== this.title()) this.titleChange.emit(value); },
       });
     }
+    effect(() => {
+      const name = this.tabName();
+      if (name) untracked(() => this.space.nameTab(name));
+    });
     effect(() => {
       this.ownTitle = documentTitle(this.title());
       this.documentTitle.setTitle(this.ownTitle);

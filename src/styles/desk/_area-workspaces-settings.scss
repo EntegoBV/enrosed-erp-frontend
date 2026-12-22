@@ -66,15 +66,12 @@
 
   /* ------------------------------------------------------------------ Logboek */
   /* The record drawer at 1070 px (activity-page.ts:158) is fixed from the top of the workspace kit's bar (52 px,
-     workspace-kit.scss:175), but in the ERP shell the tab strip and the page header sit above it: its title row lay
-     under the page header. It starts under the header, as the purchase drawer does (purchase-desk.scss:102). The tab
-     strip (studio.scss:222, 32 px + 2 x 6 px + 1 px line) shows from 1024 px; the panel's inset and border come first.
-     When the list is scrolled the strip leaves and the header moves up to the window's top: the drawer goes along with
-     it, tied to the page's scroll. A browser without scroll timelines keeps the drawer at its first place. */
+     workspace-kit.scss:175), but in the ERP shell the tabs and the page header sit above it: its title row lay
+     under the page header. It starts under the header (--appbar-h, the tabs included), as the purchase drawer does
+     (purchase-desk.scss:102); the panel's inset and border come first. When the list is scrolled both move up to the
+     window's top: the drawer goes along, tied to the page's scroll. A browser without scroll timelines keeps the
+     drawer at its first place. */
   app-activity-page .log-drawer { --dk-strip: 1px; top: calc(var(--desk-inset, 0px) + var(--dk-strip) + var(--appbar-h, 52px)); }
-  @media (min-width: 1024px) {
-    .shell:has(.workspace-strip) app-activity-page .log-drawer { --dk-strip: 46px; }
-  }
   @supports (animation-timeline: scroll(root)) {
     app-activity-page .log-drawer {
       /* The first animation is the drawer's own opening (workspace-kit.scss:175), said again beside the kit's. */

@@ -52,9 +52,9 @@ export function euro(value: number, decimals = 2): string {
     .format(Number.isFinite(value) ? value : 0);
 }
 
-/** Whole euros, the way the subbar and the captions read ('€ 2.480'). */
+/** Keep the old public names but use the same figure in the register and the dossier. */
 export function wholeEuro(value: number): string {
-  return euro(value, 0);
+  return euro(value);
 }
 
 /**
@@ -328,7 +328,7 @@ export interface StatusFacts {
 
 /**
  * The status line: 'geldig tot' on a sent offer, 'vervalt' on an issued
- * invoice with money open (danger once past), the website facts, the
+ * invoice with money open ('verviel', in danger, once past), the website facts, the
  * delivery and what is not available.
  */
 export function statusParts(facts: StatusFacts): LinePart[] {
@@ -341,7 +341,7 @@ export function statusParts(facts: StatusFacts): LinePart[] {
   }
   const due = day(order.invoiceDueDate);
   if (type === 'FACTUUR' && due && facts.remainingEur > 0 && ['VERZONDEN', 'UITGEREIKT', 'BEKEKEN'].includes(order.status)) {
-    parts.push({ text: `vervalt ${due}`, cls: facts.overdue ? 'danger' : '' });
+    parts.push({ text: `${facts.overdue ? 'verviel' : 'vervalt'} ${due}`, cls: facts.overdue ? 'danger' : '' });
   }
   if (facts.webOrder) {
     parts.push({ text: 'Websitebestelling', cls: '' });

@@ -13,7 +13,7 @@ import { installDeskTooltips } from './desk-tooltips';
  * this chunk; the chunk's name stands in main-….js, and main's new name is a new build for every open tab.
  * It is also the value of `<html data-desk-kit>`, so the page says which kit it runs.
  */
-const DESK_STYLES_VERSION = '3';
+const DESK_STYLES_VERSION = '4';
 
 /**
  * The desk kit's behaviour: what a computer with a mouse gets on top of the app (styles/desk.scss holds the look).
