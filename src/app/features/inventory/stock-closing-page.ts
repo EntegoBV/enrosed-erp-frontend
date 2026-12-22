@@ -250,11 +250,11 @@ const CORRECTION_SPEC: DecisionSheetSpec = {
     .inv-shell__aside { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; order: -1; }
     .inv-shell__todo { min-width: 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
     /* The cards grow with their list: a title that says six must show six. */
-    .inv-shell__grand { margin-left: auto; padding-left: 18px; border-left: 1px solid var(--line); }
+    .inv-shell__strip .inv-shell__grand { margin-left: auto; padding-left: 18px; border-left: 1px solid var(--line); }
     .inv-shell__grand .wk-strip__label { color: var(--ink); font-weight: 700; }
     .inv-shell__grand .wk-strip__value { font-size: 19px; font-weight: 750; }
     .inv-shell__sub { display: block; margin-top: 1px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
-    .inv-shell__figures .inv-shell__grand { grid-column: 1 / -1; margin-left: 0; padding-left: 0; border-left: 0; }
+    .inv-shell__figures .inv-shell__grand { grid-column: 1 / -1; }
     .inv-shell__retry { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 12px 2px 0; }
     .inv-shell__todo.card { border-color: rgb(255 255 255 / 70%); }
     .inv-shell__todo-title { margin: 0 0 6px; font-size: 13.5px; font-weight: 700; }

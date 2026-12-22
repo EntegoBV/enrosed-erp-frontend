@@ -1432,7 +1432,7 @@ gelijk mobiel"; and "heel veel popups zijn zo links rechts sleepbaar". The shell
   of a cut; small spacing fixes; sheets no longer grow past their card (implicit grid columns `minmax(0, auto)`, long
   words break, fields capped at 100 %). styles.scss also clips a phone `.sheet__body` horizontally (an overflow-y: auto
   scroller makes its x-axis scrollable, so one wide child let the whole popup slide). Home's task context wraps under its
-  pill in every app pose (`_lists.scss`).
+  pill in every app pose, four lines at most (`_lists.scss`).
 - Checked with the harness under a fake host in headless Chrome at all four Duo poses (land 951x669 strip right, up
   669x951, fold 466x678, foldside 678x466), PWA and desk pixel-identical; in the iOS simulator on the folded Duo. The
   unfolded screen itself cannot be shown in the simulator by script: Emre's own Duo is the final check.

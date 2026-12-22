@@ -65,7 +65,8 @@ $transacties: '#finance-workspace:has(app-bank-movement-panel:not([mode]))';
     #{$cl} > .chips > .chip { padding-inline: 10px; }
     :is(.sl-tabs, .pl-tabs) { margin-top: 4px; }
     /* A column is narrower than the 760 px one was: an open point's context wraps, and goes under its pill when less than
-       12em is left beside it (a count in the trail leaves ~100 px). Never cut: the 760 px column showed it whole. */
+       12em is left beside it (a count in the trail leaves ~100 px). Never cut: the 760 px column showed it whole (in the
+       app four lines at most, at the end of this file). */
     .home-open .home-task__sub { flex-wrap: wrap; }
     .home-open .home-task__context { flex: 1 1 12em; white-space: normal; }
     .pl-tracking-entry { padding-right: calc(100% - var(--hinge-x) + 12px + var(--safe-l, 0px)); }
@@ -106,11 +107,13 @@ $transacties: '#finance-workspace:has(app-bank-movement-panel:not([mode]))';
 }
 
 /* Home's task rows in every pose of the app (main, round 5): the context (the lowest balance, the oldest wait, the
-   pieces arriving) wraps under its pill instead of ending in '…' after a few words, as Open punten does above. The
-   folded strip poses clamp it to two lines (_fold-sheets.scss, more specific). */
+   pieces arriving) wraps under its pill instead of ending in '…' after a few words, as Open punten does above. Four
+   lines at most: a list of containers beside its amount ran over thirteen. Every fixed text fits in four; what is cut is
+   such a list, a long note and, on a narrow phone, the longest advance line. The folded strip poses clamp it to two lines
+   (_fold-sheets.scss, more specific). */
 @media screen {
   :root[data-host] .home-task__sub { flex-wrap: wrap; }
-  :root[data-host] .home-task__context { flex: 1 1 12em; white-space: normal; }
+  :root[data-host] .home-task__context { display: -webkit-box; flex: 1 1 12em; -webkit-box-orient: vertical; -webkit-line-clamp: 4; white-space: normal; }
   /* The agenda's pinned task: two lines before a cut, as on the folded screen. */
   :root[data-host] .home-strip__pin > .home-strip__pin-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
 }
