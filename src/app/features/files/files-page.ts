@@ -11,6 +11,7 @@ import { FilesLinkPicker } from './files-link-picker';
 import { FilesPhone } from './files-phone';
 import { FilesQuickLook } from './files-quick-look';
 import { FilesUploadTray } from './files-upload-tray';
+import { patchDraft } from '../../shared/patch-draft';
 
 /**
  * Documenten & media: the one library of every photo and document in the
@@ -53,7 +54,7 @@ import { FilesUploadTray } from './files-upload-tray';
         <form body class="files-draft" (submit)="$event.preventDefault(); c.saveFolder()">
           <label class="field"><span>Naam</span>
             <input class="input" type="text" placeholder="Mapnaam" maxlength="120" autocomplete="off" data-initial-focus
-                   [value]="draft.name" (input)="c.folderDraft.set({ ...draft, name: value($event) })" /></label>
+                   [value]="draft.name" (input)="patchDraft(c.folderDraft, { name: value($event) })" /></label>
           <div class="field"><span>In map</span>
             <button class="files-draft__parent" type="button" (click)="c.pickDraftParent()">
               <app-icon name="folder" [size]="17" /><span>{{ draft.parentId === null ? 'Mappen (bovenaan)' : c.pathOf(draft.parentId) }}</span><app-icon name="chevron-right" [size]="16" />
@@ -86,6 +87,7 @@ import { FilesUploadTray } from './files-upload-tray';
   `,
 })
 export class FilesPage {
+  readonly patchDraft = patchDraft;
   readonly c = inject(FilesController);
   readonly desktop = inject(DesktopViewport);
   readonly shortcuts = FILES_SHORTCUTS;

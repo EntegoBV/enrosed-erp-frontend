@@ -20,6 +20,12 @@ digital signing, change proposals) served by the same app.
   `POST /api/auth/session` and only the signed, expiring session token is persisted.
   Portal routes remain public via their customer token.
 
+## Forms that patch a draft (2026-12-22)
+
+`(patch)="draft.set({ ...alias, ...$event })"` with a template alias (`@if (draft(); as alias)`) spreads the value of the
+last render: two changes before the next render lose the first one (a payment date typed and at once followed by the
+amount was sent as today). Always `patchDraft(draft, $event)` from `shared/patch-draft.ts`.
+
 ## Standing conventions (agreed with the owner)
 
 - **Code and code comments in English; UI texts in Dutch.** Commit
