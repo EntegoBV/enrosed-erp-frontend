@@ -885,7 +885,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
       }
       @if (issue(); as report) {
         <app-sheet title="Schade of tekort" variant="ios" (closed)="issue.set(null)">
-          <div body class="mpo-sheet">
+          <div body class="mpo-sheet" [attr.inert]="issueBusy() ? '' : null">
             <!-- The product under the title: a long name wraps here instead of being cut in the sheet's head. -->
             <p class="mpo-sheet__lead">{{ report.productName }}</p>
             <div class="mpo-sheet__seg"><app-segmented variant="ios" label="Wat is er aan de hand?" [options]="issueKinds" [value]="report.kind"
@@ -1038,6 +1038,7 @@ export class PurchaseView {
   /* Damage or a shortage, reported from the phone at the shelf: the same
      line rewrite the desk does, saved as one order update. */
   readonly issue = signal<{ productId: number; productName: string; kind: 'DAMAGED' | 'SHORT'; quantity: number; quantityInput?: string; note: string } | null>(null);
+  /** From Melden until the answer the sheet stands still: what is typed or chosen then would not go along. */
   readonly issueBusy = signal(false);
   /** The line as the last failed report sent it: the server may have booked it although its answer got lost. */
   private reportTried: PurchaseOrderLine | null = null;
@@ -1067,14 +1068,15 @@ export class PurchaseView {
     try {
       const fresh = await this.sourcing.purchaseOrder(id);
       /* Another container, or the sheet was closed meanwhile: nothing is reported. */
-      if (this.view()?.order.id !== id || this.issue()?.productId !== report.productId) return;
+      if (this.view()?.order.id !== id || this.issue() !== report) return;
       this.view.set(fresh);
       const stored = this.issueLine();
       if (!stored) return;
       const line = reportedLine(report.note, shown, stored, this.reportTried);
       const issueNote = line.issueNote ?? null;
       /* The remark as it goes out: trying again must not add it a second time. */
-      this.issue.set({ ...report, note: issueNote ?? '' });
+      const tried = { ...report, note: issueNote ?? '' };
+      this.issue.set(tried);
       let patch: Partial<PurchaseOrderLine>;
       if (report.kind === 'DAMAGED') {
         const damaged = (line.damagedQuantity ?? 0) + report.quantity;
@@ -1095,7 +1097,8 @@ export class PurchaseView {
       /* Another container may stand on the page by now. */
       if (this.view()?.order.id === id) this.view.set(result);
       this.reportTried = null;
-      this.issue.set(null);
+      /* A sheet opened meanwhile for another product stays. */
+      if (this.issue() === tried) this.issue.set(null);
       this.ui.toast(report.kind === 'DAMAGED' ? 'Schade gemeld en uit de voorraad geboekt' : 'Tekort gemeld en uit de voorraad geboekt');
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Melden mislukt'), 'err');

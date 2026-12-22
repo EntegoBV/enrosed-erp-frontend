@@ -8800,7 +8800,8 @@ What a later change has to keep:
   on it: the customer sheet (Klanten and the sales document), Klaar / Morgen /
   undo on Home and Planning, a supplier row of a product (`takeNewerRow`), a
   container that is ONDERWEG or ONTVANGEN (`onTopOfStored`, also for the payment
-  plan; a report adds to the line as just read, `reportedLine`). A container
+  plan; a report adds to the line as just read, `reportedLine`, and its sheet is
+  `inert` until the answer). A container
   save also keeps what was typed while it ran (`preservePurchaseDraft`). When it
   was received meanwhile the old status goes out on purpose: the server refuses.
 - A refused save keeps the text on screen: temporary-stock sheet (merges, never

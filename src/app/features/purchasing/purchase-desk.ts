@@ -1220,7 +1220,7 @@ export class PurchaseDeskStyles {}
       }
       @if (issue(); as report) {
         <app-sheet [title]="'Schade of tekort · ' + (issueLine()?.productName ?? '')" (closed)="issue.set(null)">
-          <div body>
+          <div body [attr.inert]="issueBusy() ? '' : null">
             <div class="per-toggle issue-kind" role="group" aria-label="Wat is er aan de hand?">
               <button type="button" [class.on]="report.kind === 'DAMAGED'"
                       (click)="issue.set({ ...report, kind: 'DAMAGED' })">Beschadigd</button>
