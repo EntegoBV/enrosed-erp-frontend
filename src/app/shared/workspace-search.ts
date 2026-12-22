@@ -54,7 +54,7 @@ const normalize = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '
           @for (entry of results(); track entry.url; let i = $index) {
             <div class="result" [class.chosen]="index() === i" (pointermove)="hover($event,i)">
               <button type="button" class="go" role="option" [id]="'match-' + i" [attr.aria-selected]="index() === i"
-                      (click)="go(entry)">
+                      [attr.data-tab-url]="tabUrl(entry)" (click)="go(entry)">
                 <span class="glyph"><app-icon [name]="entry.icon" [size]="18"/></span>
                 <span class="copy"><strong>{{ entry.label }}</strong><small>{{ entry.hint }}</small></span>
                 @if (index() === i) { <span class="return" aria-hidden="true">↵</span> }
@@ -73,7 +73,7 @@ const normalize = (s: string) => s.normalize('NFD').replace(/\p{Diacritic}/gu, '
         </div>
         @if (busy()) { <p role="status">Gegevens ophalen…</p> }
         @if (incomplete()) { <p role="status">Niet alle gegevens zijn beschikbaar. <button (click)="load()">Opnieuw</button></p> }
-        <footer><span>↑ ↓ &nbsp; Kiezen &nbsp; · &nbsp; ↵ &nbsp; Openen</span><span>★ &nbsp; Vastmaken</span></footer>
+        <footer><span>↑ ↓ &nbsp; Kiezen &nbsp; · &nbsp; ↵ &nbsp; Openen &nbsp; · &nbsp; ⌘ ↵ &nbsp; In een tabblad</span><span>★ &nbsp; Vastmaken</span></footer>
       </div>
     </dialog>
   `,
@@ -115,6 +115,12 @@ export class WorkspaceSearch {
 
   constructor() {
     afterNextRender(() => this.dialog().nativeElement.showModal());
+    /* Opened in a tab (Ctrl-click on a result): the search makes room, so he sees it arrive in the row above. */
+    let first = true;
+    effect(() => {
+      if (this.space.arrived() && !first) this.dialog().nativeElement.close();
+      first = false;
+    });
     effect(cleanup => {
       if (this.query().length < 2 || this.scope() === 'Onderdelen' || this.started) return;
       const timer = setTimeout(() => void this.load(), 230);
@@ -178,13 +184,21 @@ export class WorkspaceSearch {
     if (event.isComposing || !(event.target instanceof HTMLInputElement)) return;
     const items = this.results();
     if (!items.length) return;
-    if (event.key === 'Enter') { event.preventDefault(); this.go(items[this.index()] ?? items[0]); return; }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      const entry = items[this.index()] ?? items[0], url = this.tabUrl(entry);
+      if (!((event.metaKey || event.ctrlKey) && url && this.space.openTab(url))) this.go(entry);
+      else this.dialog().nativeElement.close();
+      return;
+    }
     const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
     if (!step) return;
     event.preventDefault();
     this.index.set((this.index() + step + items.length) % items.length);
     document.getElementById('match-' + this.index())?.scrollIntoView({ block: 'nearest' });
   }
+  /** Something to look at can wait in a tab; 'Nieuwe …' and the light switch are done at once. */
+  tabUrl(entry: Entry): string | null { return entry.url === '#mode' || entry.hint === 'Aanmaken' ? null : entry.url; }
   go(entry: Entry): void {
     this.dialog().nativeElement.close();
     if (entry.url === '#mode') this.theme.setAppearance(this.theme.dark() ? 'light' : 'dark');

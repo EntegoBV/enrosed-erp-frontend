@@ -12,6 +12,7 @@ import { filter, map } from 'rxjs';
 import { Auth } from './core/api/auth';
 import { Workspace } from './core/platform/workspace';
 import { WorkspaceSearch } from './shared/workspace-search';
+import { WorkspaceStrip } from './shared/workspace-strip';
 import { Theme } from './core/platform/theme';
 import { WorkQueue } from './core/api/work-queue';
 import { UiHost } from './shared/ui';
@@ -57,7 +58,7 @@ import { ShortcutsSheet } from './shared/shortcuts-sheet';
 @Component({
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DockTabs, RouterOutlet, RouterLink, NgTemplateOutlet, UiHost, BrandMark, Icon, WebsiteAdminNav, FilesAdminNav, FinanceAdminNav, ShortcutsSheet, WorkspaceSearch],
+  imports: [DockTabs, RouterOutlet, RouterLink, NgTemplateOutlet, UiHost, BrandMark, Icon, WebsiteAdminNav, FilesAdminNav, FinanceAdminNav, ShortcutsSheet, WorkspaceSearch, WorkspaceStrip],
   template: `
     <div class="shell" [class.shell--bare]="bare()" [class.shell--website]="websiteWorkspace()" [class.shell--files]="filesWorkspace()" [class.shell--finance]="financeWorkspace()"
          [class.shell--workspace]="deskWorkspace()" [class.shell--workspace-phone]="phoneWorkspace()" [class.shell--home]="homeRoute()">
@@ -226,26 +227,14 @@ import { ShortcutsSheet } from './shared/shortcuts-sheet';
 
       <!-- No tabindex here: a focusable .main would take the focus on every click in the page
            and switch off the workspace shortcuts. The skip link lends it one for that moment. -->
-      <div class="main" id="inhoud">
-        @if (desktopViewport.active() && staffSignedIn() && !bare() && !deskWorkspace() && !websiteWorkspace()) {
-          @if (space.current(); as current) {
-            <nav class="workspace-strip" aria-label="Recent geopend">
-              <span class="workspace-strip__active" aria-current="page"><app-icon [name]="current.icon" [size]="16"/><span>{{ current.label }}</span></span>
-              @for (page of space.previous(); track page.id) {
-                <div class="workspace-strip__link">
-                  <a [routerLink]="page.address" [title]="page.label">
-                    <app-icon [name]="page.icon" [size]="15"/><span>{{ page.label }}</span>
-                  </a>
-                  <button type="button" [attr.aria-label]="page.label + ' uit recent verwijderen'" (click)="space.dismiss(page)">
-                    <app-icon name="close" [size]="12"/>
-                  </button>
-                </div>
-              }
-              <button class="workspace-strip__search" type="button" (click)="space.open.set(true)" title="Zoek overal (⌘ K of Ctrl K)">
-                <app-icon name="search" [size]="16"/><span>Zoek overal</span><kbd>⌘ K</kbd>
-              </button>
-            </nav>
-          }
+      <div class="main" id="inhoud" [class.main--tabs]="tabsShown()">
+        @if (tabsShown()) {
+          <nav class="workspace-strip" aria-label="Tabbladen">
+            @defer (on immediate) { <app-workspace-strip /> }
+            <button class="workspace-strip__search" type="button" (click)="space.open.set(true)" title="Zoek overal (⌘ K of Ctrl K)">
+              <app-icon name="search" [size]="16"/><span>Zoek overal</span><kbd>⌘ K</kbd>
+            </button>
+          </nav>
         }
         <router-outlet (activate)="space.tabs.enter($event)" (attach)="space.tabs.enter($event)" />
       </div>
@@ -565,6 +554,8 @@ export class App {
     return url.startsWith('/costs') ? 'finance' : url.startsWith('/files') ? 'files' : null;
   });
   readonly deskWorkspace = computed(() => this.filesWorkspace() || this.financeWorkspace());
+  /** The tab strip above the page: the desk's own screens, not Mail, Kosten & bank, Documenten & media or the website. */
+  readonly tabsShown = computed(() => this.desktopViewport.active() && this.staffSignedIn() && !this.bare() && !this.deskWorkspace() && !this.websiteWorkspace());
   readonly phoneWorkspace = computed(() => this.workspaceRoute() !== null && !this.desktopViewport.active());
 
   /* Phone push, pop and tab motion (nav-motion.ts), from a lazy chunk: the first screen does not need it. The

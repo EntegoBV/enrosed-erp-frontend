@@ -20,8 +20,9 @@ import { SalesMenuTrigger } from './sales-menu-trigger';
 import { isSalesMenuInteractiveChild } from './sales-menu-gesture';
 import type { PartnerContainerDeletionResult } from '../../core/api/partner-container-deletion-api';
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, ViewEncapsulation, computed, inject, signal, viewChild,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, ViewEncapsulation, computed, effect, inject, signal, viewChild,
 } from '@angular/core';
+import { Auth } from '../../core/api/auth';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink, type ParamMap } from '@angular/router';
 import { filter } from 'rxjs';
@@ -34,7 +35,13 @@ import { PageHeader } from '../../shared/page-header';
 import { WorkQueue } from '../../core/api/work-queue';
 import { escapeHtml, Sheet, Ui } from '../../shared/ui';
 import { Skeleton } from '../../shared/skeleton';
-import { OrderRegister, OrderRegisterPreview, OrderRegisterTools, type RegisterPreview } from '../../shared/order-register';
+import {
+  OrderRegister, OrderRegisterBar, OrderRegisterColumn, OrderRegisterFoot, OrderRegisterPreview, OrderRegisterStyles, OrderRegisterTools,
+  REGISTER_DOCK_MIN_PX, REGISTER_ONE_ROW_MIN_PX, rowsFillPanel, walkRows, wholeParts, type RegisterFigure, type RegisterPreview, type RegisterView,
+} from '../../shared/order-register';
+import { partyMark, type PartyMark } from '../../shared/party-mark';
+import { drawerUnderHeader, elementWidth } from '../../shared/workspace-layout';
+import { Workspace } from '../../core/platform/workspace';
 import { Icon } from '../../shared/icon';
 import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { ContextMenu, type ContextMenuItem } from '../../shared/context-menu';
@@ -73,8 +80,8 @@ import { ErpAiAvailability } from '../../shared/erp-ai-availability';
 import { QuoteFromText } from './quote-from-text';
 
 /** A summary tile (desk) or quick chip (phone); on: null for a plain tile, else whether its filter is on. */
-type TileId = 'ATTENTION' | 'WEBSITE' | 'OUTSTANDING' | 'VALUE' | 'TEGOED' | 'P_OPEN' | 'P_RECEIVED';
-interface SalesTile { id: TileId; label: string; value: string; sub: string | null; warn: boolean; on: boolean | null; hint: string | null }
+type TileId = 'ATTENTION' | 'WEBSITE' | 'OUTSTANDING';
+interface SalesTile { id: TileId; label: string; value: string; warn: boolean; on: boolean; hint: string | null }
 
 /**
  * The list's area stylesheet (Verkoop on the Inkoop recipe, 2026-10-19):
@@ -117,11 +124,12 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
 @Component({
   selector: 'app-sales-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '[class.rg-two-rows]': 'twoRows()' },
   imports: [PickLauncher, QuickAdd, CustomerPicker, RouterLink, FormsModule, PageHeader, Sheet, Skeleton, NgTemplateOutlet, Icon, Segmented, ContextMenu, LoadError, SalesListStyles,
-            OrderRegisterTools, OrderRegisterPreview, SalesListPreview, EurPipe, NumPipe, PctPipe, CbmPipe, SalesContainerMenu, SalesMenuTrigger, SalesSplitSheet, QuoteFromText],
+            OrderRegisterStyles, OrderRegisterBar, OrderRegisterColumn, OrderRegisterFoot, OrderRegisterTools, OrderRegisterPreview, SalesListPreview, EurPipe, NumPipe, PctPipe, CbmPipe, SalesContainerMenu, SalesMenuTrigger, SalesSplitSheet, QuoteFromText],
   template: `
-    <app-sales-list-styles />
-    <app-page-header title="Verkoop" [large]="compactHeading() ? false : undefined" [subtitle]="desktop.active() ? deskSubtitle() : phoneCaption()" [host]="hostPage()" (hostAction)="hostAction($event)">
+    <app-order-register-styles hidden /><app-sales-list-styles />
+    <app-page-header title="Verkoop" [large]="compactHeading() ? false : undefined" [subtitle]="desktop.active() ? '' : phoneCaption()" [host]="hostPage()" (hostAction)="hostAction($event)">
       @if (desktop.active()) {
         <app-segmented class="sl-tabs" label="Documenten" semantics="tabs" controls="sales-document-results" [options]="tabOptions()"
                        [value]="docTab()" (changed)="switchTab($any($event))" />
@@ -139,16 +147,6 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
                                [value]="customerFilter()" [selectedLabel]="customerFilter() === '' ? '' : activeCustomerLabel()"
                                (changed)="customerFilter.set($event)" (cleared)="customerFilter.set('')" />
         }
-        @if (docTab() === 'FACTUUR') {
-          <span class="wk-chip sl-select" [class.is-on]="docsFilter() !== 'all'">
-            <span class="sl-select__label">{{ docsFilter() === 'f' ? 'Facturen' : docsFilter() === 'cn' ? 'Creditnota’s' : 'Filter' }}</span><app-icon name="chevron-down" [size]="12" />
-            <select class="sl-select__native" aria-label="Facturen of creditnota’s" (change)="filterDocs($any($event.target).value)">
-              @for (option of docsOptions(); track option.id) {
-                <option [value]="option.id" [selected]="docsFilter() === option.id">{{ option.label }}@if (ready()) { ({{ option.count }}) }</option>
-              }
-            </select>
-          </span>
-        }
         <!-- Up to 1100 px the button keeps its icon only: four tabs, the search and the chips need the room. -->
         <button class="btn btn--primary btn--sm sl-new-btn" type="button" (click)="startNew()" [class.sl-new-btn--icon]="compactBar()"
                 [attr.aria-label]="compactBar() ? (docTab() === 'PARTNER' ? 'Container kiezen' : 'Nieuw') : null"
@@ -162,126 +160,116 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
     <p id="sales-menu-help" class="sr-only">Acties: houd de rij ingedrukt op een aanraakscherm, gebruik de rechtermuisknop of druk op Shift+F10.</p>
 
     @if (desktop.active()) {
-      <div class="content sl register-workspace" [class.register-workspace--compact]="register.settings().compact">
-        <div class="sl-toolbar">
-        <!-- Summary and list controls share a row when they fit. The live result count lives in registerTools. -->
-        @if (ready() && (tiles().length || activeFilterCount())) {
-          <div class="sl-tiles" role="group" aria-label="Samenvatting">
-            @for (tile of tiles(); track tile.id) {
-              @if (tile.on !== null) {
-                <button class="sl-tile" type="button" [class.sl-tile--warn]="tile.warn" [attr.aria-pressed]="tile.on" [attr.title]="tile.hint" (click)="pickTile(tile.id)">
-                  <span class="sl-tile__label">{{ tile.label }}</span>
-                  <span class="sl-tile__value">{{ tile.value }}</span>
-                  @if (tile.sub) { <span class="sl-tile__sub" [class.sl-warn]="tile.warn">{{ tile.sub }}</span> }
-                </button>
-              } @else {
-                <div class="sl-tile sl-tile--plain" [attr.title]="tile.hint">
-                  <span class="sl-tile__label">{{ tile.label }}</span>
-                  <span class="sl-tile__value">{{ tile.value }}</span>
-                  @if (tile.sub) { <span class="sl-tile__sub">{{ tile.sub }}</span> }
-                </div>
-              }
-            }
-            @if (activeFilterCount()) {
-              <span class="sl-tiles__end">
-                <button class="wk-btn wk-btn--ghost wk-btn--sm sl-clear" type="button" (click)="clearFilters()">Filters wissen</button>
+      <div class="content rg" [class.rg--docked]="panelRow() && docked()">
+        <div class="wk-card rg-card">
+          <app-order-register-bar [views]="views()" [settings]="register.settings()" [saved]="register.saved() !== null"
+                                  [panel]="panelOpen()" (panelChange)="showPanel($event)" (viewPicked)="pickView($event)" (settingsChange)="register.update($event)" (applySaved)="applyRegisterFilters()"
+                                  (saveCurrent)="saveRegisterFilters()" (removeSaved)="register.save(null)">
+            @if (docTab() === 'OFFERTE') { <app-pick-launcher [customers]="customers()" [orders]="all()" (linked)="load()" /> }
+            @if (docTab() === 'FACTUUR' && (docsCounts().cn || docsFilter() !== 'all')) {
+              <span class="rg-tool rg-tool--select" [class.rg-tool--on]="docsFilter() !== 'all'">
+                {{ docsFilter() === 'f' ? 'Facturen' : docsFilter() === 'cn' ? 'Creditnota’s' : 'Soort' }} <app-icon name="chevron-down" [size]="12" />
+                <select aria-label="Facturen of creditnota’s" (change)="filterDocs($any($event.target).value)">
+                  @for (option of docsOptions(); track option.id) {
+                    <option [value]="option.id" [selected]="docsFilter() === option.id">{{ option.label }}@if (ready()) { ({{ option.count }}) }</option>
+                  }
+                </select>
               </span>
             }
-          </div>
-        }
-
-        <ng-container *ngTemplateOutlet="registerTools" />
-        </div>
-        @if (docTab() === 'OFFERTE') { <app-pick-launcher [customers]="customers()" [orders]="all()" (linked)="load()" /> }
-        <!-- A failed refresh keeps the list it had (a banner); only a first load that failed has nothing to show. -->
-        @if (ready() && loadError(); as error) {
-          <div class="wk-banner wk-banner--danger wk-banner--inset" role="alert">
-            <app-icon name="alert" [size]="16" />
-            <span class="wk-banner__text"><b>Verkoopoverzicht kon niet worden vernieuwd</b> · {{ error }}</span>
-            <span class="wk-banner__actions"><button class="wk-btn wk-btn--sm" type="button" [disabled]="loading()" (click)="load()">Opnieuw proberen</button></span>
-          </div>
-        }
-        @if (!ready() && loadError(); as error) {
-          <div class="wk-card"><app-load-error title="Verkoopoverzicht kon niet worden geladen" [message]="error" [busy]="loading()" (retry)="load()" /></div>
-        } @else if (!ready()) {
-          <div class="wk-card sl-card" role="status" aria-label="Verkoopdocumenten laden"><app-skeleton kind="table" [rows]="8" /></div>
-        } @else if (!sections().length) {
-          <div class="wk-card">
+          </app-order-register-bar>
+          <!-- A failed refresh keeps the list it had (a banner); only a first load that failed has nothing to show. -->
+          @if (ready() && loadError(); as error) {
+            <div class="wk-banner wk-banner--danger rg-banner" role="alert">
+              <app-icon name="alert" [size]="16" />
+              <span class="wk-banner__text"><b>Verkoopoverzicht kon niet worden vernieuwd</b> · {{ error }}</span>
+              <span class="wk-banner__actions"><button class="wk-btn wk-btn--sm" type="button" [disabled]="loading()" (click)="load()">Opnieuw proberen</button></span>
+            </div>
+          }
+          @if (!ready() && loadError(); as error) {
+            <app-load-error title="Verkoopoverzicht kon niet worden geladen" [message]="error" [busy]="loading()" (retry)="load()" />
+          } @else if (!ready()) {
+            <app-skeleton kind="table" [rows]="8" role="status" aria-label="Verkoopdocumenten laden" />
+          } @else if (!sections().length) {
             <ng-container *ngTemplateOutlet="emptyState" />
-          </div>
-        } @else {
-          <div class="wk-card sl-card">
-            <div class="wk-table sl-table" [class.sl-table--quotes]="docTab() === 'OFFERTE'" id="sales-document-results" role="table" [attr.aria-label]="tabLabel()">
+          } @else {
+            <div class="wk-table rg-table" [class.rg-table--quotes]="docTab() === 'OFFERTE'" id="sales-document-results" role="table" [attr.aria-label]="tabLabel()">
               <div class="wk-thead" role="row">
-                <span class="wk-th" role="columnheader">{{ docTab() === 'PARTNER' ? 'Container' : 'Klant · document' }}</span>
-                <span class="wk-th" role="columnheader" data-hide="sm">Inhoud</span>
+                <span class="wk-th" registerColumn="name" [register]="register">{{ docTab() === 'PARTNER' ? 'Container' : 'Klant' }}</span>
+                <span class="wk-th rg-load" role="columnheader">Inhoud</span>
                 <span class="wk-th" role="columnheader">Status</span>
-                @if (docTab() !== 'OFFERTE') { <span class="wk-th" role="columnheader">Betaling</span> }
-                <span class="wk-th wk-th--num" role="columnheader">Totaal excl. btw</span>
+                @if (docTab() !== 'OFFERTE') { <span class="wk-th rg-away" registerColumn="due" [register]="register">Betaling</span> }
+                <span class="wk-th wk-th--num" registerColumn="amount" [register]="register" title="Totaal excl. btw">Totaal</span>
                 <span class="wk-th" role="columnheader"><span class="sr-only">Acties</span></span>
               </div>
               @for (section of sections(); track section.key) {
                 @let shut = folded(section);
                 <!-- The whole head folds and unfolds; the button is its keyboard way in (its click bubbles here). -->
                 @if (register.settings().grouped) {
-                <div class="wk-group sl-sec" role="row" [class.sl-sec--fold]="canFold()" (click)="toggleFold(section)">
-                  <span class="wk-group__label" role="rowheader">
-                    @if (canFold()) {
-                      <button class="wk-group__toggle" type="button" [attr.aria-expanded]="!shut"
-                              [attr.aria-label]="(shut ? 'Toon ' : 'Verberg ') + section.label"><app-icon name="chevron-down" [size]="14" /></button>
+                  <div class="rg-group" role="row" [class.rg-group--fold]="canFold()" (click)="toggleFold(section)">
+                    <span class="rg-group__label" role="rowheader">
+                      @if (canFold()) {
+                        <button class="rg-group__fold" type="button" [attr.aria-expanded]="!shut"
+                                [attr.aria-label]="(shut ? 'Toon ' : 'Verberg ') + section.label"><app-icon name="chevron-down" [size]="14" /></button>
+                      }
+                      <b>{{ section.label }}</b>
+                      <span class="rg-group__count">{{ section.count }}</span>
+                      @if (section.key === 'ACTIE' ? sharedAction() : null; as action) { <span class="rg-group__hint rg-warn">{{ keepEuro(action) }}</span> }
+                    </span>
+                    @if (section.money; as money) {
+                      <span [class]="moneyIsDue(section) ? 'rg-group__due' : 'rg-group__total'" [class.rg-warn]="money.warn" role="cell" [attr.title]="money.hint">{{ money.text }}</span>
                     }
-                    <span class="sl-sec__name">{{ section.label }}</span>
-                    <span class="wk-group__count">· {{ section.count }}</span>
-                    @if (section.money; as money) { <span class="sl-sec__money sl-nw" [class.sl-warn]="money.warn" [attr.title]="money.hint">{{ money.text }}</span> }
-                  </span>
-                </div>
-}
+                  </div>
+                }
                 @if (!shut) {
                   @for (entry of section.entries; track entry.key) {
                     @if (entry.kind === 'PARTNER_CONTAINER') {
                       <!-- A partner container as one row: name, customer and count; one pill; open or paid; the total. Click opens its documents below. -->
                       @let pill = containerPillOf(entry);
                       @let head = phoneHeadOf(entry);
-                      <div class="sl-head-wrap" role="none">
+                      <div class="sl-head-wrap rg-line" role="none" (pointerdown)="notePointer($event)">
                         <div class="wk-tr sl-head" role="row">
                           <span class="sl-head__cell" role="rowheader">
                             <button class="sales-container__toggle" type="button"
                                     appSalesMenu [appSalesMenuDisabled]="rowsLocked() || containerDeletingId() !== null || deletingOrderId() !== null || archivingOrderId() !== null"
-                                    (salesMenu)="openContainerMenu(null, entry)" aria-haspopup="dialog" aria-describedby="sales-menu-help"
+                                    (salesMenu)="openContainerMenu(null, entry)" aria-haspopup="menu" aria-describedby="sales-menu-help"
                                     [id]="entry.key + '-toggle'" [attr.aria-expanded]="groupOpen(entry.key)"
                                     [attr.aria-controls]="entry.key + '-invoices'" (click)="toggleGroup(entry.key)"
-                                    [attr.title]="containerTitleOf(entry)">
-                              <span class="sl-cell">
-                                <b class="sl-name"><app-icon class="sl-chev" name="chevron-down" [size]="12" />{{ entry.purchaseOrderName }}</b>
-                                <span class="sl-sub">{{ customerLabel(entry.customerId) }} · {{ containerCount(entry) }}@if (entry.summary.containerPieces !== null) {<span class="sl-inhoud-inline"> · {{ entry.summary.containerPieces | num }} stuks</span>}</span>
+                                    [attr.title]="[containerTitleOf(entry), head.attention?.text].filter(isText).join('\n')">
+                              <span class="rg-who">
+                                <span class="rg-mark rg-mark--plain" aria-hidden="true"><app-icon name="purchase" [size]="16" /></span>
+                                <span class="rg-who__text">
+                                  <b class="rg-name">{{ entry.purchaseOrderName }}<app-icon class="sl-chev" name="chevron-down" [size]="13" /></b>
+                                  <span class="rg-sub">{{ customerLabel(entry.customerId) }} · {{ containerCount(entry) }}</span>
+                                </span>
                               </span>
-                              <span class="sl-cell" data-hide="sm">@if (entry.summary.containerPieces !== null) { <span class="sl-main">{{ entry.summary.containerPieces | num }} stuks</span> }</span>
-                              <span class="sl-cell">
+                              <span class="rg-cell rg-load">@if (entry.summary.containerPieces !== null) { <span class="rg-main">{{ entry.summary.containerPieces | num }} stuks</span> }</span>
+                              <span class="rg-cell">
                                 @if (pill) { <span class="wk-pill" [class]="salesTone(pill.cls)" [attr.title]="pill.title"><span class="wk-pill__dot" aria-hidden="true"></span>{{ pill.label }}</span> }
+                                @if (head.attention; as attn) { <span class="rg-sub rg-warn">{{ attn.count > 1 ? attn.count + ' acties' : keepEuro(attn.text) }}</span> }
                               </span>
                               @if (docTab() !== 'OFFERTE') {
-                                <span class="sl-cell">
+                                <span class="rg-cell rg-away">
                                   @if (entry.summary.issuedCount) {
                                     @if (entry.summary.remainingEur > 0) {
-                                      <span class="sl-main sl-nw" [class.sl-warn]="pill?.cls === 'danger'">{{ entry.summary.remainingEur | eur: 0 }} open</span>
+                                      <span class="rg-main" [class.rg-warn]="head.status?.kind === 'open' && head.status.overdue">{{ entry.summary.remainingEur | eur }} open</span>
                                     } @else {
-                                      <span class="sl-main" [class.sl-ok]="entry.summary.receivedEur > 0">{{ entry.summary.receivedEur > 0 ? 'Betaald' : 'Niets open' }}</span>
+                                      <span class="rg-main" [class.rg-ok]="entry.summary.receivedEur > 0">{{ entry.summary.receivedEur > 0 ? 'betaald' : 'niets open' }}</span>
                                     }
-                                    @if (entry.summary.receivedEur > 0) { <span class="sl-sub sl-nw">{{ entry.summary.receivedEur | eur: 0 }} ontvangen</span> }
-                                  } @else { <span class="sl-main sl-muted">—</span> }
-                                  @if (entry.summary.creditEur > 0) { <span class="sl-sub sl-credit sl-nw">{{ entry.summary.creditEur | eur: 0 }} tegoed</span> }
+                                    @if (entry.summary.creditEur > 0) { <span class="rg-sub sl-credit">{{ entry.summary.creditEur | eur }} tegoed</span> }
+                                    @else if (entry.summary.receivedEur > 0) { <span class="rg-sub">{{ entry.summary.receivedEur | eur }} ontvangen</span> }
+                                  } @else { <span class="rg-main rg-quiet">—</span> }
                                 </span>
                               }
-                              <span class="sl-cell sl-total"><span>{{ entry.summary.totalEur | eur }}</span></span>
-                              <span class="sl-cell" aria-hidden="true"></span>
-                              @if (head.attention; as attn) {
-                                <span class="sl-attn" [attr.title]="attn.text"><b>{{ attn.count }}</b><span>{{ keepEuro(attn.text) }}</span></span>
-                              }
+                              <span class="rg-cell rg-total"><span>{{ entry.summary.totalEur | eur }}</span>
+                                @if (docTab() !== 'OFFERTE' && entry.summary.remainingEur > 0) { <span class="rg-sub rg-small" [class.rg-warn]="head.status?.kind === 'open' && head.status.overdue">{{ entry.summary.remainingEur | eur }} open</span> }</span>
+                              <span aria-hidden="true"></span>
                             </button>
                           </span>
                         </div>
-                        <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon sl-more" type="button" aria-haspopup="dialog"
-                                [attr.aria-label]="'Acties voor container ' + entry.purchaseOrderName" (click)="openContainerMenu($event, entry)"><app-icon name="more" [size]="16" /></button>
+                        <span class="rg-acts">
+                          <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon" type="button" aria-haspopup="menu" [attr.aria-expanded]="containerPop()?.container === entry"
+                                  [attr.aria-label]="'Acties voor container ' + entry.purchaseOrderName" title="Acties (rechtermuisknop)" (click)="openContainerMenu($event, entry)"><app-icon name="more" [size]="16" /></button>
+                        </span>
                       </div>
                       <div class="sl-members" role="rowgroup" [id]="entry.key + '-invoices'" [hidden]="!groupOpen(entry.key)" [attr.aria-labelledby]="entry.key + '-toggle'">
                         @if (groupOpen(entry.key)) {
@@ -292,26 +280,29 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
                       </div>
                     } @else if (entry.kind === 'SPLIT_ORDER') {
                       @let head = phoneHeadOf(entry);
-                      <div class="sl-head-wrap" role="none">
+                      @let customer = entry.rows[0].order.customerId;
+                      @let mark = markOf(customer);
+                      <div class="sl-head-wrap rg-line" role="none">
                         <div class="wk-tr sl-head" role="row">
                           <span class="sl-head__cell" role="rowheader">
                             <button class="sales-container__toggle" type="button" [id]="entry.key + '-toggle'" [attr.aria-expanded]="groupOpen(entry.key)"
                                     [attr.aria-controls]="entry.key + '-parts'" (click)="toggleGroup(entry.key)"
-                                    title="Elk deel heeft een eigen document- en leverstatus.">
-                              <span class="sl-cell">
-                                <b class="sl-name"><app-icon class="sl-chev" name="chevron-down" [size]="12" />{{ customerLabel(entry.rows[0].order.customerId) }}</b>
-                                <span class="sl-sub">{{ salesNumber(entry.rows[0].order) }} · {{ head.sub }}<span class="sl-inhoud-inline"> · {{ entry.summary.pieces | num }} st</span></span>
+                                    [attr.title]="['Elk deel heeft een eigen document- en leverstatus.', head.attention?.text].filter(isText).join('\n')">
+                              <span class="rg-who">
+                                <span class="rg-mark" aria-hidden="true" [style.--mark]="mark.color">{{ mark.initials }}</span>
+                                <span class="rg-who__text">
+                                  <b class="rg-name">{{ customerLabel(customer) }}<app-icon class="sl-chev" name="chevron-down" [size]="13" /></b>
+                                  <span class="rg-sub">{{ salesNumber(entry.rows[0].order) }} · {{ head.sub }}</span>
+                                </span>
                               </span>
-                              <span class="sl-cell" data-hide="sm"><span class="sl-main">{{ entry.summary.pieces | num }} st</span></span>
-                              <span class="sl-cell">
+                              <span class="rg-cell rg-load"><span class="rg-main">{{ entry.summary.pieces | num }} st</span></span>
+                              <span class="rg-cell">
                                 @if (head.status; as status) { <span class="wk-pill" [class]="salesTone(status.cls)"><span class="wk-pill__dot" aria-hidden="true"></span>{{ status.text }}</span> }
+                                @if (head.attention; as attn) { <span class="rg-sub rg-warn">{{ attn.count > 1 ? attn.count + ' acties' : keepEuro(attn.text) }}</span> }
                               </span>
-                              @if (docTab() !== 'OFFERTE') { <span class="sl-cell" aria-hidden="true"></span> }
-                              <span class="sl-cell sl-total"><span>{{ entry.summary.totalEur | eur }}</span></span>
-                              <span class="sl-cell" aria-hidden="true"></span>
-                              @if (head.attention; as attn) {
-                                <span class="sl-attn" [attr.title]="attn.text"><b>{{ attn.count }}</b><span>{{ keepEuro(attn.text) }}</span></span>
-                              }
+                              @if (docTab() !== 'OFFERTE') { <span class="rg-away" aria-hidden="true"></span> }
+                              <span class="rg-cell rg-total"><span>{{ entry.summary.totalEur | eur }}</span></span>
+                              <span aria-hidden="true"></span>
                             </button>
                           </span>
                         </div>
@@ -330,11 +321,19 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
                 }
               }
             </div>
-          </div>
+            <app-order-register-foot [count]="footCount()" [narrowed]="activeFilterCount() > 0" [figures]="footFigures()" (cleared)="clearFilters()" />
+          }
+        </div>
+        @if (panelRow(); as row) {
+          @if (docked()) {
+            <app-sales-list-preview class="rg-side" [desk]="true" [row]="row" [detail]="sideDetails()!" [customer]="customerLabel(row.order.customerId)" [countries]="countries()" (closed)="closePanel()" />
+          } @else {
+            <app-sales-list-preview #drawer class="rg-side rg-side--drawer" [desk]="true" [row]="row" [detail]="sideDetails()!" [customer]="customerLabel(row.order.customerId)" [countries]="countries()" (closed)="closePanel()" />
+          }
         }
       </div>
     } @else {
-      <div class="content sl--phone" [class.register-workspace--compact]="register.settings().compact">
+      <div class="content sl--phone">
         <app-segmented variant="ios" class="sl-tabs" label="Documenten" semantics="tabs" controls="sales-document-results" [options]="phoneTabOptions()"
                        [value]="docTab()" (changed)="switchTab($any($event))" />
         <div class="ios-search sl-isearch">
@@ -532,13 +531,14 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
       }
     </ng-template>
 
-    <!-- A desk row: the customer, then number · kind · day; under a container or split order the number leads. The linked
+    <!-- A desk row: the customer with number · kind · day; under a container or split order the number leads. The linked
          documents sit in the row's tooltip. Drag left for the bin, right for the archive; hold, right-click or ⋯ for a menu. -->
     <ng-template #deskRow let-row let-nested="nested">
-      @let attn = rowAttention(row);
       @let status = statusOf(row);
       @let line = statusLineOf(row);
-      <div class="swipe sl-swipe" role="none" [class.sl-swipe--nested]="nested"
+      @let mark = markOf(row.order.customerId);
+      @let pay = docTab() === 'OFFERTE' ? null : paymentOf(row);
+      <div class="swipe sl-swipe rg-line" role="none" [class.sl-swipe--nested]="nested"
            [animate.leave]="leavingId() === row.order.id ? 'mo-leave' : ''"
            [class.swipe--open]="rowOpenSide(row.order.id) === 'end'"
            [class.swipe--open-start]="rowOpenSide(row.order.id) === 'start'"
@@ -555,7 +555,8 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
             <span>{{ row.order.archivedAt ? 'Terug' : 'Archief' }}</span>
           </button>
         }
-        <a class="wk-tr wk-tr--link swipe__row sl-row" role="row" [routerLink]="['/sales', row.order.id]" [attr.data-turn-anchor]="'/sales/' + row.order.id" [attr.title]="rowTitleOf(row)"
+        <a class="wk-tr wk-tr--link swipe__row rg-row" role="row" [routerLink]="['/sales', row.order.id]" [attr.data-turn-anchor]="'/sales/' + row.order.id"
+           [attr.data-register-row]="row.order.id" [attr.data-tab-name]="customerName(row) + '\n' + salesNumber(row.order)" [attr.aria-selected]="panelRow() ? panelRow() === row : null" [attr.title]="rowTipOf(row)"
            appSalesMenu [appSalesMenuDisabled]="rowsLocked() || deletingOrderId() !== null || archivingOrderId() !== null || containerDeletingId() !== null"
            (salesMenu)="openRowMenu(null, row)" aria-haspopup="menu" aria-describedby="sales-menu-help"
            (pointerdown)="startSwipe($event, row)"
@@ -566,44 +567,49 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
            (dragstart)="$event.preventDefault()"
            (keydown.space)="$event.preventDefault(); showPreview(row)"
            (click)="blockWhenSwiped($event)">
-          <span class="wk-td wk-td--wrap sl-cell" role="cell">
-            <b class="sl-name">{{ nested ? salesNumber(row.order) : customerLabel(row.order.customerId) }}</b>
-            <span class="sl-sub">{{ rowSubOf(row, nested) }}@if (channelCode(row.order.salesChannel) !== 'DIRECT' && !webOrder(row) && !(nested && partner(row.order))) { <span class="sl-tag sl-tag--channel">{{ channelLabel(row.order.salesChannel) }}</span> }<span class="sl-inhoud-inline"> · <ng-container *ngTemplateOutlet="inhoud; context: { $implicit: row }" /></span></span>
+          <span class="rg-who" role="cell">
+            @if (nested) { <span class="rg-mark rg-mark--plain" aria-hidden="true"><app-icon name="document" [size]="15" /></span> }
+            @else { <span class="rg-mark" aria-hidden="true" [style.--mark]="mark.color">{{ mark.initials }}</span> }
+            <span class="rg-who__text">
+              <b class="rg-name">{{ nested ? salesNumber(row.order) : customerLabel(row.order.customerId) }}</b>
+              <span class="rg-sub rg-parts">@for (part of rowSubOf(row, nested).split(' · '); track $index) { <span>{{ $first ? '' : '· ' }}{{ part }}</span> }
+                @if (channelCode(row.order.salesChannel) !== 'DIRECT' && !webOrder(row) && !(nested && partner(row.order))) { <span class="sl-tag sl-tag--channel">{{ channelLabel(row.order.salesChannel) }}</span> }</span>
+            </span>
           </span>
-          <span class="wk-td wk-td--wrap sl-cell" role="cell" data-hide="sm"><ng-container *ngTemplateOutlet="inhoud; context: { $implicit: row }" /></span>
-          <span class="wk-td wk-td--wrap sl-cell" role="cell" [attr.title]="line.rest">
+          <span class="rg-cell rg-load" role="cell"><ng-container *ngTemplateOutlet="inhoud; context: { $implicit: row }" /></span>
+          <span class="rg-cell" role="cell">
             <span class="wk-pill" [class]="salesTone(status.cls)"><span class="wk-pill__dot" aria-hidden="true"></span>{{ status.label }}</span>
-            @if (line.shown; as part) { <span class="sl-sub"><span class="sl-part" [class]="part.cls ? salesTone(part.cls) : ''">{{ part.text }}</span></span> }
+            @if (rowTask(row); as task) { <span class="rg-sub rg-warn">{{ keepEuro(task) }}</span> }
+            @else if (line.shown; as part) { <span class="rg-sub"><span class="sl-part" [class]="part.cls ? salesTone(part.cls) : ''">{{ part.text }}</span></span> }
           </span>
-          @if (docTab() !== 'OFFERTE') {
-            @let pay = paymentOf(row);
-            <span class="wk-td wk-td--wrap sl-cell" role="cell">
+          @if (pay) {
+            <span class="rg-cell rg-away" role="cell">
               @switch (pay.state) {
                 @case ('open') {
-                  <span class="sl-main sl-nw" [class.sl-warn]="pay.overdue">{{ pay.openEur | eur }} open</span>
-                  @if (pay.receivedEur > 0) { <span class="sl-sub sl-nw">{{ pay.receivedEur | eur }} ontvangen</span> }
+                  <span class="rg-main" [class.rg-warn]="pay.overdue">{{ pay.openEur | eur }} open</span>
+                  @if (pay.receivedEur > 0) { <span class="rg-sub">{{ pay.receivedEur | eur }} ontvangen</span> }
                 }
-                @case ('settled') { <span class="sl-main" [class.sl-ok]="pay.receivedEur > 0">{{ pay.receivedEur > 0 ? 'Betaald' : 'Niets open' }}</span> }
-                @case ('concept') { <span class="sl-main sl-muted">—</span> }
-                @case ('credit') { <span class="sl-main sl-credit">{{ creditLine(row) }}</span> }
-                @default { <span class="sl-main sl-muted">—</span> }
+                @case ('settled') { <span class="rg-main" [class.rg-ok]="pay.receivedEur > 0">{{ pay.receivedEur > 0 ? 'betaald' : 'niets open' }}</span> }
+                @case ('credit') { <span class="rg-main sl-credit">{{ creditLine(row) }}</span> }
+                @default { <span class="rg-main rg-quiet">—</span> }
               }
-              @if (row.creditedEur && (pay.state === 'open' || pay.state === 'settled')) { <span class="sl-sub sl-credit sl-nw">{{ row.creditedEur | eur }} gecrediteerd</span> }
+              @if (row.creditedEur && !(pay.state === 'open' && pay.receivedEur > 0) && (pay.state === 'open' || pay.state === 'settled')) { <span class="rg-sub sl-credit">{{ row.creditedEur | eur }} gecrediteerd</span> }
             </span>
           }
-          <span class="wk-td wk-td--num sl-cell sl-total" role="cell"><span [class.so-credit]="creditNoteRow(row)">{{ creditNoteRow(row) ? '− ' : '' }}{{ row.priced.totals.total | eur: (row.fulfillment || partner(row.order) ? 2 : 0) }}</span>@if (row.priced.validation.freightPricingIssue && !creditNoteRow(row)) { <small class="warn-text">excl. vracht</small> }</span>
-          <span class="wk-td sl-actions-cell" role="cell"></span>
-          @if (attn.length) {
-            <span class="sl-attn" [attr.title]="attn.join(' · ')">
-              <b>{{ attn.length }}</b>
-              <span>{{ keepEuro(attn[0]) }}{{ attn.length > 1 ? ' · +' + (attn.length - 1) : '' }}</span>
-            </span>
-          }
+          <span class="rg-cell rg-total" role="cell"><span [class.so-credit]="creditNoteRow(row)">{{ creditNoteRow(row) ? '− ' : '' }}{{ row.priced.totals.total | eur }}</span>@if (row.priced.validation.freightPricingIssue && !creditNoteRow(row)) { <small>excl. vracht</small> }
+            @switch (pay?.state) {
+              @case ('open') { <span class="rg-sub rg-small" [class.rg-warn]="pay!.overdue">{{ pay!.openEur | eur }} open</span> }
+              @case ('settled') { @if (pay!.receivedEur > 0) { <span class="rg-sub rg-small rg-ok">betaald</span> } }
+              @case ('credit') { <span class="rg-sub rg-small sl-credit">{{ creditLine(row) }}</span> }
+            }</span>
+          <span role="cell"></span>
         </a>
-        <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon register-look" type="button" aria-haspopup="dialog"
-                [attr.aria-label]="'Voorvertoning van ' + documentLabelOf(row) + ' ' + salesNumberShort(row.order)" title="Voorvertoning (spatie)" (click)="showPreview(row)"><app-icon name="eye" [size]="16" /></button>
-        <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon sl-more" type="button" aria-haspopup="menu"
-                [attr.aria-label]="'Acties voor ' + documentLabelOf(row) + ' ' + salesNumberShort(row.order)" title="Acties (Shift+F10)" (click)="openRowMenu($event, row)"><app-icon name="more" [size]="16" /></button>
+        <span class="rg-acts">
+          <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon rg-look" type="button"
+                  [attr.aria-label]="documentLabelOf(row) + ' ' + salesNumberShort(row.order) + ' in het zijpaneel tonen'" title="Zijpaneel (spatie)" (click)="showPreview(row)"><app-icon name="eye" [size]="16" /></button>
+          <button class="wk-btn wk-btn--ghost wk-btn--sm wk-btn--icon" type="button" aria-haspopup="menu" [attr.aria-expanded]="rowMenu()?.row === row"
+                  [attr.aria-label]="'Acties voor ' + documentLabelOf(row) + ' ' + salesNumberShort(row.order)" title="Acties (rechtermuisknop)" (click)="openRowMenu($event, row)"><app-icon name="more" [size]="16" /></button>
+        </span>
         @if (canDelete(row)) {
           <button class="swipe__delete" type="button"
                   [disabled]="rowsLocked() || deletingOrderId() !== null || containerDeletingId() !== null"
@@ -698,20 +704,15 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
       </div>
     </ng-template>
 
-    <!-- The Inhoud column; below an 860 px card the same facts fold into the Document sub. -->
+    <!-- The Inhoud column. A credit note says only what it holds: an amount-only note read "0 st · 0 regels · 1 bedrag". -->
     <ng-template #inhoud let-row>
-      @if (creditNoteRow(row)) {
-        <!-- Only what the note holds: an amount-only note read "0 st · 0 regels · 1 bedrag". No margin on a credit note. -->
-        <span class="sl-main">@if (row.priced.lines.length) { {{ row.priced.totals.pieces | num }} st · {{ row.priced.lines.length }} {{ row.priced.lines.length === 1 ? 'regel' : 'regels' }} }@if (row.priced.lines.length && (row.order.extraLines ?? []).length) { · }@if ((row.order.extraLines ?? []).length) { {{ (row.order.extraLines ?? []).length }} {{ (row.order.extraLines ?? []).length === 1 ? 'bedrag' : 'bedragen' }} }</span>
-      } @else if (partner(row.order)) {
-        <span class="sl-main">{{ row.order.extraLines?.[0]?.description || 'Gekoppeld aan de partnercontainer' }}</span>
+      @if (creditNoteRow(row) || partner(row.order)) {
+        <span class="rg-main rg-main--wrap">{{ inhoudText(row, true) || '—' }}</span>
       } @else {
         @let loose = row.order.loadMode === 'LOOSE_CARTONS';
-        @let pallets = shippedPallets(row.priced.totals);
-        <span class="sl-main"><span class="sl-nw">{{ row.priced.totals.pieces | num }} st</span> · <span class="sl-nw">@if (loose) { {{ row.priced.totals.cartons | num }} {{ row.priced.totals.cartons === 1 ? 'doos' : 'dozen' }} } @else { {{ pallets }} {{ loadNoun(row, pallets) }} }</span></span>
-        @if (loose || row.priced.totals.marginPct) {
-          <span class="sl-sub"><span class="sl-isep"> · </span>@if (loose) { <span class="sl-nw">{{ row.priced.totals.cbm | cbm }}</span> }@if (loose && row.priced.totals.marginPct) { · }@if (row.priced.totals.marginPct) { <span class="sl-nw">marge {{ row.priced.totals.marginPct | pct: 0 }}</span> }</span>
-        }
+        @let margin = row.priced.totals.marginPct;
+        <span class="rg-main">{{ inhoudText(row) }}</span>
+        @if (loose || margin) { <span class="rg-sub">@if (loose) { {{ row.priced.totals.cbm | cbm }} }@if (loose && margin) { · }@if (margin) { marge {{ margin | pct: 0 }} }</span> }
       }
     </ng-template>
 
@@ -722,7 +723,7 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
     }
 
     @if (containerMenu(); as menuContainer) {
-      <app-sales-container-menu [container]="menuContainer" [customerName]="customerName(menuContainer.rows[0])"
+      <app-sales-container-menu [container]="menuContainer" [customerName]="customerName(menuContainer.rows[0])" [review]="desktop.active()"
         [facts]="containerHintOf(menuContainer)" [externalBusy]="deletingOrderId() !== null || archivingOrderId() !== null"
         (closed)="containerMenu.set(null)" (busyChange)="containerDeletingId.set($event ? menuContainer.purchaseOrderId : null)"
         (deleted)="containerDeleted($event)" />
@@ -738,6 +739,10 @@ function salesRegisterFilters(value: unknown): SalesRegisterFilters | null {
       <app-order-register-preview [data]="details" [phone]="!desktop.active()" (closed)="preview.set(null)" />
     }
 
+    @if (containerPop(); as menu) {
+      <app-context-menu class="sl-menu" [title]="'Partnercontainer ' + menu.container.purchaseOrderName" [items]="containerMenuItems(menu.container)" [anchor]="menu.anchor"
+                        variant="ios" cancelLabel="Annuleren" (pick)="pickContainerMenu($event, menu.container)" (closed)="containerPop.set(null)" />
+    }
     @if (rowMenu(); as menu) {
       <app-context-menu class="sl-menu" [title]="rowMenuTitle(menu.row)" [items]="rowMenuItems(menu.row)" [anchor]="menu.anchor"
                         variant="ios" cancelLabel="Annuleren" (pick)="pickRowMenu($event, menu.row)" (closed)="rowMenu.set(null)" />
@@ -957,9 +962,11 @@ export class SalesList {
   private readonly selectedOrderId = signal<number | null>(null);
   readonly sideBySide = computed(() => this.canvas.pose() === 'side');
   readonly sideOrder = computed(() => {
-    if (!this.sideBySide()) return null;
-    const visible = this.sections().flatMap(section => section.entries.flatMap(entry => entry.kind === 'DOCUMENT' ? [entry.row] : entry.rows));
-    return visible.find(item => item.order.id === this.selectedOrderId()) ?? visible[0] ?? null;
+    if (!this.sideBySide() && !this.panelOpen()) return null;
+    const rowsOf = (section: SalesSection) => section.entries.flatMap(entry => entry.kind === 'DOCUMENT' ? [entry.row] : entry.rows);
+    const visible = this.sections().flatMap(rowsOf);
+    const first = this.panelOpen() ? this.sections().find(section => !this.folded(section)) : undefined;
+    return visible.find(item => item.order.id === this.selectedOrderId()) ?? (first && rowsOf(first)[0]) ?? visible[0] ?? null;
   });
   readonly sideDetails = computed(() => {
     const row = this.sideOrder();
@@ -973,9 +980,29 @@ export class SalesList {
     this.selectedOrderId.set(row.order.id);
   }
 
+  /** The desk shows a row in the side panel (once more: closes it), the phone in a sheet. */
   showPreview(row: SalesOrderView): void {
-    this.preview.set(this.orderDetails(row));
+    if (!this.desktop.active()) { this.preview.set(this.orderDetails(row)); return; }
+    if (this.panelRow() === row) { this.closePanel(); return; }
+    this.selectOrder(row.order.id);
+    this.showPanel(true);
   }
+
+  private selectOrder(id: number): void {
+    this.openRow.set(null);
+    this.selectedOrderId.set(id);
+  }
+
+  /* ---- the desk's side panel (order-register.ts: rowsFillPanel) */
+  private readonly drawer = viewChild('drawer', { read: ElementRef<HTMLElement> });
+  private readonly pageWidth = elementWidth(() => this.host.nativeElement);
+  readonly docked = computed(() => this.pageWidth() >= REGISTER_DOCK_MIN_PX);
+  /** Beside a wide sidebar the title, four tabs, the search and Nieuw do not fit on one row. */
+  readonly twoRows = computed(() => this.desktop.active() && this.pageWidth() > 0 && this.pageWidth() < REGISTER_ONE_ROW_MIN_PX);
+  readonly panelOpen = computed(() => this.desktop.active() && this.register.panelOpen(this.docked()));
+  readonly panelRow = computed(() => this.panelOpen() ? this.sideOrder() : null);
+  showPanel(open: boolean): void { this.register.setPanel(open, this.docked()); }
+  closePanel(): void { this.showPanel(false); }
 
   private orderDetails(row: SalesOrderView): RegisterPreview | null {
     const state = this.statusLineOf(row);
@@ -984,15 +1011,19 @@ export class SalesList {
     const paymentDetails = this.phoneMoneyFacts(row);
     if (payment.state === 'open' && !roundedAway(payment.openEur)) paymentDetails.unshift(new EurPipe().transform(payment.openEur) + ' open');
     if (payment.state === 'credit') paymentDetails.unshift(this.creditLine(row));
+    /* On the desk the pill in the head says the status, and no line repeats another. */
+    const desk = this.desktop.active();
+    const standing = [desk ? null : statusOf(row).label, state.shown?.text, state.rest].filter(this.isText);
+    const paid = desk ? paymentDetails.filter((text) => !standing.includes(text)) : paymentDetails;
     return {
       title: this.rowMenuTitle(row),
       subtitle: this.rowTitleOf(row),
       route: ['/sales', row.order.id],
       facts: [
-        { label: 'Status', value: [statusOf(row).label, state.shown?.text, state.rest].filter(Boolean).join(' · ') },
-        { label: 'Inhoud', value: this.inhoudText(row, true) || '—' },
+        ...(standing.length ? [{ label: 'Status', value: wholeParts(standing.join(' · ')) }] : []),
+        { label: 'Inhoud', value: wholeParts(this.inhoudText(row, true)) || '—' },
         { label: 'Totaal excl. btw', value: (this.creditNoteRow(row) ? '− ' : '') + total },
-        ...(paymentDetails.length ? [{ label: 'Betaling', value: paymentDetails.join(' · ') }] : []),
+        ...(paid.length ? [{ label: 'Betaling', value: wholeParts(paid.join(' · ')) }] : []),
       ],
       attention: this.rowAttention(row),
     };
@@ -1034,6 +1065,8 @@ export class SalesList {
   private readonly route = inject(ActivatedRoute);
   private readonly ui = inject(Ui);
   private readonly work = inject(WorkQueue);
+  private readonly workspace = inject(Workspace);
+  private readonly auth = inject(Auth);
   readonly desktop = inject(DesktopViewport);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly searchField = viewChild<ElementRef<HTMLInputElement>>('searchField');
@@ -1095,7 +1128,10 @@ export class SalesList {
   readonly swipeOffset = signal(0);
   readonly deletingOrderId = signal<number | null>(null);
   readonly archivingOrderId = signal<number | null>(null);
+  /** The sheet of a partner container: its actions on the phone, only the deletion on the desk. */
   readonly containerMenu = signal<SalesContainerGroup | null>(null);
+  /** The desk menu of a partner container, at the pointer like the row menu. */
+  readonly containerPop = signal<{ container: SalesContainerGroup; anchor: MenuPoint | null } | null>(null);
   readonly containerDeletingId = signal<number | null>(null);
   private loadVersion = 0;
   /** The row whose menu is open (⋯, a long press, a right-click or Shift+F10), and where it opens on a desk. */
@@ -1133,9 +1169,15 @@ export class SalesList {
     this.rememberNavigation();
   }
 
+  /** What the list shows beside its address, for the browser history and its tab (WorkspaceTabs); never in storage. */
+  tabState(): Record<string, unknown> {
+    return { salesList: { owner: this.auth.username(), search: this.query(), customer: this.customerFilter(), attention: this.attentionOnly(),
+      website: this.websiteOnly(), id: this.selectedOrderId() } };
+  }
+
   /** The tab and its address filters; scope is no longer written (the Partners tab replaced it). */
   private rememberNavigation(): void {
-    void this.router.navigate([], { relativeTo: this.route, queryParams: { scope: null, tab: this.docTab(), payment: this.outstandingOnly() ? 'open' : null, docs: this.docTab() === 'FACTUUR' && this.docsFilter() !== 'all' ? this.docsFilter() : null }, queryParamsHandling: 'merge', replaceUrl: true });
+    void this.router.navigate([], { relativeTo: this.route, state: this.desktop.active() ? this.tabState() : undefined, queryParams: { scope: null, tab: this.docTab(), payment: this.outstandingOnly() ? 'open' : null, docs: this.docTab() === 'FACTUUR' && this.docsFilter() !== 'all' ? this.docsFilter() : null }, queryParamsHandling: 'merge', replaceUrl: true });
   }
 
   /** Per tab: its documents; on Partners its containers (and loose documents), the rows that tab shows. */
@@ -1228,8 +1270,26 @@ export class SalesList {
   readonly newCustomer = signal<Customer>(blankCustomer('BE'));
 
   constructor() {
+    drawerUnderHeader(this.drawer);
+    rowsFillPanel({
+      open: () => this.panelOpen(), show: (id) => this.selectOrder(id),
+      openDocument: (id) => void this.router.navigate(['/sales', id]),
+    });
     const query = this.route.snapshot.queryParamMap;
     this.readAddress(query);
+    /* The search and filters that are not in the address: Terug from an order, or its tab, shows the list as he left it. */
+    const kept = history.state?.salesList;
+    if (kept && !query.has('q') && kept.owner === this.auth.username()) {
+      this.query.set(kept.search);
+      this.customerFilter.set(kept.customer);
+      this.attentionOnly.set(kept.attention);
+      this.websiteOnly.set(kept.website);
+      this.selectedOrderId.set(kept.id);
+    }
+    effect(() => {
+      const state = this.tabState();
+      if (this.desktop.active() && this.router.url.startsWith('/sales')) history.replaceState({ ...history.state, ...state }, '');
+    });
     /* A query-only navigation reuses this list. The native host's open of /sales?… onto it (a search hand-off, the Vandaag
        widget's Facturen › Openstaand, the root of 'Nieuwe order'; host-bridge-impl marks it nav 'replace') reads the
        address again, on a list as a fresh open shows it, before the page goes out again. The web's own query changes
@@ -1298,7 +1358,10 @@ export class SalesList {
       const docs = query.get('docs');
       if (docs === 'f' || docs === 'cn') { this.docTab.set('FACTUUR'); this.docsFilter.set(docs); }
     }
-    if (query.has('q')) void this.router.navigate([], { relativeTo: this.route, queryParams: { q: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    if (query.has('q')) {
+      void this.router.navigate([], { relativeTo: this.route, state: this.desktop.active() ? this.tabState() : undefined,
+        queryParams: { q: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    }
   }
 
   async load(): Promise<void> {
@@ -1478,6 +1541,8 @@ export class SalesList {
         name: entry.kind === 'PARTNER_CONTAINER' ? entry.purchaseOrderName : this.customerLabel(row.order.customerId),
         date: row.order.orderDate ?? '',
         amount: entry.kind === 'DOCUMENT' ? (this.creditNoteRow(row) ? -1 : 1) * row.priced.totals.total : entry.summary.totalEur,
+        due: entry.kind === 'DOCUMENT' ? this.paymentOf(row).openEur : entry.kind === 'PARTNER_CONTAINER' ? entry.summary.remainingEur
+          : entry.rows.reduce((sum, item) => sum + this.paymentOf(item).openEur, 0),
       };
     });
   }
@@ -1695,6 +1760,7 @@ export class SalesList {
     if (this.containerDeletingId() !== null) return;
     if (this.pointerSwipe) { this.releaseSwipePointer(this.pointerSwipe); this.resetPointerSwipe(); }
     this.containerMenu.set(null);
+    this.containerPop.set(null);
     this.openRow.set(null);
     this.rowMenu.set({ row, anchor: this.menuAnchor(event) });
   }
@@ -1712,7 +1778,7 @@ export class SalesList {
     const pointer = this.lastPointer;
     if (pointer && Date.now() - pointer.at < 1500) return { x: pointer.x, y: pointer.y };
     const focused = this.host.nativeElement.ownerDocument.activeElement;
-    if (focused instanceof HTMLElement && focused.classList.contains('sl-row')) {
+    if (focused instanceof HTMLElement && focused.matches('.rg-row, .sales-container__toggle')) {
       const rect = focused.getBoundingClientRect();
       return { x: rect.left + 24, y: rect.bottom };
     }
@@ -1727,7 +1793,27 @@ export class SalesList {
     if (this.rowsLocked() || this.containerDeletingId() !== null || this.deletingOrderId() !== null
       || this.archivingOrderId() !== null || this.ui.confirmRequest() !== null) return;
     this.rowMenu.set(null); this.openRow.set(null);
-    this.containerMenu.set(container);
+    if (this.desktop.active()) this.containerPop.set({ container, anchor: this.menuAnchor(event) });
+    else this.containerMenu.set(container);
+  }
+
+  containerMenuItems(container: SalesContainerGroup): ContextMenuItem[] {
+    return [
+      { id: 'toggle', label: this.groupOpen(container.key) ? 'Facturen verbergen' : 'Facturen tonen', iconName: 'receipt' },
+      { id: 'open', label: 'Container openen', iconName: 'chevron-right', hint: 'Inkooporder en alle voorschotfacturen' },
+      { id: 'tab', label: 'Openen in nieuw tabblad', iconName: 'external' },
+      { id: 'delete', label: 'Container verwijderen…', iconName: 'trash', hint: 'Eerst zie je wat er mee verdwijnt', danger: true, divider: true,
+        disabled: this.deletingOrderId() !== null || this.archivingOrderId() !== null },
+    ];
+  }
+
+  pickContainerMenu(item: ContextMenuItem, container: SalesContainerGroup): void {
+    this.containerPop.set(null);
+    const id = container.purchaseOrderId;
+    if (item.id === 'toggle') this.toggleGroup(container.key);
+    else if (item.id === 'open') void this.router.navigate(['/purchasing', id], { queryParams: { section: 'payments' } });
+    else if (item.id === 'tab') this.workspace.openTab(`/purchasing/${id}?section=payments`, `${container.purchaseOrderName}\n${container.purchaseOrderNumber ?? ''}`);
+    else if (item.id === 'delete') this.containerMenu.set(container);
   }
 
   async containerDeleted(result: PartnerContainerDeletionResult): Promise<void> {
@@ -1992,12 +2078,6 @@ export class SalesList {
     return new Set((['OFFERTE', 'FACTUUR', 'PARTNER', 'ARCHIEF'] as const).filter((tab) => byDocument[tab].some((row) => ids.has(row.order.id))));
   });
 
-  /** The live documents (Offertes, Facturen, Partners); the per-tab counts stand on the tabs. */
-  readonly deskSubtitle = computed(() => {
-    if (!this.ready()) return NOT_KNOWN_YET;
-    const byDocument = this.rowsByDocument();
-    return countText(byDocument.OFFERTE.length + byDocument.FACTUUR.length + byDocument.PARTNER.length, 'document', 'documenten');
-  });
   /** The phone's large-title caption: the tab's count, on Facturen and Partners what is open; narrowed, what shows of how many. */
   readonly phoneCaption = computed(() => {
     if (!this.ready()) return NOT_KNOWN_YET;
@@ -2041,46 +2121,92 @@ export class SalesList {
   /** What the shown documents still hold, on Facturen and Partners with the archive's open ones: the phone caption. */
   readonly shownMoney = computed(() => listMoney(this.moneyRows(), invoiceReceivable, todayIso()));
 
-  /** The tab's summary: tiles on the desk, the filtering ones as chips on the phone. Only once the list is known. */
+  /** The tab's quick filters, on the desk's bar and as chips on the phone. Only once the list is known. */
   readonly tiles = computed<SalesTile[]>(() => {
-    if (!this.ready()) return [];
-    const tab = this.docTab();
-    const tiles: SalesTile[] = [];
-    const attention = (): void => {
-      const count = this.actionCount();
-      if (count > 0 || this.attentionOnly()) {
-        tiles.push({ id: 'ATTENTION', label: 'Actie vereist', value: String(count), sub: null, warn: count > 0, on: this.attentionOnly(), hint: 'Toon alleen wat op ons wacht' });
-      }
-    };
-    if (tab === 'OFFERTE') {
-      attention();
-      const website = this.searched().filter((row) => this.inWebsiteQueue(row)).length;
-      if (website > 0 || this.websiteOnly()) {
-        tiles.push({ id: 'WEBSITE', label: 'Website', value: String(website), sub: null, warn: false, on: this.websiteOnly(),
-          hint: 'Websiteaanvragen en bestellingen die nog niet in verwerking zijn' });
-      }
-      tiles.push({ id: 'VALUE', label: 'Waarde', value: wholeEuro(listMoney(this.searched(), invoiceReceivable, todayIso()).offerEur), sub: 'excl. btw',
-        warn: false, on: null, hint: 'Lopende offertes die nog niet gefactureerd zijn' });
-    } else if (tab === 'FACTUUR') {
+    const tab = this.docTab(), tiles: SalesTile[] = [];
+    if (!this.ready() || tab === 'PARTNER' || tab === 'ARCHIEF') return tiles;
+    if (tab === 'FACTUUR') {
       const money = listMoney(this.openBase(), invoiceReceivable, todayIso());
-      tiles.push({ id: 'OUTSTANDING', label: 'Nog te ontvangen', value: wholeEuro(money.openEur),
-        sub: money.overdueEur > 0 ? `${wholeEuro(money.overdueEur)} vervallen` : null, warn: money.overdueEur > 0, on: this.outstandingOnly(),
-        hint: 'Incl. btw; ook openstaande facturen en creditnota’s in het archief' });
-      attention();
-      if (money.tegoedEur > 0) tiles.push({ id: 'TEGOED', label: 'Tegoeden', value: wholeEuro(money.tegoedEur), sub: null, warn: false, on: null, hint: 'Open tegoed op creditnota’s, incl. btw' });
-    } else if (tab === 'PARTNER') {
-      const money = listMoney(this.openBase(), invoiceReceivable, todayIso());
-      const received = this.searched().filter((row) => !isCreditNote(row.order) && row.order.status !== 'CONCEPT'
-        && !['GEANNULEERD', 'AFGEWEZEN', 'VERLOPEN'].includes(row.order.status) && (row.order.docType ?? 'OFFERTE') !== 'OFFERTE')
-        .reduce((sum, row) => sum + Math.round(invoiceReceivable(row).receivedEur * 100), 0) / 100;
-      tiles.push({ id: 'P_OPEN', label: 'Open', value: wholeEuro(money.openEur), sub: money.overdueEur > 0 ? `${wholeEuro(money.overdueEur)} vervallen` : null,
-        warn: money.overdueEur > 0, on: null, hint: 'Nog te ontvangen op partnerfacturen, incl. btw' });
-      tiles.push({ id: 'P_RECEIVED', label: 'Ontvangen', value: wholeEuro(received), sub: null, warn: false, on: null, hint: 'Ontvangen op de partnerfacturen in deze lijst, incl. btw' });
+      if (money.openEur > 0 || this.outstandingOnly()) {
+        tiles.push({ id: 'OUTSTANDING', label: 'Nog te ontvangen', value: wholeEuro(money.openEur), warn: money.overdueEur > 0, on: this.outstandingOnly(),
+          hint: 'Incl. btw; ook openstaande facturen en creditnota’s in het archief' });
+      }
+    }
+    const count = this.actionCount();
+    if (count > 0 || this.attentionOnly()) {
+      tiles.push({ id: 'ATTENTION', label: 'Actie vereist', value: String(count), warn: count > 0, on: this.attentionOnly(), hint: 'Toon alleen wat op ons wacht' });
+    }
+    const website = this.searched().filter((row) => this.inWebsiteQueue(row)).length;
+    if (tab === 'OFFERTE' && (website > 0 || this.websiteOnly())) {
+      tiles.push({ id: 'WEBSITE', label: 'Website', value: String(website), warn: false, on: this.websiteOnly(),
+        hint: 'Websiteaanvragen en bestellingen die nog niet in verwerking zijn' });
     }
     return tiles;
   });
-  /** The phone's quick chips: the filtering tiles, two at most; 'Nog te ontvangen € 0' only once it is on. */
-  readonly phoneChips = computed(() => this.tiles().filter((tile) => tile.on === true || (tile.on === false && tile.value !== wholeEuro(0))).slice(0, 2));
+  /** The phone has room for two. */
+  readonly phoneChips = computed(() => this.tiles().slice(0, 2));
+  /** The desk bar: Alles and the quick filters (Partners and Archief have none). */
+  readonly views = computed<RegisterView[]>(() => {
+    if (!this.ready()) return [{ id: 'ALL', label: 'Alles', value: null, on: true }];
+    const documents = this.inTab(false), all = this.ofDocs(documents).filter(this.narrowing(documents, false));
+    const count = this.docTab() === 'PARTNER' ? groupSalesInvoices(all).length : all.length;
+    return [{ id: 'ALL', label: 'Alles', value: String(count), on: !this.tiles().some((tile) => tile.on) }, ...this.tiles()];
+  });
+  pickView(id: string): void {
+    const on = this.views().find((view) => view.on)?.id;
+    if (id !== 'ALL') this.pickTile(id as TileId);
+    else if (on && on !== 'ALL') this.pickTile(on as TileId);
+  }
+  /** The line under the rows: how many show, and the tiles nobody presses. */
+  readonly footCount = computed(() => {
+    const tab = this.docTab(), containers = tab === 'PARTNER';
+    const shown = containers ? this.sections().reduce((sum, section) => sum + section.entries.length, 0) : this.rows().length;
+    const all = containers ? this.documentCounts().PARTNER : this.pile().length;
+    const [one, more] = containers ? ['partnerdocument', 'partnerdocumenten'] : tab === 'OFFERTE' ? ['offerte', 'offertes']
+      : tab === 'ARCHIEF' ? ['document', 'documenten'] : this.docsFilter() === 'cn' ? ['creditnota', 'creditnota’s'] : ['factuur', 'facturen'];
+    return shown === all ? countText(all, one, more) : `${shown} van ${countText(all, one, more)}`;
+  });
+  /** Facturen: what of Nog te ontvangen stands on another tab, so the two amounts add up. */
+  private readonly openElsewhere = computed<{ label: string; eur: number } | null>(() => {
+    if (this.docTab() !== 'FACTUUR' || this.outstandingOnly() || this.attentionOnly()) return null;
+    const shown = new Set(this.rows()), away = this.openBase().filter((row) => !shown.has(row) && invoiceReceivable(row).remainingEur > 0);
+    const eur = listMoney(away, invoiceReceivable, todayIso()).openEur;
+    const places = [away.some((row) => !row.order.archivedAt) ? 'bij partners' : '', away.some((row) => row.order.archivedAt) ? 'in archief' : ''];
+    return eur > 0 ? { label: 'Open ' + places.filter(Boolean).join(' en '), eur } : null;
+  });
+  /** What the shown rows come to. */
+  readonly footFigures = computed<RegisterFigure[]>(() => {
+    const tab = this.docTab(), rows = this.rows(), money = listMoney(rows, invoiceReceivable, todayIso());
+    const received = tab !== 'PARTNER' ? 0 : rows.filter((row) => row.order.docType === 'FACTUUR' && !['CONCEPT', 'GEANNULEERD', 'AFGEWEZEN', 'VERLOPEN'].includes(row.order.status))
+      .reduce((sum, row) => sum + Math.round(invoiceReceivable(row).receivedEur * 100), 0) / 100;
+    const figures: [label: string, eur: number, hint: string][] = tab === 'ARCHIEF' ? [] : tab === 'OFFERTE'
+      ? [['Waarde', money.offerEur, 'Excl. btw: de lopende offertes die nog niet gefactureerd zijn']]
+      : [['Ontvangen', received, 'Incl. btw'], ['Open', money.openEur, 'Nog te ontvangen, incl. btw'], ['Vervallen', money.overdueEur, 'Voorbij de vervaldag, incl. btw'],
+        ['Tegoeden', money.tegoedEur, 'Open tegoed op creditnota’s, incl. btw']];
+    const elsewhere = this.openElsewhere();
+    if (elsewhere) figures.push([elsewhere.label, elsewhere.eur, 'Incl. btw; samen met Open is dit Nog te ontvangen']);
+    return figures.filter(([, eur]) => eur > 0).map(([label, eur, hint]) => ({ label, value: wholeEuro(eur), hint, warn: label === 'Vervallen' }));
+  });
+
+  /** A customer's mark in the row; a row without a customer keeps the question mark. */
+  markOf(customerId: number | null): PartyMark { return partyMark(customerId ?? 0, customerId == null ? '' : this.customerLabel(customerId)); }
+  /** What waits on us, unless the head of the queue or the Betaling cell already says it. */
+  rowTask(row: SalesOrderView): string | null {
+    const said = this.paymentOf(row).overdue ? ['Vervallen', 'Betaling opvolgen'] : [];
+    const tasks = this.rowAttention(row).filter((task) => !said.includes(task) && task !== this.sharedAction());
+    return tasks.length ? tasks[0] + (tasks.length > 1 ? ` +${tasks.length - 1}` : '') : null;
+  }
+  /** The desk row's tooltip: the document with its links, its status in full and everything that waits on us. */
+  rowTipOf(row: SalesOrderView): string {
+    const { shown, rest } = this.statusLineOf(row);
+    return [this.rowTitleOf(row), [shown?.text, rest].filter(Boolean).join(' · '), ...this.rowAttention(row).map(keepEuro)].filter(Boolean).join('\n');
+  }
+  /** A section's sum stands under Betaling when it is money to come or to give back, else under Totaal. */
+  moneyIsDue(section: SalesSection): boolean {
+    return this.docTab() !== 'OFFERTE' && / (open|tegoed)$/.test(section.money?.text ?? '');
+  }
+  readonly isText = (value: string | null | undefined): value is string => !!value;
+
   /** A tile's filter on or off; Actie vereist and Website exclude each other. */
   pickTile(id: TileId): void {
     if (id === 'ATTENTION') { this.attentionOnly.set(!this.attentionOnly()); this.websiteOnly.set(false); }
@@ -2197,12 +2323,13 @@ export class SalesList {
     const order = row.order;
     const credit = isCreditNote(order);
     const total = `${credit ? '− ' : ''}${new EurPipe().transform(row.priced.totals.total, row.fulfillment || this.partner(order) ? 2 : 0)}`;
-    /* The phone row has no Inhoud and no Betaling column: there the hint also carries the m³, the margin and the money facts. */
-    const facts = this.desktop.active() ? [this.inhoudText(row)] : [this.inhoudText(row, true), ...this.phoneMoneyFacts(row)];
-    const items: ContextMenuItem[] = [{ id: 'open', label: 'Openen', iconName: 'chevron-right',
-      hint: [this.customerName(row), statusOf(row).label, total, ...facts].filter(Boolean).join(' · ') }];
+    /* The phone row has no Inhoud and no Betaling column: there the hint carries what the row leaves out. A desk row says it all. */
+    const items: ContextMenuItem[] = [{ id: 'open', label: 'Openen', iconName: 'chevron-right', hint: this.desktop.active() ? undefined
+      : [this.customerName(row), statusOf(row).label, total, this.inhoudText(row, true), ...this.phoneMoneyFacts(row)].filter(Boolean).join(' · ') }];
     const tasks = this.desktop.active() ? 0 : this.rowAttention(row).length;
-    items.push({ id: 'preview', label: 'Voorvertoning', iconName: 'eye', hint: tasks > 1 ? 'Bekijk alle ' + tasks + ' acties' : undefined });
+    if (this.desktop.active()) items.push({ id: 'tab', label: 'Openen in nieuw tabblad', iconName: 'external' });
+    items.push({ id: 'preview', label: this.desktop.active() ? 'In het zijpaneel tonen' : 'Voorvertoning', iconName: 'eye',
+      hint: tasks > 1 ? 'Bekijk alle ' + tasks + ' acties' : undefined });
     if (order.sourceQuoteId && row.sourceQuoteNumber) items.push({ id: 'quote', label: `Naar offerte ${row.sourceQuoteNumber}`, iconName: 'document' });
     if (row.invoicedAsId && row.invoicedAs) items.push({ id: 'invoice', label: `Naar factuur ${row.invoicedAs}`, iconName: 'receipt' });
     if (credit && row.creditedInvoiceId && row.creditedInvoiceNumber) {
@@ -2230,6 +2357,7 @@ export class SalesList {
     const target = item.id === 'open' ? row.order.id : item.id === 'quote' ? row.order.sourceQuoteId
       : item.id === 'invoice' ? row.invoicedAsId : item.id === 'credited' ? row.creditedInvoiceId : null;
     if (target != null) void this.router.navigate(['/sales', target]);
+    else if (item.id === 'tab') this.workspace.openTab(`/sales/${row.order.id}`, `${this.customerName(row)}\n${salesNumber(row.order)}`);
     else if (item.id === 'preview') this.showPreview(row);
     else if (item.id === 'split') this.openSplit(row);
     else if (item.id === 'archive') void this.toggleArchive(row);
@@ -2240,7 +2368,7 @@ export class SalesList {
    * The Inhoud column in a few words, for the Openen hint. Full on the phone, which has no Inhoud column: the m³ and the
    * margin too (never on a credit note or a partner document), a credit note's parts, a partner document's line.
    */
-  private inhoudText(row: SalesOrderView, full = false): string {
+  inhoudText(row: SalesOrderView, full = false): string {
     const num = (value: number): string => new NumPipe().transform(value);
     const totals = row.priced.totals;
     if (isCreditNote(row.order)) {
@@ -2311,7 +2439,7 @@ export class SalesList {
 
   @HostListener('document:keydown', ['$event'])
   onListKey(event: KeyboardEvent): void {
-    if (!this.desktop.active() || event.metaKey || event.ctrlKey || event.altKey) return;
+    if (!this.desktop.active() || event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
     const context = keyContext(event, this.host.nativeElement);
     if (context.typing || context.overlayOpen || !context.inScope) return;
     if (event.key === '/') {
@@ -2320,14 +2448,11 @@ export class SalesList {
     } else if ((event.key === 'n' || event.key === 'N') && !event.shiftKey) {
       event.preventDefault();
       this.startNew();
-    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      const rows = [...this.host.nativeElement.querySelectorAll<HTMLElement>('.sl-row')];
-      if (!rows.length) return;
+    } else if (event.key === 'Escape' && this.panelRow()) {
       event.preventDefault();
-      const index = rows.indexOf(this.host.nativeElement.ownerDocument.activeElement as HTMLElement);
-      const next = index < 0 ? (event.key === 'ArrowDown' ? 0 : rows.length - 1)
-        : Math.min(rows.length - 1, Math.max(0, index + (event.key === 'ArrowDown' ? 1 : -1)));
-      rows[next].focus();
+      this.closePanel();
+    } else {
+      walkRows(event, this.host.nativeElement);
     }
   }
 }

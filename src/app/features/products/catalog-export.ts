@@ -711,7 +711,7 @@ const COMPACT_PREVIEW_COPY: Record<LanguageCode, {
     .catalog-action__buttons .btn { min-height: 48px; padding-inline: 22px; border-radius: 14px; font-size: 14px; white-space: nowrap; }
     @container catalog-page (min-width: 860px) {
       .catalog-workspace { grid-template-columns: minmax(300px, .85fr) minmax(430px, 1.15fr); gap: 24px; align-items: start; }
-      .studio-preview { position: sticky; top: 88px; padding: 24px; }
+      .studio-preview { position: sticky; top: calc(var(--appbar-h) + 36px); padding: 24px; }
       .cover-stage { padding: 30px 26px 26px; }
       .studio-section { padding: 24px; }
     }

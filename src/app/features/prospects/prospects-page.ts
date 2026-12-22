@@ -74,7 +74,7 @@ const blankActivity = (): ActivityDraft => ({ channel: 'NOTE', type: 'NOTE', sta
           } @else {
             <div class="prospect-list">
               @for (item of items(); track item.id) {
-                <button class="prospect-row" [class.prospect-row--active]="selectedId() === item.id" type="button" (click)="select(item.id)" [attr.aria-current]="selectedId() === item.id ? 'true' : null">
+                <button class="prospect-row" [class.prospect-row--active]="selectedId() === item.id" type="button" [attr.data-tab-url]="'/prospects/' + item.id" [attr.data-tab-name]="item.businessName" (click)="select(item.id)" [attr.aria-current]="selectedId() === item.id ? 'true' : null">
                   <span class="prospect-avatar" aria-hidden="true">{{ item.businessName.slice(0, 1).toUpperCase() }}</span>
                   <span class="prospect-row-copy"><strong>{{ item.businessName }}</strong><span>{{ countryLabel(item.countryCode) }} · {{ item.language || 'Taal onbekend' }}</span>
                     <small>{{ item.email || (item.instagramHandle ? '@' + item.instagramHandle : 'Nog geen contactadres') }}</small></span>

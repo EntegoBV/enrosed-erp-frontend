@@ -11,6 +11,7 @@ dialog::backdrop { background: #2207124d; backdrop-filter: blur(5px); }
 .finder { display: flex; flex-direction: column; max-height: 79dvh; }
 header, footer, .result, .go, .scope { display: flex; align-items: center; }
 header { padding: 14px 16px 10px 22px; gap: 14px; color: var(--muted); }
+input::-webkit-search-cancel-button { display: none; }
 input { flex: 1; min-width: 0; height: 38px; border: 0; background: none; outline: 0; font-size: 17px; color: var(--ink); }
 button { border: 0; color: inherit; background: none; cursor: pointer; border-radius: 10px; }
 .dismiss, .pin, .glyph { display: grid; place-items: center; width: 36px; height: 36px; flex: none; }

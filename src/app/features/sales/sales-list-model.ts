@@ -314,7 +314,7 @@ export interface StatusFacts {
 
 /**
  * The status line: 'geldig tot' on a sent offer, 'vervalt' on an issued
- * invoice with money open (danger once past), the website facts, the
+ * invoice with money open ('verviel', in danger, once past), the website facts, the
  * delivery and what is not available.
  */
 export function statusParts(facts: StatusFacts): LinePart[] {
@@ -327,7 +327,7 @@ export function statusParts(facts: StatusFacts): LinePart[] {
   }
   const due = day(order.invoiceDueDate);
   if (type === 'FACTUUR' && due && facts.remainingEur > 0 && ['VERZONDEN', 'UITGEREIKT', 'BEKEKEN'].includes(order.status)) {
-    parts.push({ text: `vervalt ${due}`, cls: facts.overdue ? 'danger' : '' });
+    parts.push({ text: `${facts.overdue ? 'verviel' : 'vervalt'} ${due}`, cls: facts.overdue ? 'danger' : '' });
   }
   if (facts.webOrder) {
     parts.push({ text: 'Websitebestelling', cls: '' });

@@ -182,7 +182,7 @@ body:has(.ios-page){background:var(--ios-bg)}
 .wk-kv{display:grid;margin:0}.wk-kv>div{display:grid;grid-template-columns:120px minmax(0,1fr);gap:10px;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}.wk-kv>div:last-child{border-bottom:0}
 .wk-kv dt{color:var(--muted)}.wk-kv dd{min-width:0;margin:0;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 /* notices, strip, status bar */
-.wk-banner{display:flex;align-items:center;gap:10px;min-height:40px;padding:8px 20px;border:solid color-mix(in srgb,var(--blue) 26%,var(--surface));border-width:0 0 1px;background:var(--blue-soft);color:var(--ink-2);font-size:13px}
+.wk-banner{display:flex;align-items:center;gap:10px;min-height:40px;padding:8px 20px;border:solid light-dark(#cfe2ee,color-mix(in srgb,var(--blue) 26%,var(--surface)));border-width:0 0 1px;background:var(--blue-soft);color:var(--ink-2);font-size:13px}
 .wk-banner>app-icon{flex:none;color:var(--blue)}.wk-banner__text{flex:1;min-width:0}.wk-banner__actions{display:flex;flex:none;gap:6px}
 .wk-banner--warn{border-color:color-mix(in srgb,var(--warn) 26%,var(--surface));background:var(--warn-soft);color:var(--warn)}.wk-banner--warn>app-icon{color:var(--warn)}
 .wk-banner--danger{border-color:color-mix(in srgb,var(--danger) 26%,var(--surface));background:var(--danger-soft);color:var(--danger)}.wk-banner--danger>app-icon{color:var(--danger)}

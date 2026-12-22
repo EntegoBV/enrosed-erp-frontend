@@ -112,22 +112,6 @@
     animation: dk-menu-in var(--dk-fast) var(--dk-ease);
   }
 
-  /* "Bewaarde filters" on Verkoop and Inkoop (shared/order-register.ts): a native <details>; the kit closes it on a
-     press outside and on Escape (desk-menus.ts). */
-  .shell .register-tools__saved-actions {
-    @include menu-panel;
-    padding: 5px;
-    animation: dk-menu-in var(--dk-fast) var(--dk-ease);
-    & button {
-      min-height: 28px;
-      padding: 4px 8px;
-      border-radius: var(--dk-r-sm);
-      font-size: 13px;
-      transition: background-color var(--dk-fast) linear;
-    }
-    & button:hover:not(:disabled), & button:focus-visible { background: var(--dk-select); outline: none; }
-  }
-
   /* The customer picker's panel (shared/customer-picker.ts, a <dialog> on the desk). Its two-line rows and their one
      highlight (the keyboard's row, which the mouse takes over) stay as the picker draws them. */
   .customer-popover {

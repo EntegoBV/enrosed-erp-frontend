@@ -34,6 +34,9 @@ export function containerName(po: ContainerNameSource | null | undefined, fallba
   return id != null ? `Inkoop #${id}` : 'Inkooporder';
 }
 
+/** The order's tab above the page (core/platform/workspace.ts): its name, and the PO number for when two containers share one. */
+export function containerTab(po: ContainerNameSource): string { return `${containerName(po)}\n${text(po.number)}`; }
+
 /** The PO number as small print next to a name: only when it says something the name does not. */
 export function containerNumberHint(name: string | null | undefined, number: string | null | undefined): string | null {
   const shown = text(number);

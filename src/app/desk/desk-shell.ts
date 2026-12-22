@@ -1,16 +1,13 @@
 import { deskOn, onDeskChange } from './desk-screen';
 
 /**
- * Desk kit: the shell around the pages (styles/desk/_shell.scss holds the look). Delegated listeners on the document;
- * each asks deskOn() when its event arrives.
- * - The recent strip above the page: a middle click on a previous page closes it, by pressing the page's own x, as a
- *   middle click closes a tab in a desktop application. Without this the browser opened that page in a new tab.
+ * Desk kit: the shell around the pages (styles/desk/_shell.scss holds the look). What it measures is asked again of
+ * deskOn() each time.
  * - The page card's edges, for the fixed action bar (catalogue export, stock count): `--dk-main-l` and `--dk-main-r` on
  *   <html>, kept up to date while the sidebar is dragged, folded or the window changes.
  * - Toasts never cover a dialog's buttons: while a dialog would be under the stack, the stack goes to the left of the
  *   window when the dialog leaves room there, else just above the dialog's foot.
  */
-const STRIP_PAGE = '.workspace-strip__link';
 const SHEET = '.overlay > .sheet';
 /** The toasts' distance from the window's edges on the desk (styles.scss, the desk rule of .toasts). */
 const TOAST_EDGE = 20;
@@ -24,23 +21,6 @@ export function installDeskShell(doc: Document): () => void {
   if (!view) return () => {};
   const root = doc.documentElement;
   const undo: Array<() => void> = [];
-  const listen = <K extends keyof DocumentEventMap>(type: K, handler: (event: DocumentEventMap[K]) => void, capture = false): void => {
-    doc.addEventListener(type, handler, capture);
-    undo.push(() => doc.removeEventListener(type, handler, capture));
-  };
-
-  /* ---------------------------------------------------------- strip: middle click */
-  const stripPage = (event: MouseEvent): HTMLElement | null =>
-    event.button === 1 && deskOn(doc) && event.target instanceof Element ? event.target.closest<HTMLElement>(STRIP_PAGE) : null;
-  /* No autoscroll cursor (Windows, Linux) when the middle button goes down on a page of the strip. */
-  listen('mousedown', (event) => { if (stripPage(event)) event.preventDefault(); }, true);
-  listen('auxclick', (event) => {
-    const page = stripPage(event);
-    const close = page?.querySelector<HTMLButtonElement>(':scope > button');
-    if (!close) return;
-    event.preventDefault();
-    close.click();
-  });
 
   /* ------------------------------------------------- page card, for the action bar */
   let main: HTMLElement | null = null;

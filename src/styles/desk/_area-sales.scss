@@ -7,24 +7,6 @@
    cannot win otherwise it carries !important with the rule it beats named; looks never do. */
 @include desk {
 
-  /* ------------------------------------------------ /sales: Los scannen · Scansessies (sales/scan/pick-launcher.ts)
-     Two 44 px pills with 14 px text above a 32 px toolbar. On the scale of the toolbar beside them; same fills. */
-  app-pick-launcher {
-    > button {
-      min-height: var(--dk-h);
-      gap: 6px;
-      padding: 4px 12px;
-      border-radius: var(--dk-r);
-      font-size: var(--dk-text);
-      transition: box-shadow var(--dk-fast);
-    }
-    > button svg { width: 16px; height: 16px; }
-    /* No hover before. A tint over the fill; .history keeps its hairline (pick-launcher.ts: inset 0 0 0 1px --line). */
-    > button.begin:hover { box-shadow: inset 0 0 0 99px rgb(255 255 255 / 9%); }
-    > button.history:hover { box-shadow: inset 0 0 0 1px var(--line), inset 0 0 0 99px var(--dk-hover); }
-    > button:active { scale: none; transform: none; }
-  }
-
   /* ------------------------------------------------ Scansessies (sales/scan/pick-history.ts)
      A phone list in a desk dialog: 40 px segment, 44 px search with 16 px text, 40 px actions. */
   app-pick-history .picks {

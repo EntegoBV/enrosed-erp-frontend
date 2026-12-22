@@ -149,7 +149,7 @@ function layoutKey(order: SalesOrder): string {
             EurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, DateTimeNlPipe, WeekNlPipe, RouterLink, HostStickyBand, LinePriceSource, IncomingPill, HybridActions, Icon],
   template: `
     @if (view(); as data) {
-      <app-page-header #editorHeader [title]="salesNumber(data.order)" [subtitle]="customerName()"
+      <app-page-header #editorHeader [title]="salesNumber(data.order)" [tabName]="customerName() + '\n' + salesNumber(data.order)" [subtitle]="customerName()"
                        [showBack]="true" [hidePhoneBack]="hybrid() || closedQuote()" [showBell]="false"
                        [titleEditable]="mobileCommercialEditable() && !!data.order.number && !data.order.goodsShippedAt"
                        (titleChange)="patch({ number: $event })"
@@ -4664,7 +4664,11 @@ export class SalesEditor {
     }
   }
 
+  /** A field takes over what is typed when it loses the focus; the browser's Back and a reload leave it in the field. */
+  private takeOverTyped(): void { (document.activeElement as HTMLElement | null)?.blur?.(); }
+
   canDeactivate(): boolean | Promise<boolean> {
+    this.takeOverTyped();
     /* Leaving: the 3D covers the screen, and the leave question must not open unseen under it. */
     this.pallets3d.set(null);
     if (this.transportSaving() || this.transportQueued()) {
@@ -4695,6 +4699,7 @@ export class SalesEditor {
 
   @HostListener('window:beforeunload', ['$event'])
   warnBeforeUnload(event: BeforeUnloadEvent): void {
+    this.takeOverTyped();
     if (!this.dirty() && !this.mobileSplitBusy()) return;
     event.preventDefault();
     event.returnValue = '';
