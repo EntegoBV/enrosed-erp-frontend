@@ -210,7 +210,7 @@ function storeStudioView(view: CatalogueStudioView): void {
                         </label>
                         <div class="product-choice__main">
                           <label class="product-choice__copy" [attr.for]="'catalog-product-' + product.id">
-                            <b>{{ variantLabel(product) }}</b><small>{{ product.sku || 'Zonder SKU' }}</small>
+                            <b>{{ variantLabel(product) }}</b><small>{{ product.sku || 'Zonder SKU' }}@if (!product.active) { · Inactief }</small>
                             @if (product.carton.piecesPerCarton; as carton) { <small>{{ carton }} stuks per omdoos</small> }
                             @if (showReferencePrices()) {
                               <!-- The price is per sales unit: per display for a product sold per display, per bowl for bowls. -->

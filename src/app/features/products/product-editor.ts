@@ -2510,6 +2510,8 @@ export class ProductEditor implements OnDestroy {
   private activeProductId: number | null = null;
   /** On its way from a new product's entry to the product that entry already created: nothing here to ask about. */
   private openingCreatedProduct = false;
+  /** The product just deleted here: what was typed on it has nothing left to be saved on. */
+  private deletedProductId = 0;
   readonly familyDirty = computed(() =>
     JSON.stringify(this.family()) !== JSON.stringify(this.savedFamily()));
   readonly saving = signal(false);
@@ -2945,6 +2947,8 @@ export class ProductEditor implements OnDestroy {
           this.productLoading.set(false);
           this.productLoadError.set(null);
           this.activeProductId = null;
+          this.syncPriceStrategy(this.draft());
+          this.markClean();
           /* A reload of, or a return to, a new product's entry that already got its id (rememberCreatedProduct): that product. */
           const created = (this.location.getState() as { createdProductId?: unknown } | null)?.createdProductId;
           if (typeof created === 'number') {
@@ -3076,9 +3080,15 @@ export class ProductEditor implements OnDestroy {
   }
 
   private async loadReference(): Promise<void> {
+    const failed: string[] = [];
+    /* A list that does not come leaves the others usable and keeps what it showed. */
+    const listOf = <T>(name: string, request: Promise<T[]>, shown: T[]): Promise<T[]> =>
+      request.catch(() => { failed.push(name); return shown; });
     const [suppliers, categories, hsCodes, allProducts] = await Promise.all([
-      this.sourcing.suppliers(), this.catalog.categories(), this.catalog.hsCodes(),
-      this.catalog.products().catch(() => [] as Product[]),
+      listOf('leveranciers', this.sourcing.suppliers(), this.suppliers()),
+      listOf('categorieën', this.catalog.categories(), this.categories()),
+      listOf('HS-codes', this.catalog.hsCodes(), this.hsCodes()),
+      this.catalog.products().catch(() => this.catalogueProducts()),
     ]);
     this.suppliers.set(suppliers);
     this.categories.set(categories);
@@ -3093,19 +3103,19 @@ export class ProductEditor implements OnDestroy {
       }
     }
     this.usedColours.set(used);
+    if (failed.length && this.editorElement.nativeElement.isConnected) {
+      this.ui.toast(`${capitalize(failed.join(', '))} niet geladen.`, 'err',
+        { label: 'Opnieuw', run: () => void this.loadReference() });
+    }
 
-    if (!this.id() || this.id() === 'new') {
+    /* A new product's form is open while the lists load: only the supplier is still filled in, with its
+       currency unless a price was already typed in the one shown. */
+    const draft = this.draft();
+    if ((!this.id() || this.id() === 'new') && draft.supplierId === null && suppliers.length) {
       const supplierId = this.supplier() ? +this.supplier() : (suppliers[0]?.id ?? null);
       const currency = suppliers.find((s) => s.id === supplierId)?.currency ?? 'USD';
-      this.draft.set(blankProduct(supplierId, currency));
-      this.savedProductFamilyId.set(null);
-      this.savedSupplierId.set(null);
-      /* New products open on a fixed price (how fair deals are agreed);
-         the 45% markup stays remembered for a tap to the other option. */
-      this.lastMarkupPct.set(45);
-      this.priceStrategy.set('FIXED');
-      this.patch({ markupPct: 0 });
-      this.markClean();
+      const touched = !!draft.exwPrice || !!draft.extraUnitCost || draft.exwCurrency !== 'USD';
+      this.patchSaved({ supplierId, ...(touched ? {} : { exwCurrency: currency }) });
     }
   }
 
@@ -3236,6 +3246,12 @@ export class ProductEditor implements OnDestroy {
     this.draft.update((product) => ({ ...product, ...changes }));
   }
 
+  /** Values that came from the server or the editor itself: in the baseline too, so they do not read as unsaved. */
+  private patchSaved(changes: Partial<Product>): void {
+    this.patch(changes);
+    this.baseline.update((saved) => saved ? JSON.stringify({ ...(JSON.parse(saved) as Product), ...changes }) : saved);
+  }
+
   patchDimensions(changes: Partial<Product['dimensions']>): void {
     this.draft.update((p) => ({ ...p, dimensions: { ...p.dimensions, ...changes } }));
   }
@@ -3364,13 +3380,12 @@ export class ProductEditor implements OnDestroy {
     this.savedProductFamilyId.set(family.id);
     if (productId === null) return;
 
+    /* The link is saved already, also when the product below does not come. */
+    this.patchSaved({ familyId: family.id, familyKey: family.familyKey, ...this.variantPublicationFields() });
     this.saving.set(true);
     try {
       const serverProduct = await this.catalog.product(productId);
-      this.draft.update((current) => ({
-        ...current,
-        familyId: family.id,
-        familyKey: family.familyKey,
+      this.patchSaved({
         categoryId: family.categoryId,
         canonicalVariantKey: serverProduct.canonicalVariantKey,
         variantPosition: serverProduct.variantPosition,
@@ -3379,7 +3394,7 @@ export class ProductEditor implements OnDestroy {
         describedAs: serverProduct.describedAs,
         cartonCbm: serverProduct.cartonCbm,
         pieceCbm: serverProduct.pieceCbm,
-      }));
+      });
       this.photoRevision.update((revision) => revision + 1);
     } catch {
       this.ui.toast('Variant gekoppeld, maar de bijgewerkte productgegevens konden niet worden geladen.', 'err');
@@ -4450,6 +4465,7 @@ export class ProductEditor implements OnDestroy {
       async () => {
         try {
           await this.catalog.deleteProduct(product.id!);
+          this.deletedProductId = product.id!;
           this.ui.toast('Product verwijderd');
           await this.router.navigate(['/products']);
         } catch (failure: unknown) {
@@ -4465,7 +4481,7 @@ export class ProductEditor implements OnDestroy {
   }
 
   canDeactivate(): boolean | Promise<boolean> {
-    if (this.openingCreatedProduct) return true;
+    if (this.openingCreatedProduct || this.draft().id === this.deletedProductId) return true;
     const channelPrices = this.channelPrices?.();
     if (channelPrices?.saving()) return false;
     if (channelPrices?.dirty()) return channelPrices.canDeactivate().then(allowed => allowed ? this.canDeactivate() : false);

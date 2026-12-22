@@ -2,9 +2,10 @@
  * The places of Documenten & media and the words for them: one reader for
  * the address bar (the page and the workspace navigation both use it), the
  * record lens "Gekoppeld aan", where a linked record lives in the ERP, and
- * how a file type reads. Pure and import-free (types only): node-tested,
- * and small enough for the eager workspace navigation.
+ * how a file type reads. Pure (only the shared date words at runtime):
+ * node-tested, and small enough for the eager workspace navigation.
  */
+import { displayDay } from '../../shared/display-date';
 import type { MediaAssetLink, MediaAssetSummary, MediaKind, MediaTargetType } from '../../core/api/media-models';
 
 /* ================================================================ the record lens */
@@ -257,9 +258,14 @@ export function targetTone(type: MediaTargetType): string {
   }
 }
 
-/** The label of a link, with '{Type} #{id}' for records the indexer did not name. */
+/**
+ * The label of a link, with '{Type} #{id}' for records the indexer did not
+ * name. A cost's label arrives ending on its stored date (2026-10-01) and
+ * reads here as every other date.
+ */
 export function linkLabel(link: LinkTarget & { targetLabel: string | null }): string {
-  return link.targetLabel || `${targetLabel(link.targetType)} #${link.targetId}`;
+  return link.targetLabel?.replace(/ · (\d{4}-\d{2}-\d{2})$/, (_, day: string) => ` · ${displayDay(day) || day}`)
+    || `${targetLabel(link.targetType)} #${link.targetId}`;
 }
 
 /** Where a linked record opens. There is no planner route, so planner items stay plain text. */

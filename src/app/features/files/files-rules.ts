@@ -3,12 +3,11 @@
  * tree and its honest counts, what may be deleted, shared, linked or
  * re-versioned, where an upload lands, the one line that says where a file
  * lives, and the one action list every menu, swipe and toolbar is built
- * from. Pure, types-only imports: node-tested.
+ * from. Pure: node-tested.
  */
 import type { ContextMenuItem } from '../../shared/context-menu';
-import type {
-  MediaAssetLink, MediaAssetSummary, MediaFolder, MediaTargetType,
-} from '../../core/api/media-models';
+import type { MediaAssetSummary, MediaFolder, MediaTargetType } from '../../core/api/media-models';
+import { linkLabel } from './files-collections';
 import type { FilesLocation, FilesPlace, FilesSort, LinkView } from './files-collections';
 import { formatEur } from '../../shared/money';
 
@@ -148,15 +147,6 @@ export function parentChoices(tree: readonly FolderNode[], folderId: number | nu
 
 /* ================================================================ lifecycle */
 
-/** Kept in step with targetLabel in files-collections (node-tested modules share no runtime imports). */
-const TYPE_NAMES: Record<MediaTargetType, string> = {
-  PRODUCT: 'Product', PRODUCT_FAMILY: 'Productreeks', PURCHASE_ORDER: 'Inkooporder', COMPANY_COST: 'Kost', PLANNER_ITEM: 'Planner',
-};
-
-function labelOf(link: Pick<MediaAssetLink, 'targetType' | 'targetId' | 'targetLabel'>): string {
-  return link.targetLabel || `${TYPE_NAMES[link.targetType] ?? 'Record'} #${link.targetId}`;
-}
-
 /** "A", "A en B", "A, B en 3 andere": at most two names, then a count. */
 export function joinLabels(labels: readonly string[]): string {
   const unique = [...new Set(labels)];
@@ -186,9 +176,9 @@ export function archiveWarning(assets: readonly Pick<MediaAssetSummary, 'links'>
   const sources: string[] = [];
   for (const asset of assets) {
     for (const link of asset.links) {
-      if (link.targetType === 'PRODUCT') products.push(labelOf(link));
-      else if (link.targetType === 'COMPANY_COST') costs.push(labelOf(link));
-      else sources.push(labelOf(link));
+      if (link.targetType === 'PRODUCT') products.push(linkLabel(link));
+      else if (link.targetType === 'COMPANY_COST') costs.push(linkLabel(link));
+      else sources.push(linkLabel(link));
     }
   }
   const lines: string[] = [];
@@ -276,7 +266,7 @@ export function whereLine(
   if (location.place === 'view') return { kind: 'none', text: '' };
   if (asset.links.length) {
     const more = asset.links.length - 1;
-    return { kind: 'link', text: labelOf(asset.links[0]) + (more > 0 ? ` +${more}` : '') };
+    return { kind: 'link', text: linkLabel(asset.links[0]) + (more > 0 ? ` +${more}` : '') };
   }
   if (location.place === 'folders' && !location.query && (asset.folderId ?? 'root') === location.folderId) {
     return { kind: 'none', text: '' };
@@ -354,7 +344,7 @@ export function recordGroups<T extends MediaAssetSummary>(assets: readonly T[], 
     for (const link of asset.links) {
       if (link.targetType !== targetType || ids.has(link.targetId)) continue;
       ids.add(link.targetId);
-      const group = groups.get(link.targetId) ?? { targetId: link.targetId, label: labelOf(link), assets: [], newest: '' };
+      const group = groups.get(link.targetId) ?? { targetId: link.targetId, label: linkLabel(link), assets: [], newest: '' };
       group.assets.push(asset);
       if (asset.updatedAt > group.newest) group.newest = asset.updatedAt;
       groups.set(link.targetId, group);

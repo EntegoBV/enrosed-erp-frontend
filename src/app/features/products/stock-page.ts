@@ -636,6 +636,8 @@ function mediaSignal(query: string) {
                 </button>
               }
             } @else { <p class="hint">Nog geen bewegingen geboekt.</p> }
+          } @else if (book.movesFailed) {
+            <p class="hint" role="alert">Geschiedenis niet geladen. <button class="linklike" type="button" (click)="loadMoves(book.row.product.id!)">Opnieuw proberen</button></p>
           } @else { <app-skeleton kind="lines" [rows]="2" /> }
         </div>
         <div foot style="display:contents">
@@ -1253,6 +1255,7 @@ export class StockPage {
   /* ---- the stock sheet of one product ---- */
   private readonly bookProductId = signal<number | null>(null);
   private readonly bookMoves = signal<StockMovement[] | null>(null);
+  private readonly bookMovesFailed = signal(false);
   readonly historyOpen = signal(false);
 
   /** The sheet follows the live row, so a booked figure shows at once. */
@@ -1260,7 +1263,7 @@ export class StockPage {
     const id = this.bookProductId();
     if (id === null) return null;
     const row = this.rows().find((item) => item.product.id === id);
-    return row ? { row, moves: this.bookMoves() } : null;
+    return row ? { row, moves: this.bookMoves(), movesFailed: this.bookMovesFailed() } : null;
   });
 
   rowClick(event: MouseEvent, row: StockRow): void {
@@ -1278,13 +1281,14 @@ export class StockPage {
     this.bookProductId.set(null);
   }
 
-  private async loadMoves(productId: number): Promise<void> {
+  async loadMoves(productId: number): Promise<void> {
     this.bookMoves.set(null);
+    this.bookMovesFailed.set(false);
     try {
       const moves = await this.catalog.stockMovements(productId);
       if (this.bookProductId() === productId) this.bookMoves.set(moves);
     } catch {
-      if (this.bookProductId() === productId) this.bookMoves.set([]);
+      if (this.bookProductId() === productId) this.bookMovesFailed.set(true);
     }
   }
 
@@ -1314,7 +1318,7 @@ export class StockPage {
   async onBooked(event: StockBooked): Promise<void> {
     const productId = this.bookingFor()?.productId ?? null;
     this.bookingFor.set(null);
-    void event;
+    if (productId !== null) void this.renewProduct(productId, event.product);
     try {
       this.levels.set(await this.catalog.stockLevels());
     } catch { /* the toast already said it was booked; the figures catch up on the next load */ }
@@ -1403,8 +1407,9 @@ export class StockPage {
     const productId = row.product.id!;
     const quantity = edit.quantity;
     try {
-      await this.catalog.setStock(productId, quantity, locationId, 'Voorraadoverzicht');
+      const saved = await this.catalog.setStock(productId, quantity, locationId, 'Voorraadoverzicht');
       this.storeLevel(productId, locationId, quantity);
+      void this.renewProduct(productId, saved);
       const unit = productSalesUnit(row.product);
       this.ui.toast(`${row.product.name}: ${unitCount(unit, quantity)} op ${this.locationName(locationId)}`, 'ok',
         { label: 'Ongedaan maken', run: () => void this.undoQuantity(productId, locationId, before, quantity, beforeLoose) });
@@ -1432,16 +1437,24 @@ export class StockPage {
     }
     if (!undoAllowed(current, booked) || currentLoose !== bookedLoose) {
       this.storeLevel(productId, locationId, current, currentLoose);
+      void this.renewProduct(productId);
       this.ui.toast('Niet teruggezet: het aantal is intussen gewijzigd', 'err');
       return;
     }
     try {
-      await this.catalog.setStock(productId, before, locationId, 'Ongedaan gemaakt');
+      const saved = await this.catalog.setStock(productId, before, locationId, 'Ongedaan gemaakt');
       this.storeLevel(productId, locationId, before);
+      void this.renewProduct(productId, saved);
       this.ui.toast(`Teruggezet naar ${before.toLocaleString('nl-BE')}`, 'ok');
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Terugzetten mislukt'), 'err');
     }
+  }
+
+  /** Tijdelijk shows the ordinary stock from the product itself, so a booking renews that beside the levels. */
+  private async renewProduct(productId: number, saved: Product | null = null): Promise<void> {
+    const product = saved ?? await this.catalog.product(productId).catch(() => null);
+    if (product) this.products.update((products) => products.map((item) => item.id === productId ? product : item));
   }
 
   private storeLevel(productId: number, locationId: number, quantity: number, loosePieces?: number): void {

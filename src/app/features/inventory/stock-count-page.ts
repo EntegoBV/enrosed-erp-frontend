@@ -18,6 +18,7 @@ import { NumPipe } from '../../shared/pipes';
 import { BrusselsDatePipe, BrusselsDateTimePipe } from './inventory-dates';
 import { Skeleton } from '../../shared/skeleton';
 import { Sheet, Ui, escapeHtml } from '../../shared/ui';
+import { parseCount } from '../products/stock-booking';
 import { sentence } from './inventory-closing';
 import {
   COUNT_CHIPS, canConfirmEqual, conflictText, countProgress, countSections, differenceText, filterLines, lineState,
@@ -725,10 +726,11 @@ export class StockCountPage {
     for (const { line, draft } of overtakenDrafts(current, fresh, this.drafts())) {
       if (saving.has(line.id)) continue;
       this.dropDraft(line.id);
-      if (/^\d+$/.test(draft) && Number.isSafeInteger(Number(draft))) {
+      const mine = parseCount(draft);
+      if (mine !== null) {
         this.addConflict({
           line, intent: 'count', order: this.fieldOrder(),
-          write: { countedQuantity: Number(draft), reasonCode: null, reasonNote: null, revision: line.revision },
+          write: { countedQuantity: mine, reasonCode: null, reasonNote: null, revision: line.revision },
         });
       }
     }
@@ -851,12 +853,13 @@ export class StockCountPage {
   saveField(line: CountLine, field: HTMLInputElement): void {
     const raw = (this.drafts()[line.id] ?? field.value).trim();
     if (!raw || this.saving().has(line.id)) return;
-    if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw))) {
+    const counted = parseCount(raw);
+    if (counted === null) {
       this.ui.toast('Vul een geheel aantal van 0 of meer in.', 'err');
       field.select();
       return;
     }
-    void this.saveCount(line, Number(raw));
+    void this.saveCount(line, counted);
   }
 
   /** "Klopt": the system figure is what lies there. */

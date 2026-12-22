@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, signal } from '@angular/core';
 import type { salesStockGuide, StockSnapshot } from '../../core/api/sales-stock-guide';
 import type { Category, Product, ProductFamily } from '../../core/api/models';
 import { messageOf } from '../../core/api/errors';
@@ -9,7 +9,11 @@ import { Segmented } from '../../shared/segmented';
 import { productPickerFamilySections, productPickerVariantLabel } from '../../shared/product-picker-family-groups';
 import { QUANTITY_UNITS, SalesQuantityEntry, cartonUnits, inCartons } from '../../shared/sales-quantity-entry';
 import { salesPhotoUrl } from '../../shared/sales-photo';
-import { productSalesUnit } from './product-sales-unit';
+import { productSalesUnit, unitCount } from './product-sales-unit';
+
+/** The counts as the fields hold them. */
+const texts = (saved: StockSnapshot): Record<string, string> =>
+  Object.fromEntries(Object.entries(saved.quantities).map(([id, n]) => [id, String(n)]));
 
 @Component({
   selector: 'app-sales-stock-sheet',
@@ -39,6 +43,7 @@ import { productSalesUnit } from './product-sales-unit';
                   <span class="copy"><b>@if (p.colourHex) { <i class="dot" [style.background]="p.colourHex" aria-hidden="true"></i> }{{ variant(p) }}</b>
                     <small>{{ p.sku }} · gewoon {{ p.inventoryKnown ? p.stockQuantity.toLocaleString('nl-BE') : 'onbekend' }}</small>
                     @if (other(p); as text) { <small class="other">{{ text }}</small> }
+                    @if (meanwhile(p); as text) { <small><span class="warn-text">{{ text }}</span></small> }
                   </span>
                   <input class="input" inputmode="numeric" placeholder="Gewoon" [attr.aria-label]="(entry.byCarton() ? 'Tijdelijke omdozen ' : 'Tijdelijk aantal ') + p.name + ' ' + p.sku"
                     [value]="shown(p)" [attr.aria-invalid]="invalid(draft()[p.id!])" (input)="type(p, $any($event.target).value)" />
@@ -48,7 +53,7 @@ import { productSalesUnit } from './product-sales-unit';
           } @empty { <p>Geen artikelen gevonden.</p> }
         </div>
         <div foot class="actions">
-          @if (error() || bad()) { <small role="alert">{{ error() || 'Vul hele aantallen in vanaf nul.' }}</small> }
+          @if (error() || bad()) { <small role="alert">{{ bad() ? 'Vul hele aantallen in vanaf nul.' : error() }}</small> }
           <button type="button" class="btn btn--primary" [disabled]="saving() || bad()" (click)="save(saved)">{{ saving() ? 'Opslaan…' : 'Opslaan' }}</button>
         </div>
       </app-sheet>
@@ -84,6 +89,8 @@ export class SalesStockSheet {
   readonly base = signal<StockSnapshot | null>(null);
   readonly draft = signal<Record<string, string>>({});
   readonly query = signal('');
+  /** Counts he typed that somebody else saved differently since he opened the list. */
+  private readonly clashes = signal<ReadonlySet<string>>(new Set());
   private readonly selectedIds = signal<Set<string> | null>(null);
   readonly filled = computed(() => this.selectedIds() !== null);
   // Clearing an input while retyping a count must not hide that row.
@@ -93,6 +100,7 @@ export class SalesStockSheet {
   readonly count = computed(() => Object.keys(this.draft()).length);
   readonly bad = computed(() => Object.values(this.draft()).some(this.invalid));
   private readonly ui = inject(Ui);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly filtered = computed(() => {
     const q = this.query().toLowerCase();
     return this.products().filter(p => p.id != null && (!this.filled() || this.selectedIds()?.has(String(p.id)))
@@ -122,12 +130,20 @@ export class SalesStockSheet {
     return `= ${cartons.toLocaleString('nl-BE')} ${cartons === 1 ? 'omdoos' : 'omdozen'}`;
   }
 
+  /** What the list says by now, beside his own count in the field. */
+  meanwhile(product: Product): string | null {
+    const id = String(product.id), now = this.base()?.quantities[id];
+    if (!this.clashes().has(id) || this.draft()[id] === (now === undefined ? undefined : String(now))) return null;
+    return now === undefined ? 'Intussen leeggemaakt' : `Intussen gewijzigd naar ${unitCount(productSalesUnit(product), now)}`;
+  }
+
   async open() {
     await this.guide().refresh();
     const saved = this.guide().snapshot();
     if (!saved) { this.ui.toast('Tijdelijke voorraad niet geladen. Probeer opnieuw.'); return; }
     this.base.set(saved);
-    this.draft.set(Object.fromEntries(Object.entries(saved.quantities).map(([id, n]) => [id, String(n)])));
+    this.draft.set(texts(saved));
+    this.clashes.set(new Set());
     this.selectedIds.set(null);
     this.query.set('');
     this.error.set('');
@@ -174,7 +190,34 @@ export class SalesStockSheet {
       this.base.set(null);
       this.ui.toast('Tijdelijke aantallen opgeslagen');
     } catch (failure) {
-      this.error.set(messageOf(failure, 'Opslaan mislukt. Probeer opnieuw.'));
+      const changed = (failure as { status?: number } | null)?.status === 409 ? await this.takeOver(saved) : null;
+      this.error.set(changed ?? messageOf(failure, 'Opslaan mislukt. Probeer opnieuw.'));
     } finally { this.saving.set(false); }
+  }
+
+  /**
+   * Somebody else saved since he opened the list: the list of now with what he typed on top, for him to check and save.
+   * Returns what to tell him; null when the list did not change and the refusal has another reason.
+   */
+  private async takeOver(opened: StockSnapshot): Promise<string | null> {
+    await this.guide().refresh();
+    const now = this.guide().snapshot();
+    if (!now) return 'Opslaan mislukt. Probeer opnieuw.';
+    if (now.revision === opened.revision) return null;
+    const before = texts(opened), mine = this.draft(), next = texts(now), clashes = new Set(this.clashes());
+    for (const id of new Set([...Object.keys(before), ...Object.keys(mine)])) {
+      if (mine[id] === before[id]) continue;
+      if (next[id] !== before[id]) clashes.add(id);
+      if (mine[id]) next[id] = mine[id];
+      else delete next[id];
+    }
+    this.base.set(now);
+    this.draft.set(next);
+    this.clashes.set(clashes);
+    this.query.set('');
+    this.selectedIds.set(null);
+    /* A count both changed can lie anywhere in the list: the first one comes into view. */
+    setTimeout(() => this.host.nativeElement.querySelector('.warn-text')?.scrollIntoView({ block: 'center' }), 60);
+    return 'De lijst is intussen gewijzigd. Controleer de aantallen en sla opnieuw op.';
   }
 }

@@ -299,9 +299,10 @@ import { FilesController } from './files-controller';
 
       <div class="files-insp__name">
         <input id="files-name" class="files-insp__title" type="text" autocomplete="off" aria-label="Naam" [value]="c.nameDraft()"
-               (input)="c.nameDraft.set(value($event))" (keydown.enter)="c.saveName()" (keydown.escape)="escName($event)" />
+               (input)="c.nameDraft.set(value($event))" (keydown.enter)="c.saveName()" (keydown.escape)="escName($event)" (blur)="leaveName($event)" />
         @if (c.nameDraft().trim() && c.nameDraft().trim() !== asset.name) {
-          <button class="wk-btn wk-btn--primary wk-btn--sm" type="button" [disabled]="c.busy()" (click)="c.saveName()">Bewaren</button>
+          <!-- The press keeps the focus in the field: losing it saves as well, and the name would go out twice. -->
+          <button class="wk-btn wk-btn--primary wk-btn--sm" type="button" [disabled]="c.busy()" (mousedown)="$event.preventDefault()" (click)="c.saveName()">Bewaren</button>
         }
         <p class="files-muted">{{ meta(asset) }}</p>
       </div>
@@ -622,6 +623,11 @@ export class FilesInspector {
     event.stopPropagation();
     this.c.revertName();
     this.blur(event);
+  }
+
+  /** Leaving the field saves the name, as on the phone; a look in another window is not leaving it. */
+  leaveName(event: Event): void {
+    if (document.activeElement !== event.target) void this.c.saveName();
   }
 
   /* ---- actions */
