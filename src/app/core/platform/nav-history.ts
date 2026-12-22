@@ -311,6 +311,16 @@ export function screensBelow(stack: NavStack, count: number): { entry: NavEntry;
 
 /* ------------------------------------------------- across the app's own reload */
 
+/** A navigation that failed on a missing chunk: the page that loads next takes it up again. */
+export interface FailedNavigation {
+  /** Its target, before redirects. */
+  url: string;
+  /** It takes its screen's place in the history (the sign-in, a workspace's tab). */
+  replace: boolean;
+  /** A back or forward: how many entries from the screen on view (-1: one back); 0 for any other. */
+  steps: number;
+}
+
 /** A stack kept across a reload the app starts itself (a newer build, a missing chunk). */
 export interface KeptNavStack {
   /** Date.now() when kept. */
@@ -320,10 +330,13 @@ export interface KeptNavStack {
   /** Bottom .. current; forward entries are left out. */
   entries: NavEntry[];
   lastUrls: Record<string, string>;
+  failed?: FailedNavigation;
 }
 
 /** How long a kept stack stays valid. Long on purpose: iOS can freeze the app in the middle of the reload and finish it hours later. */
 export const NAV_KEEP_MS = 24 * 60 * 60_000;
+/** How long a failed navigation kept with it is still taken up: after a longer wait the screen that was left just opens. */
+export const NAV_RESUME_MS = 2 * 60_000;
 
 /**
  * The stack up to the current entry, to be adopted by the page that loads next. Null while there is nothing to keep, or
@@ -374,4 +387,10 @@ export function adoptNavStack(kept: unknown, place: NavPlace): NavStack | null {
     for (const [path, url] of Object.entries(value.lastUrls)) if (typeof url === 'string') lastUrls[path] = url;
   }
   return { entries: value.entries.map((entry) => ({ ...entry })), index: value.entries.length - 1, lastUrls };
+}
+
+/** The failed navigation kept with a stack that was adopted: recent, and to a path of the app; else null. */
+export function adoptFailed(kept: unknown, now: number): FailedNavigation | null {
+  const { at, failed } = kept as KeptNavStack;
+  return failed && now - at <= NAV_RESUME_MS && /^\/(?!\/)/.test(failed.url) ? failed : null;
 }

@@ -23,7 +23,7 @@
 .inv-step__quiet{margin:6px 0 0;color:var(--muted);font-size:12.5px;line-height:1.45}
 .inv-step__empty{margin:28px 16px;color:var(--muted);font-size:14px;text-align:center}
 .inv-note{margin:8px 0 0;padding:8px 12px;border-radius:10px;background:var(--warn-soft);color:#7c450b;font-size:13px;line-height:1.45}
-.inv-note--stop{background:var(--danger-soft);color:#83261e;font-weight:600}
+.inv-note--stop{background:var(--danger-soft);color:var(--danger-ink);font-weight:600}
 .inv-hint--stop{color:var(--danger);font-weight:650}
 .inv-pre{white-space:pre-line}
 .inv-wrap{white-space:normal;overflow-wrap:anywhere}
@@ -71,7 +71,7 @@
 .inv-sheet{display:grid;min-width:0}
 .inv-sheet__lead{margin:0 0 12px;color:var(--ink-2);font-size:14px;line-height:1.5}
 .inv-sheet__help{margin:0 0 14px;color:var(--muted);font-size:13px;line-height:1.5}
-.inv-sheet__warn{margin:0 0 12px;padding:8px 12px;border-radius:10px;background:var(--danger-soft);color:#83261e;font-size:13px;font-weight:650}
+.inv-sheet__warn{margin:0 0 12px;padding:8px 12px;border-radius:10px;background:var(--danger-soft);color:var(--danger-ink);font-size:13px;font-weight:650}
 .inv-sheet__preview{margin:0 0 8px;padding:10px 12px;border-radius:10px;background:var(--surface-2);color:var(--ink);font-size:14px;font-weight:650;font-variant-numeric:tabular-nums;line-height:1.5}
 .inv-sheet__last{margin-bottom:0}
 /* what a typed amount was read as, under its field; a help line that belongs to the row of fields above it */
@@ -158,7 +158,7 @@
 .inv-unvalued__unit{flex:none;min-width:76px;color:var(--muted);font-size:12px;text-align:left}
 .inv-unvalued__foot{display:flex;align-items:center;gap:12px;margin-top:12px}
 .inv-unvalued__foot .inv-step__quiet{margin:0}
-.inv-unvalued__replace{color:#7c450b;font-weight:600}
+.inv-unvalued__replace{color:var(--warn-ink);font-weight:600}
 .inv-unvalued__read{color:var(--ink-2);font-weight:600;font-variant-numeric:tabular-nums}
 .inv-opening{--inv-min:820px;--wk-cols:minmax(0,1.8fr) 84px 136px 96px minmax(0,1.6fr) 104px}
 .inv-opening__action{display:flex;justify-content:flex-end;overflow:visible}
@@ -208,5 +208,5 @@
 .inv-final__spacer{flex:1}
 .inv-final__todo{color:var(--danger);font-size:13px;font-weight:650}
 /* why "Definitief maken" was refused or is held back: stays above the button, with the way out beside it */
-.inv-final__refused{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-top:16px;padding:10px 14px;border-radius:12px;background:var(--danger-soft);color:#83261e;font-size:13.5px;font-weight:650;line-height:1.45}
+.inv-final__refused{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-top:16px;padding:10px 14px;border-radius:12px;background:var(--danger-soft);color:var(--danger-ink);font-size:13.5px;font-weight:650;line-height:1.45}
 .inv-final__refused span{flex:1 1 320px;min-width:0}

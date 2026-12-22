@@ -2006,7 +2006,7 @@ function layoutKey(order: SalesOrder): string {
        belong to the header instead of floating on it. While there are unsaved
        changes it steps back so Opslaan can lead. */
     .quote-header-button--send { gap:6px;border:none;color:#fff;font-weight:650;padding-inline:13px;
-      background:linear-gradient(135deg,var(--rose-mid),var(--rose-dark));
+      background:linear-gradient(135deg,var(--rose-mid),var(--brand-deep));
       box-shadow:0 3px 10px color-mix(in srgb,var(--rose-dark) 28%,transparent),inset 0 1px 0 rgb(255 255 255/.18) }
     .quote-header-button--send svg { width:13px;height:13px;flex:none;margin-left:-1px }
     .quote-header-button--send-quiet { background:var(--rose-soft);color:var(--rose-dark);
@@ -2170,7 +2170,7 @@ function layoutKey(order: SalesOrder): string {
     .quantity-editor .field { height:100%;margin:0;padding:8px 10px 6px;display:grid;grid-template-rows:auto minmax(28px,1fr);align-content:center }
     .quantity-editor label { color:var(--ink-2);font-size:10.5px;line-height:1.15 }
     .quantity-editor .input { width:100%;min-height:28px;height:28px;padding:0;border:0;background:transparent;box-shadow:none;font-size:15px;font-weight:680;outline:0 }
-    .tier-nudge { margin-top:5px;padding:5px 9px;display:flex;gap:7px;border-radius:9px;background:var(--gold-soft);color:#78591f;font-size:11px }
+    .tier-nudge { margin-top:5px;padding:5px 9px;display:flex;gap:7px;border-radius:9px;background:var(--gold-soft);color:light-dark(#78591f,var(--gold));font-size:11px }
     .line-pricing { margin:0 }
     .line-pricing[open] { grid-column:1/-1 }
     .line-pricing summary { min-height:58px;padding:7px 9px;display:grid;grid-template-columns:20px minmax(0,1fr);grid-template-rows:auto auto;column-gap:9px;row-gap:2px;align-content:center }
@@ -2355,7 +2355,7 @@ function layoutKey(order: SalesOrder): string {
     .hero-waiting__go { flex:none;font-weight:800;white-space:nowrap }
     .sales-mobile-dock { display:flex;align-items:center;gap:7px }
     .sales-mobile-dock__back,.sales-mobile-dock__next { width:42px;height:42px;display:grid;flex:none;place-items:center;padding:0;border:0;border-radius:13px;background:var(--surface-2);color:var(--ink);font:inherit;font-size:23px;cursor:pointer }
-    .sales-mobile-dock__next { background:var(--ink);color:#fff }
+    .sales-mobile-dock__next { background:var(--ink);color:var(--surface) }
     .sales-mobile-dock__context { min-width:52px;display:grid;flex:1;line-height:1.15 }
     .sales-mobile-dock__context small { color:var(--muted);font-size:8.5px;font-weight:650;text-transform:uppercase }
     .sales-mobile-dock__context strong { overflow:hidden;font-size:11.5px;text-overflow:ellipsis;white-space:nowrap }
@@ -2423,12 +2423,12 @@ function layoutKey(order: SalesOrder): string {
     .send-card__head p { color:var(--muted);font-size:11.5px }
     .send-card__body { padding:0 14px 14px }
     .send-checklist { margin:0 0 14px;padding:4px 0;display:grid;gap:7px;list-style:none }
-    .send-checklist li { border:1px solid #f0dcbc;border-radius:11px;background:var(--warn-soft);font-size:12px;color:#7c450b }
+    .send-checklist li { border:1px solid #f0dcbc;border-radius:11px;background:var(--warn-soft);font-size:12px;color:var(--warn-ink) }
     .send-checklist li > button { display:flex;width:100%;gap:9px;align-items:flex-start;padding:9px 11px;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer }
     .send-checklist li > button:hover span { text-decoration:underline }
     .send-checklist b { margin-left:auto;align-self:center;color:var(--warn);font-size:14px;font-weight:700 }
     .send-checklist__ok { display:flex;gap:9px;align-items:flex-start;padding:9px 11px }
-    .send-checklist i { display:grid;place-items:center;width:18px;height:18px;flex:none;margin-top:-1px;border-radius:50%;background:var(--warn);color:#fff;font-size:11px;font-style:normal;font-weight:800 }
+    .send-checklist i { display:grid;place-items:center;width:18px;height:18px;flex:none;margin-top:-1px;border-radius:50%;background:var(--warn);color:var(--surface);font-size:11px;font-style:normal;font-weight:800 }
     .send-checklist__ok { border-color:#c6e5d5!important;background:var(--ok-soft)!important;color:var(--ok)!important }
     .send-checklist__ok i { background:var(--ok) }
     @media(max-width:350px) { .total-highlight { grid-template-columns:1fr } }

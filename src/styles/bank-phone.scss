@@ -18,7 +18,7 @@
     .fin-kaslijn-phone__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 4px;
       h2 { margin: 0; font-size: 17px; font-weight: 750; small { color: var(--muted); font-size: 13px; font-weight: 500; } } }
     .fin-kaslijn-phone__banner { display: flex; align-items: flex-start; gap: 8px; width: 100%; margin: 6px 0; padding: 10px 12px; border: 0; border-radius: 12px; background: var(--warn-soft);
-      color: #7c450b; font: inherit; font-size: 13.5px; line-height: 1.35; text-align: left; cursor: pointer; app-icon { flex: none; margin-top: 2px; color: var(--warn); } }
+      color: var(--warn-ink); font: inherit; font-size: 13.5px; line-height: 1.35; text-align: left; cursor: pointer; app-icon { flex: none; margin-top: 2px; color: var(--warn); } }
     .fin-kaslijn-phone__rows { display: grid; margin: 4px 0 0;
       > div { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: .5px solid var(--ios-sep); font-size: 15px; }
       dt { min-width: 0; color: var(--ink-2); } dd { margin: 0; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; } }

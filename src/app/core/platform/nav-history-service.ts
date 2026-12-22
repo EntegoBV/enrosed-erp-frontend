@@ -1,11 +1,11 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
 import { Location, ViewportScroller } from '@angular/common';
 import { NavigationCancel, NavigationCancellationCode, NavigationEnd, NavigationStart, Router, Scroll } from '@angular/router';
 import {
-  adoptNavStack, currentNavEntry, emptyNavStack, hostStack, joinScreens, keepNavStack, lastUrlFor, navPath, navScreen, recordNavigation,
-  screenBelow, screensBelow, upTarget,
+  adoptFailed, adoptNavStack, currentNavEntry, emptyNavStack, hostStack, joinScreens, keepNavStack, lastUrlFor, navPath, navScreen,
+  recordNavigation, screenBelow, screensBelow, upTarget,
 } from './nav-history';
-import type { JoinedScreen, NavRecord, NavStack } from './nav-history';
+import type { FailedNavigation, JoinedScreen, NavRecord, NavStack } from './nav-history';
 import { screenLabel } from './return-label';
 
 /** sessionStorage: the stack kept across a reload the app starts itself (nav-history.ts keepNavStack). */
@@ -40,12 +40,17 @@ const KEPT_KEY = 'enrosed.nav.kept';
  * keepForReload() first; the page that loads next adopts that stack, so the
  * back label, the way up and the native host's stack depth are what they
  * were. A reload by hand keeps nothing and starts the stack over, as before.
+ * After a missing chunk that page also goes on to where the failed navigation
+ * was going (resume).
  */
 @Injectable({ providedIn: 'root' })
 export class NavHistory {
   private readonly router = inject(Router);
   private readonly location = inject(Location);
   private readonly scroller = inject(ViewportScroller);
+  private readonly injector = inject(Injector);
+  /** Kept with the stack by adoptKept(), so declared before it. */
+  private failed: FailedNavigation | null = null;
   private readonly stack = signal(this.adoptKept() ?? emptyNavStack());
   /**
    * The stack was adopted from before a reload the app started itself: until the first navigation has ended, its top is
@@ -92,6 +97,8 @@ export class NavHistory {
         const page = this.pageId();
         /* A tap inside a joined split: the new entry joins its screen. */
         this.stack.update((stack) => joinScreens(recordNavigation(stack, { ...pending, url: event.urlAfterRedirects, page }), this.joined, true));
+        /* The load's own navigation (the first): a click that came before it ended, or the login page, goes first. */
+        if (this.failed && event.id === 1) this.resume(this.failed);
       } else if (event instanceof NavigationCancel) {
         /* A navigation that never happened records nothing (an app link handed to the other app aborts it at its start). */
         const pending = this.pending;
@@ -125,6 +132,20 @@ export class NavHistory {
     return typeof state?.ɵrouterPageId === 'number' ? state.ɵrouterPageId : null;
   }
 
+  /** On to the page a missing chunk kept closed. The screen that was left has rendered by then, and back leads to it. */
+  private resume({ url, replace, steps }: FailedNavigation): void {
+    afterNextRender(() => {
+      if (steps) this.location.historyGo(steps);
+      else void this.router.navigateByUrl(url, { replaceUrl: replace });
+    }, { injector: this.injector });
+  }
+
+  /** The navigation that fails right now, for keepForReload(). On a back or forward the browser already stands on its target's entry. */
+  failedNavigation(url: string): FailedNavigation {
+    const here = currentNavEntry(this.stack())?.page;
+    return { url, replace: this.pending?.replace ?? false, steps: here === undefined ? 0 : (this.pageId() ?? here) - here };
+  }
+
   /** The stack a reload of our own left behind, once: the key goes whether it fits or not. */
   private adoptKept(): NavStack | null {
     try {
@@ -132,9 +153,13 @@ export class NavHistory {
       const raw = store?.getItem(KEPT_KEY);
       if (!raw) return null;
       store.removeItem(KEPT_KEY);
-      return adoptNavStack(JSON.parse(raw), {
-        path: this.location.path(true), page: this.pageId(), length: globalThis.history?.length ?? 0, now: Date.now(),
+      const kept: unknown = JSON.parse(raw);
+      const now = Date.now();
+      const stack = adoptNavStack(kept, {
+        path: this.location.path(true), page: this.pageId(), length: globalThis.history?.length ?? 0, now,
       });
+      if (stack) this.failed = adoptFailed(kept, now);
+      return stack;
     } catch {
       return null;
     }
@@ -143,14 +168,15 @@ export class NavHistory {
   /**
    * Keeps the stack for the page about to reload itself. False when it could not be kept: the stack then starts over,
    * as after any reload, and inside the native host the caller must not reload a pushed screen (the shell would slide
-   * back to a root that shows it).
+   * back to a root that shows it). `failed`: the navigation that page takes up again, unless it leads to this address.
    */
-  keepForReload(): boolean {
+  keepForReload(failed?: FailedNavigation): boolean {
     const kept = keepNavStack(this.stack(), Date.now(), globalThis.history?.length ?? 0);
     if (!kept) return false;
     try {
       const store = globalThis.sessionStorage;
       if (!store) return false;
+      if (failed && failed.url !== this.location.path(true)) kept.failed = failed;
       store.setItem(KEPT_KEY, JSON.stringify(kept));
       return true;
     } catch {

@@ -167,7 +167,7 @@ export function markupExample(cost: number, bands: CarrierMarkup['bands']): numb
     .example-grid>*>span:first-child,.headers { font-size:11.5px;font-weight:650;color:var(--ink-2) }
     .presets { display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 7px }
     .presets button { padding:5px 11px;min-height:32px;font:inherit;font-weight:600;font-size:12px;background:var(--surface);color:var(--rose-dark);border:1px solid var(--rose-line);border-radius:999px;cursor:pointer }
-    .presets button[aria-pressed=true] { background:var(--rose);border-color:var(--rose);color:white }
+    .presets button[aria-pressed=true] { background:var(--action);border-color:var(--action);color:white }
     .mark-title { margin-bottom:-3px }
     .link-proposal,.remove { border:0;background:none;color:var(--rose-dark);cursor:pointer;font:inherit;font-weight:600 }
     .link-proposal { padding:0;min-height:34px;font-size:12px }

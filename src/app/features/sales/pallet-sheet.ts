@@ -123,7 +123,7 @@ import type { ShippingPalletAction } from './shipping-planner';
     .ps-name{grid-area:name;min-width:0;overflow:hidden;font-size:15px;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
     .ps-sub{grid-area:sub;min-width:0;overflow:hidden;color:var(--muted);font-size:13px;text-overflow:ellipsis;white-space:nowrap}
     .ps-item app-pallet-stepper,.ps-count{grid-area:step;justify-self:end}
-    .ps-plus{grid-area:plus;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:var(--rose);color:#fff;cursor:pointer}
+    .ps-plus{grid-area:plus;display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:var(--action);color:#fff;cursor:pointer}
     .is-danger{color:var(--danger);font-weight:650}
     .ps-empty{padding:14px 16px;border-radius:var(--ios-radius,22px);background:var(--surface);color:var(--muted);font-size:14px}
     .ps-field{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;min-height:52px;padding:4px 16px;font-size:16px}

@@ -221,7 +221,7 @@ export {
     }
     .protected-note > span {
       display: grid; flex: 0 0 auto; width: 20px; height: 20px; place-items: center;
-      border-radius: 50%; background: var(--blue); color: white; font-weight: 800;
+      border-radius: 50%; background: var(--blue); color: var(--surface); font-weight: 800;
     }
     .basis-warn { margin: 0; }
     .basis-warn p, .basis-warn ul { margin: 0; }

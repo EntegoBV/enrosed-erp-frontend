@@ -92,6 +92,11 @@
   }
   /* No band under a dialog that has no buttons. */
   .overlay > .sheet > .sheet__foot:empty { display: none; }
+  /* One button alone stands at the right in its own width, as the last button of every other foot. A few feet stretch it
+     over the whole dialog (.btn--block, or a grid of their own), which is the phone's shape. */
+  .overlay > .sheet > .sheet__foot:not(:has(.btn ~ .btn)) .btn { justify-self: end; width: auto; }
+  /* A purchase order's status dialog has one or two buttons in such a grid: the pair leaves its two halves as well. */
+  .overlay > .sheet > .sheet__foot > .production-success__actions { width: auto; }
 
   /* The confirm question (Ui.confirm, rendered by app-ui-host in shared/ui.ts) is an alert, not a form window: narrow,
      the message at reading size, the answers right with the main one last (the template's order) and a common width,

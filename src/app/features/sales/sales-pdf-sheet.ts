@@ -580,7 +580,7 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
       }
       .pdf-choice--primary {
         border-color: #ddc08a;
-        background: linear-gradient(135deg, #fffaf1, var(--surface));
+        background: linear-gradient(135deg, light-dark(#fffaf1, var(--gold-soft)), var(--surface));
       }
       .pdf-choice:hover:not(:disabled) {
         border-color: var(--gold);
@@ -825,7 +825,7 @@ export type SalesPdfChoice = 'DOCUMENT' | 'PACKING_SLIP';
         place-items: center;
         border-radius: 50%;
         background: var(--warn);
-        color: #fff;
+        color: var(--surface);
         font-weight: 800;
       }
       .save-warning b {

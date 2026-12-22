@@ -232,7 +232,7 @@ import { salesPhoto } from '../../shared/sales-photo';
     .variant-group__identity { flex: 1 1 260px; min-width: 0; }
     .variant-group__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
     .variant-group__eyebrow {
-      display: block; margin-bottom: 3px; color: var(--brand); font-size: 10px;
+      display: block; margin-bottom: 3px; color: var(--rose); font-size: 10px;
       font-weight: 750; letter-spacing: .08em; text-transform: uppercase;
     }
     h2 { margin: 0; font-size: 17px; line-height: 1.2; }
@@ -256,9 +256,9 @@ import { salesPhoto } from '../../shared/sales-photo';
       min-height: 52px; padding: 9px 10px; border: 1px solid var(--line);
       border-radius: 12px; color: inherit; background: var(--surface-2); font: inherit; text-align: left; cursor: pointer;
     }
-    .variant-chip:hover { border-color: var(--brand); }
-    .variant-chip:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-    .variant-chip--peek { border-color: var(--brand); background: color-mix(in srgb, var(--brand) 7%, var(--surface)); }
+    .variant-chip:hover { border-color: var(--rose); }
+    .variant-chip:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }
+    .variant-chip--peek { border-color: var(--rose); background: color-mix(in srgb, var(--rose) 7%, var(--surface)); }
     .variant-peek {
       display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
       margin-top: 10px; padding: 10px 12px;
@@ -287,7 +287,7 @@ import { salesPhoto } from '../../shared/sales-photo';
     }
     .candidate:last-child { border-bottom: 1px solid var(--line); }
     .candidate:not(:disabled):hover, .candidate--selected { background: var(--surface-2); }
-    .candidate--selected { box-shadow: inset 3px 0 var(--brand); }
+    .candidate--selected { box-shadow: inset 3px 0 var(--rose); }
     .candidate:disabled { cursor: not-allowed; opacity: .62; }
     .candidate img, .candidate__empty {
       display: grid; place-items: center; width: 48px; height: 48px;
@@ -300,7 +300,7 @@ import { salesPhoto } from '../../shared/sales-photo';
     .candidate__body b { font-size: 13px; }
     .candidate__body small { color: var(--muted); font-size: 11px; }
     .candidate__body em { color: var(--danger); font-size: 10px; font-style: normal; }
-    .candidate__check { color: var(--brand); font-weight: 750; text-align: center; }
+    .candidate__check { color: var(--rose); font-weight: 750; text-align: center; }
     .picker-state {
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
       min-height: 80px; margin-top: 12px; color: var(--muted); font-size: 13px;
@@ -519,7 +519,7 @@ export class ProductVariantGroup {
   async linkSelected(): Promise<void> {
     const currentId = this.product().id;
     const candidate = this.selected();
-    if (this.disabled() || candidate?.id === null || candidate?.id === undefined
+    if (this.disabled() || this.linking() || candidate?.id === null || candidate?.id === undefined
         || this.candidateReason(candidate)) return;
     if (currentId === null) {
       /* No id yet: park the choice with the editor; it links after create. */

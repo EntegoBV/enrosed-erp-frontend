@@ -258,14 +258,14 @@ const EXTRA_SWITCHES: ReadonlyArray<{ channel: CatalogChannel; label: string; he
     .ps-fig__img img { position: absolute; inset: 5px; width: calc(100% - 10px); height: calc(100% - 10px); object-fit: contain; }
     .ps-nav { display: flex; align-items: center; gap: 6px; min-width: 0; }
     .ps-step { display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%;
-      background: #fff; color: var(--ink); cursor: pointer; }
+      background: var(--surface); color: var(--ink); cursor: pointer; }
     .ps-strip { display: flex; flex: 1 1 0; gap: 6px; min-width: 0; padding: 3px; overflow-x: auto; scrollbar-width: thin; }
     .ps-strip button { position: relative; display: block; width: 46px; height: 46px; padding: 2px; border: 1px solid var(--line-strong); border-radius: 10px; background: #fff; cursor: pointer; }
     .ps-strip li { flex: none; }
     .ps-strip img { width: 100%; height: 100%; border-radius: 7px; object-fit: contain; }
     .ps-strip button[aria-current=true] { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
     .ps-strip i { position: absolute; right: -3px; bottom: -3px; display: grid; place-items: center; width: 16px; height: 16px; border: 2px solid #fff; border-radius: 50%;
-      background: var(--rose); color: #fff; }
+      background: var(--action); color: #fff; }
     .ps-side h3 { font-size: 14px; font-weight: 700; }
     .ps .ps-seen { display: flex; gap: 8px; margin-top: 4px; color: var(--ink-2); font-size: 12.5px; line-height: 1.45; }
     .ps-seen app-icon { flex: none; margin-top: 1px; }
@@ -283,10 +283,10 @@ const EXTRA_SWITCHES: ReadonlyArray<{ channel: CatalogChannel; label: string; he
     .ps-row__on { display: grid; justify-items: end; padding-right: 6px; color: var(--rose-dark); font-size: 13px; font-weight: 700; white-space: nowrap; }
     .ps-row__plain { padding-right: 8px; color: var(--ink-2); font-size: 12.5px; font-weight: 600; text-align: right; white-space: nowrap; }
     .ps-row__on > span { display: flex; align-items: center; gap: 6px; }
-    .ps-row__on--warn { color: #7c450b; }
-    .ps-row__on i { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--rose); color: #fff; }
+    .ps-row__on--warn { color: var(--warn-ink); }
+    .ps-row__on i { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--action); color: #fff; }
     /* A quiet link under "In gebruik": 44 px to tap, drawn as one line so the row keeps its height. */
-    .ps-link { min-height: 44px; margin-block: -11px; padding: 0; border: 0; background: none; color: #6a615b; font: inherit; font-size: 12.5px; font-weight: 600;
+    .ps-link { min-height: 44px; margin-block: -11px; padding: 0; border: 0; background: none; color: light-dark(#6a615b, var(--muted)); font: inherit; font-size: 12.5px; font-weight: 600;
       text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; cursor: pointer; }
     .ps-link--row { margin: 0 6px 0 0; }
     .ps-link:disabled { opacity: .55; cursor: wait; }

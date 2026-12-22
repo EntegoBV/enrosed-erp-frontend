@@ -549,8 +549,15 @@ export class SalesCreditNoteSheet {
     const targetId = this.advanceId();
     if (!proposal || targetId == null || !this.canSubmit()) return;
     const amounts = this.amounts().filter((row) => (row.amountEur ?? 0) > 0);
-    if (amounts.some((row) => !row.description.trim())) { this.submitError.set('Geef elk bedrag een omschrijving.'); return; }
-    if (this.creditFreight() && this.freightCounted() <= 0) { this.submitError.set('Vul in hoeveel transportkosten je teruggeeft, of vink het uit.'); return; }
+    if (amounts.some((row) => !row.description.trim())) {
+      const nameless = this.amounts().findIndex((row) => (row.amountEur ?? 0) > 0 && !row.description.trim());
+      this.refuse('Geef elk bedrag een omschrijving.', document.querySelectorAll<HTMLElement>('.cn-amount__what')[nameless]);
+      return;
+    }
+    if (this.creditFreight() && this.freightCounted() <= 0) {
+      this.refuse('Vul in hoeveel transportkosten je teruggeeft, of vink het uit.', document.getElementById('cn-freight-amount'));
+      return;
+    }
     const request = creditRequestFrom({
       reason: this.reason(),
       lines: this.advanceMode() ? [] : this.lines().map((line) => ({ productId: line.productId, quantity: line.quantity, unitPriceEur: line.unitPriceEur, netUnitPriceEur: line.netUnitPriceEur })),
@@ -571,6 +578,13 @@ export class SalesCreditNoteSheet {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  private refuse(message: string, field: HTMLElement | null | undefined): void {
+    this.submitError.set(message);
+    field?.focus();
+    /* The message makes the foot taller, and on a phone that covered the field. */
+    setTimeout(() => field?.scrollIntoView({ block: 'nearest' }));
   }
 
   /** € 1.234,56 for messages. */

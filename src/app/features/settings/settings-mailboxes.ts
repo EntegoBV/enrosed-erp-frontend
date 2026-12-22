@@ -174,7 +174,7 @@ import { usesEnrosedSignature } from '../inbox/data/mail-signature';
     .smb-id h2 { margin: 0; overflow: hidden; font-size: 15px; font-weight: 700; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; }
     .smb-id small { overflow: hidden; color: var(--muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
     .smb-alert { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 12px; border-radius: 12px;
-      background: var(--warn-soft); color: #7c450b; font-size: 13px; font-weight: 550; }
+      background: var(--warn-soft); color: var(--warn-ink); font-size: 13px; font-weight: 550; }
     .smb-row { display: grid; grid-template-columns: 128px minmax(0, 1fr); align-items: center; gap: 12px; }
     .smb-row--top { align-items: start; }
     .smb-row--top .smb-label { padding-top: 9px; }
@@ -187,7 +187,7 @@ import { usesEnrosedSignature } from '../inbox/data/mail-signature';
     .smb-text:focus { border-color: var(--rose); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--rose) 18%, transparent); }
     .smb-erp { display: flex; align-items: flex-start; gap: 12px; min-width: 0; max-width: 560px; }
     .smb-erp small { padding-top: 5px; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
-    .smb-note { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: #7c450b; font-size: 12.5px; line-height: 1.45; }
+    .smb-note { display: flex; align-items: flex-start; gap: 8px; margin: 0; color: var(--warn-ink); font-size: 12.5px; line-height: 1.45; }
     .smb-note app-icon { flex: none; margin-top: 1px; color: var(--warn); }
     .smb-note--calm { color: var(--ink-2); }
     .smb-note--calm app-icon { color: var(--muted); }

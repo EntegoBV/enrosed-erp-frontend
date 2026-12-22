@@ -315,7 +315,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                   <div class="ios-section__head"><h2 id="mpo-supplier-title">Leverancier</h2></div>
                   <div class="ios-group ios-group--icons">
                     <div class="ios-cell ios-cell--tall">
-                      <span class="ios-cell__lead"><span class="ios-tile tone-accent" aria-hidden="true">{{ supplierName().charAt(0) }}</span></span>
+                      <span class="ios-cell__lead"><span class="ios-tile tone-accent" style="background:var(--action)" aria-hidden="true">{{ supplierName().charAt(0) }}</span></span>
                       <span class="ios-cell__body">
                         <span class="ios-cell__title ios-cell__title--strong mpo-wrap">{{ supplierName() }}</span>
                         <span class="ios-cell__sub mpo-address"><app-supplier-address [supplier]="supplier()" [inline]="true" [showEmpty]="true" /></span>
@@ -5339,16 +5339,21 @@ export class PurchaseEditor {
     });
   }
 
+  private copying = false;
+
   /** Copies the calculation to price a variant quickly. */
   async duplicate(): Promise<void> {
     const data = this.view();
-    if (!data) return;
+    if (!data || this.copying) return;
+    this.copying = true;
     try {
       const copy = await this.sourcing.duplicatePurchaseOrder(data.order.id);
       this.ui.toast('Kopie gemaakt: ' + copy.order.number);
       await this.router.navigate(['/purchasing', copy.order.id, 'edit']);
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Kopiëren mislukt'), 'err');
+    } finally {
+      this.copying = false;
     }
   }
 

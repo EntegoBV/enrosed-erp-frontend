@@ -108,7 +108,7 @@ import { FigureRow, hasProfitFigures, invoiceRows, profitRows } from './partner-
     .pv-mid{border-top:1px solid var(--line);font-weight:650}
     .pv-sum dd.pv-neg{color:var(--danger)}
     .pv-bad{margin:0;color:var(--danger);font-size:13px;font-weight:600;line-height:1.4}
-    .pv-warn{margin:0;color:#7c450b;font-size:13px;line-height:1.4}
+    .pv-warn{margin:0;color:var(--warn-ink);font-size:13px;line-height:1.4}
     .pv-skip{margin:0;color:var(--ink-2);font-size:13px;line-height:1.45}
     @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px){
       .pv-line,.pv-lines--full .pv-line{grid-template-columns:minmax(0,1fr) 48px 84px 84px;font-size:14px}

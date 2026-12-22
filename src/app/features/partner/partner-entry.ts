@@ -5,6 +5,7 @@ import type {
 } from '../../core/api/partner-portal-api';
 import { messageOf } from '../../core/api/errors';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
+import { typedDay } from '../../shared/date-field';
 import { Icon } from '../../shared/icon';
 import { Segmented, SegmentOption } from '../../shared/segmented';
 import { Ui } from '../../shared/ui';
@@ -102,7 +103,7 @@ const PRICE_JUMP = 5;
             <b>{{ day(d.soldOn()) }}</b><app-icon name="chevron-down" [size]="15" />
             <input class="date__input" type="date" [min]="d.earliest()" [max]="d.latest()" [value]="d.soldOn()"
                    [attr.aria-label]="kind === 'terugkoop' ? 'Teruggekocht op' : 'Verkocht op'"
-                   (click)="openPicker($event)" (change)="pickDate($any($event.target).value)" />
+                   (click)="openPicker($event)" (change)="pickDate($any($event.target))" />
           </span>
         </label>
         @if (d.dateProblem(); as problem) { <p class="bad" role="alert">{{ problem }}</p> }
@@ -418,7 +419,9 @@ export class PartnerEntry implements OnInit {
     try { field.showPicker?.(); } catch { /* already open, or not allowed here: the field itself still works */ }
   }
 
-  pickDate(value: string): void {
+  pickDate(field: HTMLInputElement): void {
+    const value = typedDay(field);
+    if (value === null) return;
     const draft = this.draft();
     if (!value) { draft.soldOn.set(draft.latest() || this.today()); return; }
     draft.soldOn.set(value);

@@ -25,19 +25,19 @@ import type { PartyCandidate } from './party-suggestions';
                          (changed)="patch({ direction: $any($event) })" />
           <label class="fin-amount">
             <span class="fin-sr">Bedrag</span><i aria-hidden="true">€</i>
-            <input type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" data-initial-focus
+            <input id="move-amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0,00" data-initial-focus
                    [value]="draft.amount || ''" (input)="patch({ amount: +$any($event.target).value })" (keydown.enter)="save()" />
           </label>
           <div class="fin-group" [class.ios-group]="!state.desk()">
             <div class="fin-field fin-field--stack"><span>Rekening</span>
-              <div class="fin-choice" role="group" aria-label="Rekening">
+              <div class="fin-choice" id="move-accounts" role="group" aria-label="Rekening">
                 @for (option of state.manualAccountOptions(); track option.key) {
                   <button class="fin-choice__chip" type="button" [attr.aria-pressed]="!other() && draft.account === option.key" (click)="other.set(false); patch({ account: option.key })">{{ option.label }}</button>
                 }
                 <button class="fin-choice__chip" type="button" [attr.aria-pressed]="other() || !knownAccount()" (click)="pickOther()">Andere…</button>
               </div>
               @if (other() || !knownAccount() || !state.manualAccountOptions().length) {
-                <input class="input" maxlength="120" placeholder="Rekeningnaam of IBAN" [value]="draft.account" (input)="other.set(true); patch({ account: $any($event.target).value })" />
+                <input class="input" id="move-account" maxlength="120" placeholder="Rekeningnaam of IBAN" [value]="draft.account" (input)="other.set(true); patch({ account: $any($event.target).value })" />
               }
             </div>
           </div>
@@ -116,6 +116,11 @@ export class BankMovementSheet {
   }
 
   save(): void {
+    const draft = this.state.movementDraft();
     void this.state.saveMovement();
+    if (!draft || this.state.movementBusy()) return;
+    /* Refused for a missing field: the user goes on in that field. */
+    if (!draft.account.trim()) (document.getElementById('move-account') ?? document.querySelector<HTMLElement>('#move-accounts button'))?.focus();
+    else if (!draft.amount) document.getElementById('move-amount')?.focus();
   }
 }

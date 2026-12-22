@@ -396,7 +396,7 @@ export interface SupplierAgreementFlushResult {
       flex: none;
       place-items: center;
       border-radius: 50%;
-      background: #fff;
+      background: var(--surface);
       color: var(--warn);
       font-weight: 800;
     }
@@ -521,7 +521,7 @@ export interface SupplierAgreementFlushResult {
     .save-caption {
       border: 0;
       border-radius: 8px;
-      background: var(--rose);
+      background: var(--action);
       color: #fff;
       padding: 7px 10px;
       font: inherit;

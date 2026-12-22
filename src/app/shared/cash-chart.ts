@@ -216,7 +216,7 @@ function timeTicks(t0: number, t1: number, plotWidth: number): { at: number; lab
     .cc-pin-stem{stroke:var(--line-strong);stroke-width:1}
     .cc-pin-dot{fill:var(--ink);stroke:var(--surface);stroke-width:2}
     .cc-pin:hover .cc-pin-dot{fill:var(--rose)}
-    .cc-pin-text{fill:#fff;font-size:9.5px;font-weight:700;font-variant-numeric:tabular-nums}
+    .cc-pin-text{fill:var(--surface);font-size:9.5px;font-weight:700;font-variant-numeric:tabular-nums}
     .cc-cross{stroke:var(--line-strong);stroke-width:1;shape-rendering:crispEdges}
     .cc-tip{position:absolute;z-index:2;display:grid;gap:3px;min-width:120px;max-width:260px;margin-left:12px;padding:7px 9px;border:1px solid var(--line);border-radius:9px;background:var(--surface);box-shadow:var(--sh-2);font-size:11.5px;pointer-events:none;transform:translateY(-4px)}
     .cc-tip--left{margin-left:-12px;transform:translate(-100%,-4px)}

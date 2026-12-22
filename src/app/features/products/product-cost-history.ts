@@ -157,9 +157,9 @@ import type { CostDriftNotice } from './product-price-build';
     .pch__delta span { color: var(--muted); font-size: 11px; line-height: 1.35; }
     .pch__delta.is-up b { color: var(--danger); }
     .pch__delta.is-down b { color: var(--ok); }
-    .pch__drift { margin: 0 0 12px; padding: 9px 12px; border-radius: 12px; background: var(--warn-soft); color: #7c450b; font-size: 12.5px; line-height: 1.45; }
+    .pch__drift { margin: 0 0 12px; padding: 9px 12px; border-radius: 12px; background: var(--warn-soft); color: var(--warn-ink); font-size: 12.5px; line-height: 1.45; }
     .pch__drift a { color: inherit; font-weight: 650; }
-    .pch__note { margin: 0 0 12px; padding: 9px 12px; border-radius: 12px; background: var(--warn-soft); color: #7c450b; font-size: 12px; line-height: 1.45; }
+    .pch__note { margin: 0 0 12px; padding: 9px 12px; border-radius: 12px; background: var(--warn-soft); color: var(--warn-ink); font-size: 12px; line-height: 1.45; }
     .pch__muted { margin: -6px 0 12px; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
     .pch__chart { margin: 0 0 12px; padding: 8px 6px 2px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
     .pch__sums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0 0 12px; }

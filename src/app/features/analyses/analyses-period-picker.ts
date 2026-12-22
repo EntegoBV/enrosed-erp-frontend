@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, output, signal, viewChild } from '@angular/core';
-import { DateField } from '../../shared/date-field';
+import { DateField, typedDay } from '../../shared/date-field';
 import { Icon } from '../../shared/icon';
 import { PERIOD_PRESETS, customPeriod, periodLabel, periodRange, presetLabel } from './analyses-period';
 import type { PeriodChoice, PeriodPreset } from './analyses-period';
@@ -109,9 +109,9 @@ export class AnPeriodPicker {
       <div class="ios-section__head"><h3 class="ios-section__title">Eigen periode</h3></div>
       <div class="ios-group">
         <label class="ios-cell an-date-cell"><span class="ios-cell__body"><span class="ios-cell__title">Van</span></span>
-          <input class="an-date" type="date" [value]="range().from" (change)="setFrom($any($event.target).value)" /></label>
+          <input class="an-date" type="date" [value]="range().from" (change)="setFrom($any($event.target))" /></label>
         <label class="ios-cell an-date-cell"><span class="ios-cell__body"><span class="ios-cell__title">Tot en met</span></span>
-          <input class="an-date" type="date" [value]="range().to" (change)="setTo($any($event.target).value)" /></label>
+          <input class="an-date" type="date" [value]="range().to" (change)="setTo($any($event.target))" /></label>
       </div>
       @if (note()) { <p class="ios-section__foot">{{ note() }}</p> }
     </div>
@@ -131,6 +131,12 @@ export class AnPeriodSheet {
 
   presetName(preset: PeriodPreset): string { return presetLabel(preset, this.today()); }
   isOn(preset: PeriodPreset): boolean { const value = this.value(); return 'preset' in value && value.preset === preset; }
-  setFrom(day: string): void { this.changed.emit(customPeriod(day, this.range().to)); }
-  setTo(day: string): void { this.changed.emit(customPeriod(this.range().from, day)); }
+  setFrom(field: HTMLInputElement): void {
+    const day = typedDay(field);
+    if (day !== null) this.changed.emit(customPeriod(day, this.range().to));
+  }
+  setTo(field: HTMLInputElement): void {
+    const day = typedDay(field);
+    if (day !== null) this.changed.emit(customPeriod(this.range().from, day));
+  }
 }

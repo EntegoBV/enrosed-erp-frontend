@@ -29,6 +29,10 @@
   .fin-inv-sug { justify-self: start; width: max-content; max-width: 100%; margin-top: 3px; padding: 1px 7px; border-radius: 6px; background: var(--ai-soft); color: var(--ai-ink);
     font-size: 12.5px; font-weight: 650; line-height: 1.4; }
   .fin-inv-banner { margin: 12px 12px 0; }
+  /* The toolbar's longest hint, "Nummer, naam, bedrag of container", whole: a wider field, open or folded, and the room of
+     the clear button, which is hidden while the hint shows. */
+  @container wk-bar (min-width: 900px) { .fin-toolbar--inv .wk-search { width: 264px; input:placeholder-shown { padding-right: 8px; } } }
+  .fin-toolbar--inv .wk-search input { &:focus, &:not(:placeholder-shown) { width: 264px; } &:focus:placeholder-shown { padding-right: 8px; } }
 
   .fin-inv__more--narrow { display: none; }
   @container wk-pane (max-width: 1023.98px) {

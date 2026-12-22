@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, ViewEncapsulation, afterNextRender, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, ViewEncapsulation, afterNextRender, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { CatalogApi } from '../../core/api/catalog-api';
 import { SourcingApi } from '../../core/api/sourcing-api';
 import { messageOf } from '../../core/api/errors';
@@ -84,7 +84,7 @@ export interface StockBooked {
           <label class="bk-field">
             <span class="bk-field__label">{{ quantityLabel() }}</span>
             <input #quantity class="input bk-field__control bk-qty" type="text" inputmode="numeric" autocomplete="off"
-                   [attr.aria-label]="quantityLabel()"
+                   [attr.aria-label]="quantityLabel()" [attr.data-initial-focus]="desktop.active() ? '' : null"
                    [value]="raw()" (input)="setQuantity($any($event.target).value)" (keydown.enter)="submitFromField($event)" />
           </label>
           @if (draft().kind === 'RECOUNT' && unitPieces() > 1) {
@@ -170,6 +170,7 @@ export class StockBookingSheet {
   private readonly catalog = inject(CatalogApi);
   private readonly sourcing = inject(SourcingApi);
   private readonly ui = inject(Ui);
+  private readonly injector = inject(Injector);
   private readonly quantityField = viewChild<ElementRef<HTMLInputElement>>('quantity');
 
   readonly draft = signal<BookingDraft>({ kind: 'RECOUNT', locationId: null, toLocationId: null, quantity: null, note: '', containerId: null });
@@ -254,16 +255,25 @@ export class StockBookingSheet {
         }
         const next = refreshBookingDraft(this.draft(), levels, locationId, this.countTyped);
         if (this.countTyped || next.kind !== 'RECOUNT') this.draft.set(next);
-        else this.fill(next);
+        else {
+          this.fill(next);
+          /* Late figures under the caret: select them again, or a typed digit lands behind them. */
+          if (document.activeElement === this.quantityField()?.nativeElement) this.selectCount();
+        }
       });
     });
     /* Damage and shortage can point at a container: without the host's list, ask once. */
     effect(() => {
       if (this.needsContainer() && this.containersIn() === undefined) untracked(() => void this.loadContainers());
     });
+    this.selectCount();
+  }
+
+  /** On the desk the count is selected (Sheet gives the field the focus: data-initial-focus), so typing replaces it. */
+  private selectCount(): void {
     afterNextRender(() => {
       if (this.desktop.active()) this.quantityField()?.nativeElement.select();
-    });
+    }, { injector: this.injector });
   }
 
   private async loadContainers(): Promise<void> {

@@ -304,7 +304,7 @@ import {
     .cl-touch__row:first-child { border-top: 0; }
     .cl-touch__row:active { background: var(--surface-2); }
     .cl-touch__box { display: grid; flex: none; place-items: center; width: 20px; height: 20px; border: 1.5px solid var(--muted-2); border-radius: 5px; color: transparent; }
-    .cl-touch__row[aria-checked="true"] .cl-touch__box { border-color: var(--rose); background: var(--rose); color: #fff; }
+    .cl-touch__row[aria-checked="true"] .cl-touch__box { border-color: var(--action); background: var(--action); color: #fff; }
     .cl-touch__label { display: grid; flex: 1; min-width: 0; gap: 1px; }
     .cl-touch__label small { color: var(--muted); font-size: 11.5px; }
     .cl-touch__stamp { flex: none; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -522,6 +522,7 @@ export class CustomerSheet implements OnInit {
     }
     if (!(customer.countryCode ?? '').trim()) {
       this.ui.toast('Kies een land voor de klant', 'err');
+      document.getElementById('c-country')?.focus();
       return;
     }
     /* A customer the partner made (name, country, maybe a city) is put right here first: while staff have not

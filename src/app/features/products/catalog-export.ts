@@ -627,7 +627,7 @@ const COMPACT_PREVIEW_COPY: Record<LanguageCode, {
     .mode-choice__copy small { color: var(--muted); font-size: 12px; line-height: 1.4; }
     .mode-choice__copy em { margin-top: 3px; color: var(--rose-dark); font-size: 10px; font-weight: 750; font-style: normal; }
     .mode-choice__check { display: grid; width: 20px; height: 20px; flex: none; place-items: center; border: 1px solid var(--line-strong); border-radius: 50%; font-size: 12px; }
-    .active .mode-choice__check { border-color: var(--rose); background: var(--rose); color: #fff; }
+    .active .mode-choice__check { border-color: var(--action); background: var(--action); color: #fff; }
     .studio-language { margin: 0 0 12px; }
     .field > span { color: var(--ink-2); font-size: 12px; font-weight: 700; }
     .studio-language .select { min-height: 48px; font-size: 16px; border-radius: 13px; }

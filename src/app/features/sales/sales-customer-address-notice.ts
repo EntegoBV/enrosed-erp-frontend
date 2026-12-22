@@ -78,12 +78,12 @@ import { Sheet, Ui } from '../../shared/ui';
     .cust-notice p strong { color:var(--ink) }
     .cust-notice__actions { display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px }
     .cust-notice__actions .btn { flex:none;margin:0;min-height:44px }
-    .cust-notice__mark { display:inline-grid;place-items:center;width:18px;height:18px;margin-right:7px;border-radius:999px;background:var(--warn);color:#fff;font-size:11px;font-weight:700;line-height:1;vertical-align:1px }
+    .cust-notice__mark { display:inline-grid;place-items:center;width:18px;height:18px;margin-right:7px;border-radius:999px;background:var(--warn);color:var(--surface);font-size:11px;font-weight:700;line-height:1;vertical-align:1px }
     .cust-notice .cust-notice__blocked { flex-basis:100%;color:var(--muted);font-size:12px }
     .cust-notice__link { display:inline-flex;align-items:center;min-height:44px;color:var(--rose-dark);font-size:13px;font-weight:650;text-decoration:underline }
     /* Desk: one row of the kit's attention bar (global .desk-attention), actions at the right. */
     .cust-notice--desk { display:flex;align-items:center;gap:10px;margin:12px 0;padding:9px 14px;border:1px solid #eddcb9;border-radius:12px;background:var(--warn-soft);color:var(--ink-2) }
-    .cust-notice--desk > b { flex:none;display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--warn);color:#fff;font-size:11px }
+    .cust-notice--desk > b { flex:none;display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--warn);color:var(--surface);font-size:11px }
     .cust-notice--desk .cust-notice__text { flex:1;gap:4px }
     .cust-notice--desk p { font-size:12.5px }
     .cust-notice--desk .cust-notice__reason { font-size:12px }

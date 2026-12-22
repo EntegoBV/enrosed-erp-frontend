@@ -1859,12 +1859,16 @@ export class FilesController {
     });
   }
 
+  private savingFolder = false;
+
   async saveFolder(): Promise<void> {
     const draft = this.folderDraft();
-    if (!draft || !draft.name.trim()) return;
+    if (!draft || !draft.name.trim() || this.savingFolder) return;
+    this.savingFolder = true;
     const saved = draft.id === null
       ? await this.store.createFolder(draft.name, draft.parentId)
       : await this.store.updateFolder(draft.id, draft.name, draft.parentId);
+    this.savingFolder = false;
     if (!saved) return;
     this.folderDraft.set(null);
     if (draft.id === null) this.openFolder(saved.id);
@@ -2227,9 +2231,13 @@ export class FilesController {
     }
   }
 
+  /** The tray items coming back now: a second click would link the file twice. */
+  private readonly restoring = new Set<number>();
+
   /** A reused archived file comes back; then the tray's link runs. */
   async trayRestore(item: UploadItem): Promise<void> {
-    if (!item.asset) return;
+    if (!item.asset || this.restoring.has(item.id)) return;
+    this.restoring.add(item.id);
     try {
       const restored = await this.media.restore(item.asset.id);
       this.setItem(item.id, { asset: restored, linkWaiting: false });
@@ -2239,6 +2247,8 @@ export class FilesController {
       void this.store.refresh();
     } catch (failure) {
       this.ui.toast(messageOf(failure, 'Terughalen mislukt'), 'err');
+    } finally {
+      this.restoring.delete(item.id);
     }
   }
 

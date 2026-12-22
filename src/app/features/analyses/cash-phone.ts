@@ -524,7 +524,11 @@ export class CashPhone {
   /** Any amount in Dutch or plain form ('12.500'); an empty or unreadable field is refused here, never saved as € 0. */
   async saveBuffer(): Promise<void> {
     const value = parseAmount(this.bufferDraft());
-    if (value === null) { this.bufferError.set('Geef een bedrag'); return; }
+    if (value === null) {
+      this.bufferError.set('Geef een bedrag');
+      document.querySelector<HTMLElement>('.cf-buffer__field input')?.focus();
+      return;
+    }
     if (await this.state.saveBuffer(Math.round(value * 100) / 100)) this.sheet.set(null);
   }
 

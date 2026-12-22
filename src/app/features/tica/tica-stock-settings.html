@@ -33,7 +33,8 @@
       <p class="ts-intro">TICA-verkopen verlagen de voorraad op de gekozen locatie. Retouren en broncorrecties worden met een eigen regel in de voorraadgeschiedenis verwerkt.</p>
       <label class="ts-toggle"><input type="checkbox" [ngModel]="draft().enabled" (ngModelChange)="setEnabled($event)" [disabled]="saving()" /><span>Voorraad automatisch bijwerken</span></label>
       <label class="field"><span>Vanaf verkoopdatum</span>
-        <input class="input" type="date" [ngModel]="draft().fromDate" (ngModelChange)="setFromDate($event)" [disabled]="saving() || settings.configurationLocked" />
+        <!-- ?? '': a null is written back into the field, and that wipes a date halfway typed. -->
+        <input class="input" type="date" [ngModel]="draft().fromDate ?? ''" (ngModelChange)="setFromDate($event)" [disabled]="saving() || settings.configurationLocked" />
         <small>Kies de eerste dag waarvan de verkopen nog niet in de huidige TICA-voorraad verwerkt zijn. Brusselse tijd.</small>
       </label>
       @if (settings.configurationLocked) { <p class="ts-hint">De startdatum ligt vast omdat er al verkopen zijn verwerkt. Eerdere voorraadboekingen blijven bewaard.</p> }

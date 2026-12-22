@@ -56,7 +56,7 @@ export function sameDayAt(day: string, year: number, month1: number): string {
     .mp__months { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
     .mp__month { height: 40px; }
     .mp__month.is-now { color: var(--mp-accent, var(--rose, #c8336a)); font-weight: 700; }
-    .mp__month.is-on { background: var(--mp-accent, var(--rose, #c8336a)); color: var(--mp-on-accent, #fff); font-weight: 700; }
+    .mp__month.is-on { background: var(--mp-accent, var(--action, #c8336a)); color: var(--mp-on-accent, #fff); font-weight: 700; }
     .mp__today { justify-self: center; height: 36px; padding: 0 16px; color: var(--mp-accent, var(--rose, #c8336a)); font-weight: 650; }
     @media (hover: none), (pointer: coarse) {
       .mp__step, .mp__year, .mp__month, .mp__today { height: 44px; }

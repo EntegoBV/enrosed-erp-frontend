@@ -189,7 +189,8 @@ type LaneColumn = 'baseEur' | keyof CarrierCell;
             </div>
             <div class="field">
               <label for="ca-valid">Geldig tot</label>
-              <input class="input" id="ca-valid" type="date" [ngModel]="draft.validUntil"
+              <!-- ?? '': a null is written back into the field, and that wipes a date halfway typed. -->
+              <input class="input" id="ca-valid" type="date" [ngModel]="draft.validUntil ?? ''"
                      (ngModelChange)="patch({ validUntil: $event || null })" />
             </div>
             <div class="field span-2">
@@ -876,8 +877,12 @@ export class CarrierManager {
 
   async save(): Promise<void> {
     const draft = this.editing();
-    if (!draft) return;
-    if (!draft.name.trim()) { this.ui.toast('Geef de organisatie een naam', 'err'); return; }
+    if (!draft || this.saving()) return;
+    if (!draft.name.trim()) {
+      this.ui.toast('Geef de organisatie een naam', 'err');
+      document.getElementById('ca-name')?.focus();
+      return;
+    }
     this.saving.set(true);
     try {
       const saved = await this.sales.saveCarrier(draft);

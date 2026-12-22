@@ -11,6 +11,7 @@ import { SalesApi } from '../../core/api/sales-api';
 import type { Customer } from '../../core/api/models';
 import { DesktopViewport } from '../../core/platform/desktop-viewport';
 import { CustomerPicker } from '../../shared/customer-picker';
+import { typedDay } from '../../shared/date-field';
 import { Icon } from '../../shared/icon';
 import { LoadError } from '../../shared/load-error';
 import { PageHeader } from '../../shared/page-header';
@@ -87,9 +88,9 @@ const LIST_LIMIT = 1000;
             </label>
             @if (period().kind === 'van-tot') {
               <span class="vv-range">
-                <input class="vv-date" type="date" aria-label="Van" [value]="period().from ?? ''" [max]="period().to || today" (change)="setRange($any($event.target).value, null)" />
+                <input class="vv-date" type="date" aria-label="Van" [value]="period().from ?? ''" [max]="period().to || today" (change)="setRange(typedDay($any($event.target)), null)" />
                 <span aria-hidden="true">–</span>
-                <input class="vv-date" type="date" aria-label="Tot" [value]="period().to ?? ''" [min]="period().from || null" (change)="setRange(null, $any($event.target).value)" />
+                <input class="vv-date" type="date" aria-label="Tot" [value]="period().to ?? ''" [min]="period().from || null" (change)="setRange(null, typedDay($any($event.target)))" />
               </span>
             }
             @if (partnerChoices().length > 1) {
@@ -326,6 +327,7 @@ export class PartnerSalesPage {
   readonly channels = CHANNEL_CHOICES;
   readonly periods = PERIOD_CHOICES;
   readonly today = localToday();
+  readonly typedDay = typedDay;
   readonly empty: ReadonlySet<number> = new Set();
 
   readonly status = signal<StatusChoice>('alles');

@@ -1537,17 +1537,19 @@ interface JourneyStep {
     }
   `,
   styles: [`
-    .desk-group-unavailable{margin-top:4px;color:#765017;font-size:11px;font-weight:650}
+    .desk-group-unavailable{margin-top:4px;color:light-dark(#765017,var(--warn));font-size:11px;font-weight:650}
     .desk-row--unavailable>td{background:color-mix(in srgb,var(--surface) 92%,#d59625)!important}
     .desk-unavailable{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:4px 0}
-    .desk-unavailable>span{display:grid;gap:4px;color:#765017}.desk-unavailable b{font-size:12px}.desk-unavailable small{font-size:11px}
+    .desk-unavailable>span{display:grid;gap:4px;color:light-dark(#765017,var(--warn))}.desk-unavailable b{font-size:12px}.desk-unavailable small{font-size:11px}
     .desk-availability{display:block;min-height:44px;padding:7px 9px;margin-top:4px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--muted);font:inherit;font-size:11px;font-weight:650;text-align:left;cursor:pointer;transition:background .18s,border-color .18s}
-    .desk-availability:hover{border-color:#d6b983;background:#fff7e9;color:#765017}.desk-availability:focus-visible{outline:2px solid var(--rose);outline-offset:3px}
-    .desk-availability--restore{flex:none;margin:0;padding-inline:15px;border-color:#ddc69e;color:#765017;background:#fffaf1}
+    .desk-availability:hover{border-color:#d6b983;background:light-dark(#fff7e9,var(--warn-soft));color:light-dark(#765017,var(--warn))}.desk-availability:focus-visible{outline:2px solid var(--rose);outline-offset:3px}
+    .desk-availability--restore{flex:none;margin:0;padding-inline:15px;border-color:#ddc69e;color:light-dark(#765017,var(--warn));background:light-dark(#fffaf1,var(--warn-soft))}
     @media(prefers-reduced-motion:reduce){.desk-availability{transition:none}}
 
     .desk-hero__link{color:inherit;font-weight:650;text-decoration:underline;text-underline-offset:2px}.desk-hero__link:hover{opacity:.85}
     .status-reopen{min-height:44px;padding:6px 10px;border:1px solid currentColor;border-radius:12px;background:transparent;color:inherit;font:inherit;cursor:pointer}.status-reopen:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+    /* With a mouse as tall as the other steps: the bar stretches every step to the tallest, so a 44 px touch target made all of them ovals. */
+    @media(pointer:fine){.desk-status__step:has(.status-reopen){padding:0}.status-reopen{min-height:0;padding:4px 11px;border-radius:999px}}
     :host{display:block;min-width:0}
     /* showRail() scrolls the rail into view below 1440 px: clear of the sticky app bar. */
     .desk-rail{scroll-margin-top:calc(var(--appbar-h,62px) + 14px)}
@@ -1604,7 +1606,7 @@ interface JourneyStep {
     /* The figures of a quantity still being typed: only the text fades, a faded cell would show as a lighter patch on the row. */
     .desk-table--waiting td.c-money>*{opacity:.45}
     .desk-table--waiting .desk-group td.c-money,.desk-table--waiting tfoot th:not(.c-product){color:color-mix(in srgb,currentColor 45%,transparent)}
-    .desk-table tfoot th.c-money small{display:block;margin-top:2px;color:var(--muted);font-size:10px;font-weight:500;letter-spacing:0;text-transform:none}
+    .desk-table tfoot th.c-money small{display:block;margin-top:2px;color:var(--muted);font-size:10px;font-weight:500;letter-spacing:0;text-transform:none;white-space:normal}
     .desk-table tfoot th.c-product{text-align:left;padding-left:16px;color:var(--muted);font-size:10px;font-weight:750;letter-spacing:.08em;text-transform:uppercase}.desk-table tfoot th.is-bad{color:var(--danger)}
     /* A small window beside the menu (about 1070 px): the figures give some width to the product, whose name and meta
        wrap inside their own column instead of running under the quantity box. */

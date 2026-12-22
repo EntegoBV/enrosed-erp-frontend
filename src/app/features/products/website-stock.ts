@@ -241,7 +241,10 @@ export class WebsiteStockSheet implements OnInit {
     if (mode === 'dated') {
       // Commit on tap too, including touch browsers that leave the input focused.
       if (this.dates().some(field => !field.onCommit())) return this.error.set('Vul een geldige datum in als dd/mm/jjjj.');
-      if (!this.from() || this.from() < brusselsToday()) return this.error.set('Kies vandaag of een latere datum.');
+      if (!this.from() || this.from() < brusselsToday()) {
+        document.getElementById('stock-from')?.focus();
+        return this.error.set('Kies vandaag of een latere datum.');
+      }
       if (this.until() && this.until() < this.from()) return this.error.set('De einddatum ligt voor de begindatum.');
     }
     this.saving.set(true);

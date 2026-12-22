@@ -236,8 +236,8 @@ function plusDays(day: string, days: number): string {
     .arr__hour .select{width:100%;font-variant-numeric:tabular-nums}
     .arr__note{margin:0;color:var(--muted);font-size:13px;line-height:1.45}
     .arr__note .linklike{font-size:13px}
-    .arr__note--warn{color:#8a5a10}
-    .arr__problem{margin:0;padding:10px 12px;border-radius:12px;background:var(--warn-soft);color:#7c450b;font-size:13px;line-height:1.45}
+    .arr__note--warn{color:light-dark(#8a5a10,var(--warn))}
+    .arr__problem{margin:0;padding:10px 12px;border-radius:12px;background:var(--warn-soft);color:var(--warn-ink);font-size:13px;line-height:1.45}
     @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {.arr{padding:0 16px}}
   `,
 })

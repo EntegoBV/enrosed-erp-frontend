@@ -161,7 +161,7 @@ app-product-view .pph-loading { display: grid; gap: 14px; padding: 8px 16px; }
 .sheet--ios .pph-sheet .price-build__note dd { color: var(--ok); }
 .sheet--ios .pph-sheet .price-build__aside { color: var(--muted); font-size: 13px; }
 .sheet--ios .pph-sheet .price-build__source { margin: 4px 0 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
-.sheet--ios .pph-sheet .price-build__drift { margin: 0 0 8px; padding: 9px 12px; border-radius: 12px; background: var(--warn-soft); color: #7c450b; font-size: 13px; line-height: 1.45; }
+.sheet--ios .pph-sheet .price-build__drift { margin: 0 0 8px; padding: 9px 12px; border-radius: 12px; background: var(--warn-soft); color: var(--warn-ink); font-size: 13px; line-height: 1.45; }
 .sheet--ios .pph-sheet .price-build__drift a { color: inherit; font-weight: 650; }
 .sheet--ios .pph-sheet .price-build__live { margin: 14px 0 2px; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 /* A location stays with its figure and an order number stays whole: lines break only between the parts. */

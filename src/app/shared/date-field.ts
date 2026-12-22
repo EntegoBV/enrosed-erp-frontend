@@ -31,8 +31,9 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, input, model,
       />
       <span class="datefield__btn" aria-hidden="true">▤</span>
       <!-- The real picker lies invisibly OVER the button: on iOS only a
-           direct tap on the field itself opens the calendar. -->
-      <input #picker class="datefield__native" type="date" [value]="value() ?? ''" [attr.min]="min()"
+           direct tap on the field itself opens the calendar. No Tab stop:
+           what is typed after a Tab would change the date unseen. -->
+      <input #picker class="datefield__native" type="date" tabindex="-1" [value]="value() ?? ''" [attr.min]="min()"
              (click)="openPicker()" (change)="onPick($any($event.target).value)"
              aria-label="Kalender openen" />
     </div>
@@ -119,6 +120,21 @@ export class DateField {
       /* The tap itself has opened the picker by then. */
     }
   }
+}
+
+/**
+ * The day in a plain date input someone types in: null while it is halfway,
+ * '' once it is emptied.
+ *
+ * Such an input sends a change per digit. The 0 of "09" leaves it without a
+ * value for a moment and the year passes through 0002, 0020 and 0202; a page
+ * that binds that back wipes what is already typed. Two digits count from
+ * last year on ("27" is 2027): "02" and "20" can still become 2026.
+ */
+export function typedDay({ value, validity }: HTMLInputElement): string | null {
+  const short = value.startsWith('00') && +value.slice(2, 4) + 2001 >= new Date().getFullYear();
+  const day = short ? `20${value.slice(2)}` : value;
+  return validity.badInput || /^(0|\d{5})/.test(day) ? null : day;
 }
 
 /** yyyy-mm-dd to dd/mm/yyyy. */

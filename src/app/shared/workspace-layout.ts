@@ -1,4 +1,4 @@
-import { DestroyRef, Signal, afterNextRender, inject, signal } from '@angular/core';
+import { DestroyRef, ElementRef, Signal, afterNextRender, effect, inject, signal } from '@angular/core';
 
 /**
  * The inspector of a workspace docks as a column beside the list when the
@@ -33,4 +33,32 @@ export function elementWidth(target: () => Element | null | undefined): Signal<n
   });
   inject(DestroyRef).onDestroy(() => observer?.disconnect());
   return width.asReadonly();
+}
+
+/**
+ * Keeps the drawer of an ERP page (.wk-inspector--drawer, a viewChild) right
+ * under the page header. The strip of open tabs above the header scrolls
+ * away and the header moves up with it, so no fixed `top` stays right.
+ * Call it in an injection context of the page.
+ */
+export function drawerUnderHeader(drawer: Signal<ElementRef<HTMLElement> | undefined>): void {
+  const page = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  effect((onCleanup) => {
+    const panel = drawer()?.nativeElement;
+    const header = page.querySelector('.appbar');
+    if (!panel || !header) return;
+    const place = (): void => {
+      const { bottom, height } = header.getBoundingClientRect();
+      // No box: detached behind another desktop tab, or hidden on paper.
+      if (height) panel.style.top = `${Math.max(0, bottom)}px`;
+    };
+    // Also calls once at the start, before the drawer is painted.
+    const observer = new ResizeObserver(place);
+    observer.observe(header);
+    window.addEventListener('scroll', place, { passive: true });
+    onCleanup(() => {
+      observer.disconnect();
+      window.removeEventListener('scroll', place);
+    });
+  });
 }

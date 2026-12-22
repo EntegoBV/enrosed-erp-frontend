@@ -99,7 +99,7 @@ import { canUndo, choicesOf, documentKindLabel, doneLine, isPicture, rowMeta, ro
     .sh-item__image { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
     .sh-item__image img { display: block; width: 100%; max-height: 420px; object-fit: contain; }
     .sh-item__pdf { width: 100%; height: min(62vh, 560px); border: 0; background: #fff; }
-    .sh-item__open { min-height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--rose); color: #fff; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
+    .sh-item__open { min-height: 36px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--action); color: #fff; font: inherit; font-size: 14px; font-weight: 650; cursor: pointer; }
     .sh-item__strip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
     .sh-item__thumb { flex: none; display: grid; place-items: center; width: 52px; height: 52px; padding: 0; overflow: hidden; border: 2px solid transparent; border-radius: 10px; background: var(--surface-2); cursor: pointer; }
     .sh-item__thumb[aria-pressed='true'] { border-color: var(--rose); }

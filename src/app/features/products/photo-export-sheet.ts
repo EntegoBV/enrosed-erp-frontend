@@ -159,7 +159,7 @@ interface PhotoExportProblem {
       border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2);
     }
     .export-ready__badge {
-      flex: none; padding: 5px 7px; border-radius: 6px; background: var(--rose); color: #fff;
+      flex: none; padding: 5px 7px; border-radius: 6px; background: var(--action); color: #fff;
       font-size: 10.5px; font-weight: 800; letter-spacing: .04em;
     }
     .export-ready__copy { display: grid; gap: 3px; min-width: 0; }

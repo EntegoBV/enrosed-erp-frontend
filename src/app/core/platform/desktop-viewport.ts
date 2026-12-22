@@ -27,20 +27,25 @@ export function deskViewport(view: Window | null | undefined = typeof window ===
 export class DesktopViewport {
   private readonly document = inject(DOCUMENT);
   private readonly destroyRef = inject(DestroyRef);
-  private mediaQuery: MediaQueryList | null = null;
 
   readonly active = signal(false);
 
   constructor() {
     const view = this.document.defaultView;
     if (!view || typeof view.matchMedia !== 'function') return;
-    this.mediaQuery = view.matchMedia(DESK_MEDIA);
-    this.active.set(this.mediaQuery.matches);
-    this.mediaQuery.addEventListener('change', this.handleChange);
-    this.destroyRef.onDestroy(() => this.mediaQuery?.removeEventListener('change', this.handleChange));
+    const desk = view.matchMedia(DESK_MEDIA);
+    const paper = view.matchMedia('print');
+    this.active.set(desk.matches);
+    /* Paper is not a window: its width would swap the page being printed for the phone's, which loads from scratch
+       and drops what was typed. The screen's answer stands until the print is over. */
+    const follow = (): void => {
+      if (!paper.matches) this.active.set(desk.matches);
+    };
+    desk.addEventListener('change', follow);
+    paper.addEventListener('change', follow);
+    this.destroyRef.onDestroy(() => {
+      desk.removeEventListener('change', follow);
+      paper.removeEventListener('change', follow);
+    });
   }
-
-  private readonly handleChange = (event: MediaQueryListEvent): void => {
-    this.active.set(event.matches);
-  };
 }

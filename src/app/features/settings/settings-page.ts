@@ -1081,7 +1081,7 @@ const normalizeCategoryCode = (value: string): string => value
     .category-count { display: block; margin-top: 2px; color: var(--muted); font-size: 11.5px; }
     .category-intro { margin-bottom: 14px; line-height: 1.5; }
     .category-form { margin-bottom: 14px; padding: 14px; border: 1px solid var(--rose-line);
-      border-radius: var(--r); background: linear-gradient(145deg, var(--rose-soft), #fff 70%); }
+      border-radius: var(--r); background: linear-gradient(145deg, var(--rose-soft), var(--surface) 70%); }
     .category-form__heading { display: flex; align-items: flex-start; justify-content: space-between;
       gap: 12px; margin-bottom: 14px; }
     .category-form__heading h3 { margin-top: 2px; font-size: 16px; }

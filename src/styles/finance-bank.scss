@@ -10,6 +10,12 @@
   .fin-bank-pending__row small { color: var(--muted); font-size: 11px; }
   .fin-bank-pending__row .fin-bank-pending__reference { color: var(--ink-2); font-weight: 650; }
   .fin-bank-pending__row strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  /* Te ontvangen › Ontvangen, Filter › Soort: each option takes its own word's width (as the toolbars' segments below
+     1400 px). In four equal ones "Terugbetaling" ran into its neighbours, and on a phone three ended in "…". */
+  .fin-filter-pop:has(.fin-dir-seg) { width: 340px; }
+  .fin-dir-seg { grid-auto-columns: auto; &::before { display: none; }
+    > button { padding: 0 4px; }
+    > button[aria-checked='true'] { background: var(--surface); box-shadow: 0 1px 2px rgb(26 22 20 / 12%), 0 0 0 .5px rgb(26 22 20 / 6%); } }
 }
 @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px) {
   #finance-workspace {
@@ -19,6 +25,10 @@
     .fin-bank-pending__row { flex-wrap: wrap; }
     .fin-bank-pending__row > span { flex-basis: 60%; }
     .fin-bank-pending__row > button { min-height: 38px; }
+    .fin-dir-seg > button { border-radius: 11px; }
+    /* the Duo folded upright keeps 60 px for its side bar, in a page as wide as a phone's: the field's own width counts */
+    .fin-field:has(> .fin-dir-seg) { container-type: inline-size; }
+    @container (max-width: 284px) { .fin-dir-seg > button { padding: 0 2px; font-size: 12px; letter-spacing: -.01em; } }
   }
 }
 

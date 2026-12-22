@@ -151,6 +151,7 @@ export class Sheet implements AfterViewInit, OnDestroy {
     });
     this.fold.observe(dialog);
     this.fold.observe(overlay);
+    dialog.addEventListener('focusout', (event) => setTimeout(() => this.hold(event.target as HTMLElement)));
     Sheet.stack.push(this);
     this.registered = true;
     this.host.overlay(true);
@@ -196,8 +197,33 @@ export class Sheet implements AfterViewInit, OnDestroy {
     }
     const target = this.returnFocus;
     queueMicrotask(() => {
-      if (target?.isConnected) target.focus();
+      if (!target?.isConnected) return;
+      target.focus();
+      /* Off by now (Verwijderen, once the question is answered): the dialog it stands in gives it the focus later. */
+      Sheet.stack.at(-1)?.hold(target);
     });
+  }
+
+  /**
+   * At a computer: a control that a save disables, or that goes with its step, drops the focus on <body>, behind the
+   * dialog. A disabled one gets it back once it is enabled again (a refused save), for one that is gone the card takes
+   * it; never when the focus is somewhere by then. Not on a touch screen: a field that gets the focus opens the keyboard.
+   */
+  private hold(from: HTMLElement): void {
+    const dialog = this.dialog!.nativeElement;
+    const off = () => from.matches(':disabled, [inert] *');
+    const lost = () => Sheet.stack.at(-1) === this
+      && (document.activeElement === document.body || !!document.activeElement?.closest('.mo-leaving'));
+    if (!lost() || window.matchMedia?.('(pointer: coarse)').matches) return;
+    if (!from.isConnected) dialog.focus({ preventScroll: true });
+    else if (off() && dialog.contains(from)) {
+      const back = new MutationObserver(() => {
+        if (off()) return;
+        back.disconnect();
+        if (lost()) from.focus({ preventScroll: true });
+      });
+      back.observe(dialog, { subtree: true, attributeFilter: ['disabled', 'inert'] });
+    }
   }
 
   @HostListener('document:keydown', ['$event'])

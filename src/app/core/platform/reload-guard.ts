@@ -1,4 +1,5 @@
 import { isTypingTarget } from '../../shared/key-context';
+import type { FailedNavigation } from './nav-history';
 
 /**
  * What the app's two own reloads share: the one for a newer build
@@ -143,13 +144,17 @@ export function holdsWork(doc: Document, writes: number): boolean {
 export interface StaleChunkContext {
   /** Saves and uploads that have not answered (InFlight.writes). */
   writes: () => number;
-  /** NavHistory.keepForReload: the back history survives the reload. */
-  keepStack: () => void;
+  /** NavHistory.keepForReload: the back history survives the reload, and the fresh page takes up the navigation that failed. */
+  keepStack: (failed?: FailedNavigation) => void;
 }
 
 /** While a chunk reload waits for open work to be saved or closed: how often it looks again. */
 const STALE_RETRY_MS = 1500;
 let waiting: ReturnType<typeof setInterval> | null = null;
+/** This document asked for its reload; it is still here until the fresh one arrives. */
+let reloading = false;
+/** A failed back or forward is being undone (reloadForNavigation). */
+let returning = false;
 
 function stopWaiting(): void {
   if (waiting !== null) clearInterval(waiting);
@@ -162,14 +167,21 @@ function stopWaiting(): void {
  * broken cannot loop. A failed navigation (`leaving`) has passed its screen's leave guards and reloads at once. A chunk
  * that fails outside a navigation (a deferred block, a lazy part of an open sheet) never reloads over an open sheet, a
  * field someone is in, a running save or unsaved work: it waits and reloads as soon as that is closed or saved.
+ * `failed` is the navigation the fresh page takes up again; without one it stays on this address.
  * Returns true when the page is reloading.
  */
-export function reloadForStaleChunk(win: Window, context: StaleChunkContext, leaving: boolean): boolean {
+export function reloadForStaleChunk(win: Window, context: StaleChunkContext, leaving: boolean, failed?: FailedNavigation): boolean {
+  /* The router reports the same error to the ErrorHandler as well. */
+  if (returning && !leaving) return false;
   const store = sessionStore(win);
   if (!store) return false;
   const record = readReloadRecord(store);
   const from = runningMain(win.document);
-  if (record.href === win.location.href && record.from === from) return false;
+  if (record.href === win.location.href && record.from === from) {
+    /* Another click while the reload is on its way: the last one counts. */
+    if (reloading && failed) context.keepStack(failed);
+    return false;
+  }
   if (!leaving && holdsWork(win.document, context.writes())) {
     waiting ??= setInterval(() => {
       if (holdsWork(win.document, context.writes())) return;
@@ -180,7 +192,22 @@ export function reloadForStaleChunk(win: Window, context: StaleChunkContext, lea
   }
   stopWaiting();
   if (!writeReloadRecord(store, { ...record, href: win.location.href, from, at: Date.now() })) return false;
-  try { context.keepStack(); } catch { /* The stack then starts over, as after any reload. */ }
+  try { context.keepStack(failed); } catch { /* The stack then starts over, as after any reload. */ }
+  reloading = true;
   win.location.reload();
   return true;
+}
+
+/**
+ * A navigation failed on a missing chunk: the fresh page goes on to where it was going. After a failed back or forward the
+ * router returns to the entry of the screen on view (history.go), and a browser drops a reload asked for before that step:
+ * it waits for the step.
+ */
+export function reloadForNavigation(win: Window, context: StaleChunkContext, failed: FailedNavigation): void {
+  if (!failed.steps) { reloadForStaleChunk(win, context, true, failed); return; }
+  returning = true;
+  win.addEventListener('popstate', () => {
+    returning = false;
+    reloadForStaleChunk(win, context, true, failed);
+  }, { once: true });
 }

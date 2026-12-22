@@ -1,5 +1,6 @@
+import { typedDay } from './date-field';
 import { displayDay } from './display-date';
-import { ChangeDetectionStrategy, Component, ElementRef, computed, input, model, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, input, model, signal, viewChild } from '@angular/core';
 
 /**
  * Picking a delivery week with a calendar.
@@ -18,7 +19,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, input, model,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="weekfield">
-      <div class="weekfield__pickwrap">
+      <div class="weekfield__pickwrap" [class.weekfield__pickwrap--typing]="typed() !== null">
         <span class="weekfield__pick" aria-hidden="true">
           @if (label(); as text) {
             <span class="weekfield__label">{{ text }}</span>
@@ -31,9 +32,10 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, input, model,
              only a direct tap on the field itself opens the calendar. -->
         <input #picker [attr.id]="fieldId() || null" class="weekfield__native" type="date" [value]="anchor()"
                (click)="openPicker()" (change)="onPick($any($event.target).value)"
+               (keydown)="onKey($event)" (input)="onInput()" (blur)="onBlur()"
                [attr.aria-label]="label() ? 'Leverweek kiezen, ' + label() : 'Leverweek kiezen'" />
       </div>
-      @if (value()) {
+      @if (shown()) {
         <button class="weekfield__clear" type="button" (click)="clear()">Wissen</button>
       }
     </div>
@@ -88,6 +90,11 @@ import { ChangeDetectionStrategy, Component, ElementRef, computed, input, model,
       /* 16px stops iOS from zooming in the moment the field gains focus. */
       font-size: 16px;
     }
+    /* While a day is typed, the date itself stands in the label's place (Safari needs 86px for it, the narrowest button is 84px).
+       From this background Safari derives the grey of the parts still open: with none they look typed. */
+    .weekfield__pickwrap--typing .weekfield__pick > * { visibility: hidden; }
+    .weekfield__pickwrap--typing .weekfield__native { opacity: 1; outline: none; background: color-mix(in srgb, var(--surface) 1%, transparent); padding-inline: min(12px, 50% - 43px); font-size: 13px; }
+    .weekfield__pickwrap--typing .weekfield__native::-webkit-calendar-picker-indicator:not(:focus) { display: none; }
   `,
 })
 export class WeekField {
@@ -97,6 +104,12 @@ export class WeekField {
 
   private readonly picker = viewChild.required<ElementRef<HTMLInputElement>>('picker');
 
+  /** The week of the day being typed, as leaving the field would give it now; null while nobody is typing. */
+  readonly typed = signal<string | null>(null);
+  readonly shown = computed(() => this.typed() ?? this.value());
+  /** The calendar was opened after the last typed key: the next change is a picked day. */
+  private calendar = false;
+
   /** The Monday of the chosen week; it is preselected when the calendar opens. */
   readonly anchor = computed(() => {
     const monday = mondayOf(this.value());
@@ -104,12 +117,12 @@ export class WeekField {
   });
 
   readonly label = computed(() => {
-    const parsed = parseWeek(this.value());
+    const parsed = parseWeek(this.shown());
     return parsed ? `Week ${parsed.week} · ${parsed.year}` : '';
   });
 
   readonly range = computed(() => {
-    const monday = mondayOf(this.value());
+    const monday = mondayOf(this.shown());
     if (!monday) return '';
     const sunday = new Date(monday);
     sunday.setUTCDate(sunday.getUTCDate() + 6);
@@ -117,12 +130,53 @@ export class WeekField {
   });
 
   onPick(iso: string): void {
-    if (!iso) {
-      this.value.set('');
-      return;
+    /* Typing gives a change per digit too (the years 0002, 0020 and 0202 before 2027): those wait for finish(). */
+    if (this.typed() !== null && !this.calendar) return;
+    this.typed.set(null);
+    this.value.set(iso ? weekOf(iso) : '');
+  }
+
+  onKey(event: KeyboardEvent): void {
+    const { key } = event;
+    const chord = event.metaKey || event.ctrlKey || event.altKey;
+    if (key === 'Enter' || (chord && key.toLowerCase() === 's')) {
+      /* Cmd/Ctrl+S saves the order while the focus is still in here. */
+      this.finish();
+    } else if (key === 'Escape' && this.typed() !== null) {
+      /* Not for the dialog around it: that closes on the next Escape. */
+      event.preventDefault();
+      event.stopPropagation();
+      this.putBack();
+    } else if (key === 'Backspace' || key === 'Delete' || (!chord && /^(\d|ArrowUp|ArrowDown)$/.test(key))) {
+      this.calendar = false;
+      this.typed.update((week) => week ?? this.value());
     }
-    const [year, month, day] = iso.split('-').map(Number);
-    this.value.set(isoWeekOf(new Date(Date.UTC(year, month - 1, day))));
+  }
+
+  onInput(): void {
+    if (this.typed() !== null) this.typed.set(this.read());
+  }
+
+  onBlur(): void {
+    /* The focus stays here when another window comes in front. */
+    if (document.activeElement !== this.picker().nativeElement) this.finish();
+  }
+
+  private finish(): void {
+    if (this.typed() === null) return;
+    this.value.set(this.read());
+    this.putBack();
+  }
+
+  private putBack(): void {
+    this.typed.set(null);
+    this.picker().nativeElement.value = this.anchor();
+  }
+
+  /** The week of the typed day. An unfinished date leaves the old one, only a field without any digit left has none. */
+  private read(): string {
+    const day = typedDay(this.picker().nativeElement);
+    return day === null ? this.value() : day && weekOf(day);
   }
 
   clear(): void {
@@ -130,6 +184,7 @@ export class WeekField {
   }
 
   openPicker(): void {
+    this.calendar = true;
     /* Desktop browsers only open the calendar via showPicker(); iOS does it
        itself the moment the tap hits the field, and may throw here. */
     try {
@@ -138,6 +193,11 @@ export class WeekField {
       /* The tap itself has opened the picker by then. */
     }
   }
+}
+
+function weekOf(iso: string): string {
+  const [year, month, day] = iso.split('-').map(Number);
+  return isoWeekOf(new Date(Date.UTC(year, month - 1, day)));
 }
 
 function parseWeek(value: string | null | undefined): { year: number; week: number } | null {

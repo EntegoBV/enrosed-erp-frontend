@@ -993,7 +993,7 @@ export class PlannerCards {
 
   async save(): Promise<void> {
     const draft = this.editing();
-    if (!draft || !draft.title.trim()) return;
+    if (!draft || !draft.title.trim() || this.saving()) return;
     this.saving.set(true);
     try {
       if (draft.id === null) {

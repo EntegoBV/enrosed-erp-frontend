@@ -10,7 +10,7 @@ import { authInterceptor } from './core/api/auth.interceptor';
 import { InFlight, inFlightInterceptor } from './core/api/in-flight';
 import { trackAppManifest } from './core/platform/app-manifest';
 import { NavHistory } from './core/platform/nav-history-service';
-import { isStaleChunkError, reloadForStaleChunk } from './core/platform/reload-guard';
+import { isStaleChunkError, reloadForNavigation, reloadForStaleChunk } from './core/platform/reload-guard';
 import type { StaleChunkContext } from './core/platform/reload-guard';
 import { EnrosedTitleStrategy } from './core/platform/title-strategy';
 
@@ -19,7 +19,8 @@ import { EnrosedTitleStrategy } from './core/platform/title-strategy';
  * longer exists, navigation fails and every tap seems dead. The only cure
  * is a fresh load of the new build (reload-guard.ts reloadForStaleChunk):
  * once per address and running build, so a genuinely broken build cannot
- * loop; at once after a failed navigation, and outside one as soon as no
+ * loop; at once after a failed navigation, which the fresh page then takes
+ * up again (nav-history-service.ts resume), and outside one as soon as no
  * sheet, field, save or unsaved work is in the way. An open session normally
  * gets a new build before it meets a missing chunk (fresh-build-service.ts);
  * the two share one record and one set of questions.
@@ -28,7 +29,7 @@ function staleChunkContext(injector: Injector): StaleChunkContext {
   /* Looked up at the moment of the error: an eager inject in the ErrorHandler would be a cycle through the Router. */
   return {
     writes: () => injector.get(InFlight).writes,
-    keepStack: () => { injector.get(NavHistory).keepForReload(); },
+    keepStack: (failed) => { injector.get(NavHistory).keepForReload(failed); },
   };
 }
 
@@ -58,7 +59,8 @@ export const appConfig: ApplicationConfig = {
          of our own passes this.location.getState() along. */
       withRouterConfig({ canceledNavigationResolution: 'computed' }),
       withNavigationErrorHandler((event) => {
-        if (isStaleChunkError(event.error)) reloadForStaleChunk(window, staleChunkContext(inject(Injector)), true);
+        if (!isStaleChunkError(event.error)) return;
+        reloadForNavigation(window, staleChunkContext(inject(Injector)), inject(NavHistory).failedNavigation(event.url));
       }),
     ),
     /* Route titles in the browser tab; a page header's own title wins (title-strategy.ts). */

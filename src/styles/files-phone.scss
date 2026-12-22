@@ -44,7 +44,7 @@
 
     /* the selection toolbar's count badge */
     .files-toolbar__icon { position: relative; line-height: 0; }
-    .files-count { position: absolute; top: -6px; left: 14px; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border: 2px solid var(--surface); border-radius: 9px; background: var(--rose); color: #fff; font-size: 10px; font-weight: 750; line-height: 1; }
+    .files-count { position: absolute; top: -6px; left: 14px; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border: 2px solid var(--surface); border-radius: 9px; background: var(--action); color: #fff; font-size: 10px; font-weight: 750; line-height: 1; }
 
     /* the upload pill above the tab bar */
     .files-pill { cursor: pointer; }

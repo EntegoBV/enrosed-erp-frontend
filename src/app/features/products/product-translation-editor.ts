@@ -433,7 +433,7 @@ import {
     .language-state__check { color: var(--ok); font-size: 20px; font-weight: 800; }
     .missing-fields { display: flex; max-width: 64%; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
     .missing-fields span {
-      padding: 4px 6px; border-radius: 999px; background: rgb(255 255 255 / 72%);
+      padding: 4px 6px; border-radius: 999px; background: color-mix(in srgb, var(--surface) 72%, transparent);
       color: var(--ink-2); font-size: 14px; font-weight: 650;
     }
     .next-language { display: flex; width: 100%; min-height: 48px; align-items: center; justify-content: flex-start; gap: 6px; margin-top: 10px; padding: 10px 13px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink-2); font-size: 15px; cursor: pointer; }

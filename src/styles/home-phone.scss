@@ -108,7 +108,7 @@ app-home-add-sheet { display: contents; }
 
 /* ---- nav: the bell's badge, the status caption */
 .home-phone__badge { position: absolute; top: 3px; right: 1px; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px;
-  border: 2px solid var(--surface); border-radius: 9px; background: var(--danger); color: #fff; font-size: 10px; font-weight: 750;
+  border: 2px solid var(--surface); border-radius: 9px; background: var(--danger); color: var(--surface); font-size: 10px; font-weight: 750;
   font-variant-numeric: tabular-nums; line-height: 1; pointer-events: none; }
 .home-phone__status.is-warn { color: var(--warn); font-weight: 600; }
 .home-phone__retry { margin: -14px -6px; padding: 14px 6px; border: 0; background: none; color: var(--rose); font: inherit; font-weight: 650; cursor: pointer; }
@@ -168,7 +168,7 @@ app-home-add-sheet { display: contents; }
 .home-add__tile .ios-tile { margin-bottom: 8px; }
 .home-add__tile b { font-size: 15px; font-weight: 650; line-height: 1.25; }
 .home-add__tile small { color: var(--muted); font-size: 12.5px; line-height: 1.3; }
-.home-add__tile.is-main { background: var(--rose); color: #fff; }
+.home-add__tile.is-main { background: var(--action); color: #fff; }
 .home-add__tile.is-main small { color: rgb(255 255 255 / 82%); }
 .home-add__tile.is-main .ios-tile { background: rgb(255 255 255 / 20%); color: #fff; }
 /* The sheet body sizes the tiles (it holds no fixed child; the sheet is the fixed ancestor): camera, Taak, Afspraak and

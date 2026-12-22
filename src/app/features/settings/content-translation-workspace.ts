@@ -588,7 +588,7 @@ const PREFIX_LABELS: Record<string, string> = {
       min-height: 48px; padding: 10px 16px; border: 1px solid transparent; border-radius: 9px;
       background: transparent; color: var(--muted); font-size: 15px; font-weight: 750; cursor: pointer;
     }
-    .scope-switch button.active { border-color: var(--line); background: #fff; color: var(--rose-dark); box-shadow: var(--shadow-xs); }
+    .scope-switch button.active { border-color: var(--line); background: var(--surface); color: var(--rose-dark); box-shadow: var(--shadow-xs); }
     .locked-scope {
       display: inline-flex; min-height: 48px; align-items: center; padding: 10px 14px;
       border-radius: 10px; background: var(--rose-soft); color: var(--rose-dark);

@@ -149,7 +149,7 @@ interface CategoryLanguageState {
   styles: `
     :host { display: block; grid-column: 1 / -1; }
     .category-translations {
-      padding: 14px; border: 1px solid var(--line); border-radius: var(--r-sm); background: #fff;
+      padding: 14px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface);
     }
     .translation-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
     .translation-head h4 { font-size: 18px; }

@@ -59,7 +59,7 @@ import { stripColour } from './purchase-desk-format';
 import { messageOf } from '../../core/api/errors';
 import { STATUS_LABEL } from '../sales/quote-status';
 import { Icon } from '../../shared/icon';
-import { elementWidth } from '../../shared/workspace-layout';
+import { drawerUnderHeader, elementWidth } from '../../shared/workspace-layout';
 import { containerNumberHint } from './container-name';
 import { PAYEE_LABEL } from './purchase-payment-ledger';
 import { calculationMadeOn, differenceCount, paymentTile, progressSteps, readNextStep, stepLabel, type PhoneStep } from './purchase-phone-model';
@@ -1055,7 +1055,7 @@ export class PurchaseDeskStyles {}
       }
 
       @if (drawerShown()) {
-        <aside id="pdk-drawer" class="wk-inspector wk-inspector--drawer pdk-drawer" [attr.aria-label]="'Paneel: ' + railTabLabel()">
+        <aside #drawer id="pdk-drawer" class="wk-inspector wk-inspector--drawer pdk-drawer" [attr.aria-label]="'Paneel: ' + railTabLabel()">
           <header class="wk-inspector__head">
             <app-segmented label="Paneel" semantics="tabs" [options]="railOptions()" [value]="activeRailTab()" (changed)="railTab.set($any($event))" />
             <button class="wk-btn wk-btn--icon wk-btn--ghost" type="button" aria-label="Paneel sluiten" (click)="closeDrawer()"><app-icon name="close" [size]="17" /></button>
@@ -1462,7 +1462,7 @@ export class PurchaseDeskStyles {}
     .desk-product__copy{line-height:1.25}.desk-product__copy strong{display:block;font-size:13.5px}.desk-product__copy small{display:block;color:var(--muted);font-size:11px}
     .desk-product__meta{display:flex;flex-wrap:wrap;align-items:center;margin-top:2px;color:var(--muted);font-size:11px}
     .desk-product__meta>*{white-space:nowrap}.desk-product__meta>*:not(:last-child)::after{content:'·';margin:0 6px;color:var(--line-strong)}.desk-product__meta .is-warn{color:var(--warn);font-weight:650}
-    .desk-product__link{padding:0;border:0;background:none;color:var(--rose-dark);font:inherit;font-size:11px;font-weight:650;cursor:pointer}.desk-product__link:hover{text-decoration:underline}
+    .desk-product__link{padding:0;border:0;background:none;color:var(--rose-dark);font:inherit;font-size:11px;font-weight:650;text-align:left;cursor:pointer}.desk-product__link:hover{text-decoration:underline}
     .desk-cell{min-height:34px;padding:5px 12px 5px 8px;font-size:13px}.desk-table--editing td.c-qty,.desk-table--editing td.c-price{padding-right:0}.desk-table--editing td.c-price .desk-cell{padding-right:8px}
 
     .c-qty b,.c-cartons b,.c-price>b{display:block;font-size:13.5px;font-variant-numeric:tabular-nums}.c-cartons small,.c-price>small{display:block;margin-top:2px;color:var(--muted);font-size:10.5px;white-space:nowrap}.c-cartons small{white-space:normal;line-height:1.2}
@@ -1496,14 +1496,12 @@ export class PurchaseDeskStyles {}
       .desk-table tr.desk-section__row,.desk-table tr.desk-detail{display:block}.desk-section__row th{display:block;padding:12px 14px 4px}
       .desk-table tr.desk-detail>td{display:block;width:auto;padding:0 14px 12px}
       .desk-table tr.desk-row,.desk-table tr.desk-group{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-areas:'product product product product product' 'qty cartons price goods landed';gap:8px 8px;padding:12px 14px;border-bottom:1px solid var(--line)}
-      .desk-table tr.desk-group{grid-template-areas:'product product product product product' 'qty cartons cartons landed landed'}
       .desk-table td,.desk-table--editing td.c-qty,.desk-table--editing td.c-price{display:block;width:auto;min-width:0;padding:0;border:0;text-align:left;background:transparent}
       .desk-table td:empty{display:none}
       .desk-row td.c-product,.desk-group td.c-product{grid-area:product;padding-right:34px}
       .desk-row--variant td.c-product{padding-left:0}
       .desk-table td.c-qty{grid-area:qty}.desk-table td.c-cartons{grid-area:cartons}.desk-table td.c-price{grid-area:price}
       .desk-table td.c-money:not(.c-money--total){grid-area:goods}.desk-table td.c-money--total{grid-area:landed}
-      .desk-group td.c-money:not(.c-money--total){grid-area:cartons}
       .desk-table td.c-act{position:absolute;top:8px;right:8px;display:block;width:auto}
       .desk-table td.c-qty::before,.desk-table td.c-cartons::before,.desk-table td.c-price::before,.desk-table td.c-money::before{display:block;margin-bottom:3px;color:var(--muted);font-size:9.5px;font-weight:750;letter-spacing:.04em;text-transform:uppercase}
       .desk-table tr.desk-row td.c-qty,.desk-table tr.desk-row td.c-cartons,.desk-table tr.desk-row td.c-price,.desk-table tr.desk-row td.c-money,.desk-table tr.desk-group td.c-qty,.desk-table tr.desk-group td.c-cartons,.desk-table tr.desk-group td.c-money{display:flex;flex-direction:column;align-items:center;text-align:center}
@@ -1535,7 +1533,7 @@ export class PurchaseDeskStyles {}
     .desk-mix__legend{display:flex;flex-wrap:wrap;gap:4px 12px;margin:8px 0 12px;padding:0;list-style:none;color:var(--muted);font-size:11px}.desk-mix__legend li{display:inline-flex;align-items:center;gap:5px}.desk-mix__legend i{width:9px;height:9px;border-radius:2px}.desk-mix__legend b{color:var(--ink-2)}
     .desk-mix__goods{background:var(--rose-dark)}.desk-mix__transport{background:var(--gold)}.desk-mix__duty{background:var(--warn)}.desk-mix__destination{background:var(--blue)}.desk-mix__extra{background:var(--muted)}
     .desk-dossier{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}.desk-dossier__head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;margin-bottom:8px}.desk-dossier__head-actions{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 10px;margin-left:auto}.desk-dossier__head-actions .linklike{white-space:nowrap}.desk-dossier__head strong{font-size:13px}.desk-dossier__head strong small{margin-left:5px;color:var(--muted);font-weight:600}
-    .desk-reports{display:grid;gap:6px;margin:0;padding:0;list-style:none}.desk-reports li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px 10px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.desk-reports__row--later{border-color:var(--rose-line);background:var(--rose-soft)}.desk-reports__tag{padding:2px 8px;border-radius:999px;background:var(--surface-2);color:var(--muted);font-size:10px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}.desk-reports__row--later .desk-reports__tag{background:var(--rose);color:#fff}.desk-reports__what{display:grid;min-width:0}.desk-reports__what small{color:var(--muted);font-size:11px}.desk-reports__count{color:var(--danger);font-size:12px;font-weight:650;white-space:nowrap}.desk-reports__count b{font-size:14px}.desk-reports__note{grid-column:2/-1;color:var(--ink-2);font-size:12px}.desk-dossier__hint{margin:6px 0 0;color:var(--muted);font-size:11.5px}
+    .desk-reports{display:grid;gap:6px;margin:0;padding:0;list-style:none}.desk-reports li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px 10px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.desk-reports__row--later{border-color:var(--rose-line);background:var(--rose-soft)}.desk-reports__tag{padding:2px 8px;border-radius:999px;background:var(--surface-2);color:var(--muted);font-size:10px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}.desk-reports__row--later .desk-reports__tag{background:var(--action);color:#fff}.desk-reports__what{display:grid;min-width:0}.desk-reports__what small{color:var(--muted);font-size:11px}.desk-reports__count{color:var(--danger);font-size:12px;font-weight:650;white-space:nowrap}.desk-reports__count b{font-size:14px}.desk-reports__note{grid-column:2/-1;color:var(--ink-2);font-size:12px}.desk-dossier__hint{margin:6px 0 0;color:var(--muted);font-size:11.5px}
     .desk-partner__lead{margin:0 0 8px;color:var(--ink-2);font-size:12.5px;line-height:1.45}.desk-partner-docs{display:grid;gap:6px;margin:0;padding:0;list-style:none}.desk-partner-docs li{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.desk-partner-docs__what{display:grid;min-width:0;flex:1;color:inherit;text-decoration:none}.desk-partner-docs__what b{font-size:13px}.desk-partner-docs__what small{color:var(--muted);font-size:11px}.desk-partner-docs__amount{font-variant-numeric:tabular-nums;font-weight:650;white-space:nowrap}.desk-partner-docs__unlink{flex:none;width:26px;height:26px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--muted);font-size:15px;line-height:1;cursor:pointer}.desk-partner-docs__unlink:hover{border-color:var(--danger);color:var(--danger)}
     .desk-dossier__diary{padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}.desk-dossier__empty{margin:0;padding:12px;border:1px dashed var(--line-strong);border-radius:12px;color:var(--muted);font-size:12px}
     .desk-drop{display:grid;width:100%;gap:2px;margin-bottom:8px;padding:12px;border:1px dashed var(--line-strong);border-radius:12px;background:var(--surface-2);color:var(--ink-2);font:inherit;text-align:center;cursor:pointer}.desk-drop b{font-size:12.5px}.desk-drop small{color:var(--muted);font-size:11px}.desk-drop:hover{border-color:var(--rose);background:var(--rose-soft)}
@@ -1650,6 +1648,7 @@ export class PurchaseDesk extends PurchaseEditor {
   readonly railShown = computed(() => this.railDocked() && this.mainView() === 'products');
   readonly drawerOpen = signal(false);
   readonly drawerShown = computed(() => !this.railDocked() && this.drawerOpen());
+  private readonly drawer = viewChild<ElementRef<HTMLElement>>('drawer');
   readonly railOptions = computed<SegmentOption[]>(() => (['order', 'costs', 'partner', 'files', 'done'] as const)
     .filter(tab => tab !== 'partner' || this.hasPartnerTab())
     .map(tab => ({ id: tab, label: RAIL_LABEL[tab] })));
@@ -1664,6 +1663,7 @@ export class PurchaseDesk extends PurchaseEditor {
     super();
     /* Docking closes the drawer, so a narrower window later starts without one. */
     effect(() => { if (this.railDocked()) untracked(() => this.drawerOpen.set(false)); });
+    drawerUnderHeader(this.drawer);
     const trackingBaseline = new PurchaseTrackingBaseline();
     effect(() => {
       const row = this.trackingPanel()?.row() ?? null;

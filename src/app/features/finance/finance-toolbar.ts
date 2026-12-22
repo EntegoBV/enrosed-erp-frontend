@@ -35,7 +35,7 @@ type CreateKind = 'cost' | 'cost-file' | 'movement' | 'balance' | 'recurring' | 
   host: { style: 'display: contents' },
   imports: [Icon, EurPipe, Segmented],
   template: `
-    <header #bar class="wk-toolbar fin-toolbar" [class.wk-toolbar--selection]="selecting()" [class.fin-toolbar--tx]="transactions()" [class.fin-toolbar--tabs]="state.location().view === 'costs' || state.location().view === 'open'" [class.fin-toolbar--costs]="state.location().view === 'costs'">
+    <header #bar class="wk-toolbar fin-toolbar" [class.wk-toolbar--selection]="selecting()" [class.fin-toolbar--tx]="transactions()" [class.fin-toolbar--inv]="invoices()" [class.fin-toolbar--tabs]="state.location().view === 'costs' || state.location().view === 'open'" [class.fin-toolbar--costs]="state.location().view === 'costs'">
       @if (selecting()) {
         <div class="wk-toolbar__lead">
           <span class="wk-toolbar__count">{{ selected().length }} geselecteerd · {{ selectedIncl() | eur }} incl. btw</span>
