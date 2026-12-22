@@ -107,15 +107,16 @@ export class PalletScanPanel implements OnInit {
       ? state.scanned + '/' + state.total : '');
   }
 
-  async load(quiet = false): Promise<void> {
-    if (this.sending() || this.prompt()) return;
+  /** refused: the new count after a refusal. Sending stays on until it is in, so the next codes wait for it. */
+  async load(quiet = false, refused = false): Promise<void> {
+    if (!refused && (this.sending() || this.prompt())) return;
     const read = ++this.read, id = this.orderId();
     if (!quiet) this.problem.set('');
     try {
       const pick = this.pick();
       const current = pick ? await this.api.pickSession(pick.id, pick.create && !this.state()
         ? { action: 'START', requestId: pick.id, base: 0 } : undefined) : await this.api.palletScan(id);
-      if (read !== this.read || this.destroy.destroyed || this.orderId() !== id || this.locked()) return;
+      if (read !== this.read || this.destroy.destroyed || this.orderId() !== id || (!refused && this.locked())) return;
       if (!current?.units?.length || current.orderId !== id || current.session?.id !== pick?.id) throw new Error();
       const before = this.state();
       if (before?.planId !== current.planId || before.round !== current.round || before.free !== current.free ||
@@ -130,7 +131,8 @@ export class PalletScanPanel implements OnInit {
         this.number.set(unit && (current.free || !totals(unit).ready || current.scanned === current.total)
           ? unit.position : current.free ? current.units.length : current.units.find(u => !totals(u).ready)?.position ?? 1);
       }
-      if (before?.revision !== current.revision || before?.planId !== current.planId) this.note.set(null);
+      /* An error says what was not counted: a colleague's next carton must not wipe it. */
+      if (before?.planId !== current.planId || (before?.revision !== current.revision && !this.note()?.error)) this.note.set(null);
       this.state.set(current);
       this.remember();
       this.problem.set('');
@@ -271,6 +273,7 @@ export class PalletScanPanel implements OnInit {
   cancel(): void {
     this.prompt.set(null);
     this.focus();
+    this.nextCode();
   }
 
   undo(line: ScanLine): void {
@@ -321,23 +324,40 @@ export class PalletScanPanel implements OnInit {
       this.sending.set(false);
       navigator.vibrate?.(35);
       this.focus();
-      const code = this.queue.shift();
-      this.queued.set(this.queue.length);
-      if (code) this.receive(code);
-      if (!this.sending()) this.stopQueue();
+      this.nextCode();
     } catch (error) {
+      const refused = error instanceof HttpErrorResponse && error.status >= 400 && error.status < 500 && error.status !== 408;
+      if (refused && !this.destroy.destroyed) await this.load(false, true);
       this.changing.set(false);
       this.sending.set(false);
       if (this.destroy.destroyed) return;
-      if (error instanceof HttpErrorResponse && error.status >= 400 && error.status < 500 && error.status !== 408) {
-        await this.load();
-        this.warn(messageOf(error, 'Niet geteld. Controleer de pallet.'));
+      if (refused) {
+        const now = this.state()!, code = input.action === 'SCAN' ? input.code : undefined;
+        const text = messageOf(error, 'Niet geteld. Controleer de pallet.');
+        const here = !this.problem() && !now.blocked && !now.changed && now.planId === input.planId && now.round === input.round
+          && now.free === input.free && this.number() === input.position;
+        /* A colleague counted first and nothing was booked: the same carton goes again, on the new count.
+           Any other refusal is about the code itself: its message stays. */
+        if (code && (!here || text.includes('is gewijzigd'))) {
+          this.queue.unshift(code);
+          if (here && now.revision !== before.revision && !input.confirmedPieces) { this.nextCode(); return; }
+        }
+        this.warn(text);
       } else {
         this.retry.set(input);
         this.warn('Scan niet bevestigd. Controleer de verbinding.');
       }
       this.stopQueue();
     }
+  }
+
+  /** The next waiting code. A question about a part-filled carton holds the rest until it is answered. */
+  private nextCode(): void {
+    const state = this.state();
+    const code = state?.blocked || state?.changed ? undefined : this.queue.shift();
+    this.queued.set(this.queue.length);
+    if (code) this.receive(code);
+    if (!this.sending() && !this.prompt()) this.stopQueue();
   }
 
   private stopQueue(): void {

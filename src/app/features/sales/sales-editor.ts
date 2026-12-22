@@ -86,6 +86,8 @@ import { linkToast } from '../customers/customer-login-state';
 import { DesktopViewport, deskViewport } from '../../core/platform/desktop-viewport';
 import { DuoCanvas } from '../../core/platform/duo-canvas';
 import { CbmPipe, DateNlPipe, DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe, centUp, costPlusMarkup, hasSubCents, shownDifference } from '../../shared/pipes';
+import { QuantityPipe } from '../../shared/quantity.pipe';
+import { selectAfterFocus } from '../../shared/number-text';
 import { STATUS_LABEL, customerMessageIsReadOnly, originalCustomerMessage, internalNotesForDisplay, isWebsiteQuoteRequest, replaceInternalNotesForDisplay, statusClass, websiteCartonRequests, websitePricesSeen, statusOf,
   cancelledByCustomer, customerCanStillChange, documentDeletable, isWebOrder, isWebOrderConflict, openDeliveryTerm, webOrderInvoiceable, webOrderRevision } from './quote-status';
 import {
@@ -144,7 +146,7 @@ function layoutKey(order: SalesOrder): string {
   selector: 'app-sales-editor',
   host: { '[class.sales-wide]': 'landscapeEditor()', '[class.sales-closed-quote]': 'closedQuote()' },
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PalletScanEntry, CompanyResearchCard, CustomerPicker, SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, DossierMail, SalesAdvanceAgreement, SalesReceipts, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, FormsModule, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
+  imports: [PalletScanEntry, CompanyResearchCard, CustomerPicker, SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, DossierMail, SalesAdvanceAgreement, SalesReceipts, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, FormsModule, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField, QuantityPipe,
             ShippingPlanner, OrderPallets3d, SalesPdfSheet, AuctionSettlementSheet, PartnerLinkSheet, ProductCostHistorySheet, ReportBackedCostSheet, QuoteSendAi,
             EurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, DateTimeNlPipe, WeekNlPipe, RouterLink, HostStickyBand, LinePriceSource, IncomingPill, HybridActions, Icon],
   template: `
@@ -762,7 +764,7 @@ function layoutKey(order: SalesOrder): string {
               <div class="field">
                 <label for="so-date">Datum</label>
                 <app-date-field fieldId="so-date" [value]="data.order.orderDate"
-                                (valueChange)="patch({ orderDate: $event })" />
+                                (valueChange)="setOrderDate($event)" />
               </div>
               @if (isCreditNoteDoc()) {
                 <div class="field">
@@ -986,7 +988,7 @@ function layoutKey(order: SalesOrder): string {
                       <div class="input-affix" [class.input-affix--agreed]="priceState?.source === 'CUSTOMER'">
                         <input class="input num" [id]="'p-' + line.productId" type="number"
                                min="0" step="0.01" inputmode="decimal"
-                               [ngModel]="shownLinePrice(line)" (focus)="priceFocus.set(line.productId)"
+                               [ngModel]="shownLinePrice(line)" (focus)="focusLinePrice(line, $event)"
                                (ngModelChange)="setLinePrice(line, $event)"
                                (blur)="creditPriceBlur(line.productId, $event)" />
                         <!-- The discount hides behind its own vertical tab: two
@@ -1210,7 +1212,7 @@ function layoutKey(order: SalesOrder): string {
                              placeholder="Prijs per stuk"
                              [attr.aria-label]="'Prijs per stuk regel ' + (i + 1)"
                              [disabled]="!mobileCommercialEditable() || extraLineLocked(extra)"
-                             [ngModel]="shownExtraPrice(i, extra.unitPriceEur)" (focus)="extraPriceFocus.set(i)" (blur)="extraPriceFocus.set(null)"
+                             [ngModel]="shownExtraPrice(i, extra.unitPriceEur)" (focus)="focusExtraPrice(i, extra.unitPriceEur, $event)" (blur)="extraPriceFocus.set(null)"
                              (ngModelChange)="setExtraLine(i, { unitPriceEur: $event === '' || $event === null ? null : +$event })" />
                       <span class="input-affix__suffix">EUR</span>
                     </div>
@@ -1392,7 +1394,7 @@ function layoutKey(order: SalesOrder): string {
                   <span class="check-lines__photo check-lines__photo--empty" aria-hidden="true">＋</span>
                   <span class="check-lines__what">
                     <b>{{ extra.description }}</b>
-                    <small>{{ extra.quantity | num }} × {{ extra.unitPrice | eur: 2 }} · {{ isCreditNoteDoc() ? 'bedrag zonder product' : 'eigen regel, buiten de staffels' }}</small>
+                    <small>{{ extra.quantity | quantity }} × {{ extra.unitPrice | eur: 2 }} · {{ isCreditNoteDoc() ? 'bedrag zonder product' : 'eigen regel, buiten de staffels' }}</small>
                   </span>
                   <span class="num check-lines__amount">{{ extra.total | eur }}</span>
                 </li>
@@ -1497,7 +1499,7 @@ function layoutKey(order: SalesOrder): string {
                 </div>
                 @for (extra of data.priced.extraLines ?? []; track $index) {
                   <div class="receipt__row receipt__row--sub">
-                    <span>{{ extra.description }} · {{ extra.quantity | num }} × {{ extra.unitPrice | eur: 2 }}</span>
+                    <span>{{ extra.description }} · {{ extra.quantity | quantity }} × {{ extra.unitPrice | eur: 2 }}</span>
                     <span class="num">{{ extra.total | eur }}</span>
                   </div>
                 }
@@ -3427,6 +3429,7 @@ export class SalesEditor {
   /** Leaving the field writes the price that counts back into it, so field and amount agree. */
   creditPriceBlur(productId: number, event: FocusEvent): void {
     this.priceFocus.set(null);
+    this.typedPrice.set(null);
     if (this.creditPriceOver()[productId] === undefined) return;
     const cap = this.creditLineCap(productId);
     const input = event.target as HTMLInputElement | null;
@@ -3891,6 +3894,9 @@ export class SalesEditor {
         this.loadCustomerPortalLink(orderId),
       ]);
       this.adopt(view);
+      /* Own terms open with their text field: "Anders…" already stands picked, and picking it again changes nothing. */
+      const terms = view.order.paymentTerms;
+      this.customPaymentTerms.set(!!terms && !(this.paymentTermsList as readonly string[]).includes(terms));
       this.revisions.set(revisions);
       this.openLinkedDeliveryWeek();
     } catch (failure: unknown) {
@@ -4105,10 +4111,27 @@ export class SalesEditor {
    * the hero. It holds the customer as it was when it opened: a list read again behind it never resets what is typed.
    */
   readonly customerSheet = signal<Customer | null>(null);
+  /** True while the customer is read again for the sheet. */
+  private readonly openingCustomer = signal(false);
 
-  openCustomer(): void {
-    const customer = this.orderCustomer();
-    if (customer) this.customerSheet.set(customer);
+  /** Reads the customer first: the sheet writes every field back, so an older copy would undo a later change. */
+  async openCustomer(): Promise<void> {
+    const order = this.view()?.order;
+    if (order?.customerId == null || this.openingCustomer()) return;
+    this.openingCustomer.set(true);
+    try {
+      const customers = await this.sales.customers();
+      const current = this.view()?.order;
+      if (!current || current.id !== order.id || current.customerId !== order.customerId) return;
+      this.customers.set(customers);
+      const customer = this.orderCustomer();
+      if (customer) this.customerSheet.set(customer);
+      else this.ui.toast('Deze klant bestaat niet meer.', 'err');
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'De klant kon niet worden geopend.'), 'err');
+    } finally {
+      this.openingCustomer.set(false);
+    }
   }
 
   /**
@@ -4246,8 +4269,18 @@ export class SalesEditor {
    * price must not fall back to the old one when he leaves the field.
    */
   readonly priceFocus = signal<number | null>(null);
+  /** The line whose price is being typed: a 0 stays in its field until he leaves it, or "0,50" could never be typed. */
+  private readonly typedPrice = signal<number | null>(null);
   unitPriceOf(line: PricedLine): number | null | undefined {
-    return this.view()?.order.lines.find((item) => item.productId === line.productId)?.unitPriceEur ?? line.unitPrice;
+    const own = this.view()?.order.lines.find((item) => item.productId === line.productId)?.unitPriceEur;
+    /* For the server 0 is no price of its own: the line is charged as if the field were empty, and shows that price. */
+    return this.typedPrice() === line.productId ? own ?? line.unitPrice : own || line.unitPrice;
+  }
+  /** The exact price has more decimals than the shown one: the field is then selected again, or a new price lands behind it. */
+  focusLinePrice(line: PricedLine, event: FocusEvent): void {
+    this.priceFocus.set(line.productId);
+    const price = this.unitPriceOf(line);
+    if (price != null && hasSubCents(price)) selectAfterFocus(event);
   }
   shownLinePrice(line: PricedLine): number | string | null | undefined {
     const price = this.unitPriceOf(line);
@@ -4261,6 +4294,7 @@ export class SalesEditor {
    * customer.
    */
   setLinePrice(line: PricedLine, typed: number | null): void {
+    this.typedPrice.set(line.productId);
     const price = +(typed ?? 0);
     this.setLine(line.productId, { unitPriceEur: price, priceSource: this.agreedAmount(line, price) ? 'CUSTOMER' : 'MANUAL' });
   }
@@ -4745,6 +4779,12 @@ export class SalesEditor {
     });
   }
 
+  /** An invoice or credit note has no "Geldig tot" on screen, yet the server refuses one before the date: it moves along. */
+  setOrderDate(orderDate: string): void {
+    const validUntil = this.view()?.order.validUntil;
+    this.patch(this.isClaimDoc() && validUntil && validUntil < orderDate ? { orderDate, validUntil: orderDate } : { orderDate });
+  }
+
   weekOf(productId: number): string {
     return this.view()?.order.lines.find((l) => l.productId === productId)?.deliveryWeek ?? '';
   }
@@ -5098,6 +5138,10 @@ export class SalesEditor {
 
   /** A free line's price field, like a product line's: two decimals rounded up at rest, the exact stored price with focus. */
   readonly extraPriceFocus = signal<number | null>(null);
+  focusExtraPrice(index: number, price: number | null | undefined, event: FocusEvent): void {
+    this.extraPriceFocus.set(index);
+    if (price != null && hasSubCents(price)) selectAfterFocus(event);
+  }
   shownExtraPrice(index: number, price: number | null | undefined): number | string | null | undefined {
     return this.extraPriceFocus() !== index && price != null && hasSubCents(price) ? centUp(price).toFixed(2) : price;
   }
@@ -5612,21 +5656,32 @@ export class SalesEditor {
         confirmLabel: thenEdit ? 'Overnemen en bijsturen' : 'Overnemen',
       },
       async () => {
-        this.customerPortalLink.set(null);
-        this.adopt(await this.sales.approveRevision(revision.id, 'Verkoop', ''));
-        void this.loadCustomerPortalLink(revision.salesOrderId);
-        this.revisions.set(await this.sales.revisionsFor(revision.salesOrderId));
-        /* The tab counter and the bell must drop this immediately. */
-        void this.work.refresh(true);
-        this.ui.toast(thenEdit ? 'Overgenomen — pas gerust nog aan' : 'Voorstel overgenomen');
+        const orderId = revision.salesOrderId;
+        if (this.view()?.order.id !== orderId || this.busy()) return;
+        this.busy.set(true);
+        try {
+          const fresh = await this.sales.approveRevision(revision.id, 'Verkoop', '');
+          /* The tab counter and the bell must drop this immediately. */
+          void this.work.refresh(true);
+          if (this.view()?.order.id !== orderId) return;
+          this.customerPortalLink.set(null);
+          this.adopt(fresh);
+          void this.loadCustomerPortalLink(orderId);
+          await this.refreshRevisions(orderId);
+          this.ui.toast(thenEdit ? 'Overgenomen — pas gerust nog aan' : 'Voorstel overgenomen');
 
-        if (thenEdit) {
-          /* Scroll to the lines: that is where you want to act now, and on
-             a phone they sit a screen lower otherwise. */
-          setTimeout(() => {
-            document.getElementById('order-lines')
-              ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          }, 100);
+          if (thenEdit) {
+            /* Scroll to the lines: that is where you want to act now, and on
+               a phone they sit a screen lower otherwise. */
+            setTimeout(() => {
+              document.getElementById('order-lines')
+                ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }, 100);
+          }
+        } catch (failure: unknown) {
+          this.actionFailed(failure, 'Voorstel overnemen mislukt', orderId);
+        } finally {
+          this.busy.set(false);
         }
       },
     );
@@ -5640,12 +5695,29 @@ export class SalesEditor {
         confirmLabel: 'Afwijzen', danger: true,
       },
       async () => {
-        this.adopt(await this.sales.rejectRevision(revision.id, 'Verkoop', ''));
-        this.revisions.set(await this.sales.revisionsFor(revision.salesOrderId));
-        void this.work.refresh(true);
-        this.ui.toast('Voorstel afgewezen');
+        const orderId = revision.salesOrderId;
+        if (this.view()?.order.id !== orderId || this.busy()) return;
+        this.busy.set(true);
+        try {
+          const fresh = await this.sales.rejectRevision(revision.id, 'Verkoop', '');
+          void this.work.refresh(true);
+          if (this.view()?.order.id !== orderId) return;
+          this.adopt(fresh);
+          await this.refreshRevisions(orderId);
+          this.ui.toast('Voorstel afgewezen');
+        } catch (failure: unknown) {
+          this.actionFailed(failure, 'Voorstel afwijzen mislukt', orderId);
+        } finally {
+          this.busy.set(false);
+        }
       },
     );
+  }
+
+  /** After an answer to a proposal. That answer is already given: a list that does not load is no failure of it. */
+  private async refreshRevisions(orderId: number): Promise<void> {
+    const revisions = await this.sales.revisionsFor(orderId).catch(() => null);
+    if (revisions && this.view()?.order.id === orderId) this.revisions.set(revisions);
   }
 
   remove(): void {

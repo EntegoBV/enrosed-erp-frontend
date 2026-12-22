@@ -80,6 +80,7 @@ import { WorkQueue } from '../../core/api/work-queue';
 import {
   CbmPipe, DateNlPipe, DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe,
 } from '../../shared/pipes';
+import { QuantityPipe } from '../../shared/quantity.pipe';
 import { STATUS_LABEL, isWebsiteQuoteRequest, statusClass, statusOf, websitePricesSeen } from './quote-status';
 import {
   isLocallyDeletableSalesDocument,
@@ -110,7 +111,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
   selector: 'app-sales-view',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PalletScanEntry, CompanyResearchCard, SalesSplitSheet, SalesCustomerPriceSave, CustomerPriceSaveTrigger, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, DossierMail, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, RouterLink, NgTemplateOutlet, AuthImage, PageHeader, Sheet, SalesPdfSheet, Skeleton, CbmPipe, DateNlPipe,
-            DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe, HostPage, HostStickyBand, ReportBackedCostSheet, OrderPallets3d, QuoteSendAi, HybridActions, Icon],
+            DateTimeNlPipe, EurPipe, NumPipe, QuantityPipe, PctPipe, WeekNlPipe, HostPage, HostStickyBand, ReportBackedCostSheet, OrderPallets3d, QuoteSendAi, HybridActions, Icon],
   template: `
     @if (view(); as data) {
       @if (cancelSheet()) {
@@ -713,7 +714,7 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
                     </div>
                     @for (extra of data.priced.extraLines ?? []; track $index) {
                       <div class="extra-line extra-line--read">
-                        <span class="extra-line__what"><b>{{ extra.description }}</b><small>{{ extra.quantity | num }} × {{ extra.unitPrice | eur: 2 }}</small></span>
+                        <span class="extra-line__what"><b>{{ extra.description }}</b><small>{{ extra.quantity | quantity }} × {{ extra.unitPrice | eur: 2 }}</small></span>
                         <strong class="num extra-line__total">{{ extra.total | eur }}</strong>
                       </div>
                     }
@@ -1323,7 +1324,8 @@ type SalesDetailSectionId = 'sales-products' | 'sales-delivery' | 'sales-control
     .status-pill>span { width:7px;height:7px;border-radius:50%;background:#c6beb9 }
     .status-pill--ok>span { background:#50cc8c }.status-pill--danger>span { background:#ff8076 }.status-pill--gold>span { background:#f1c66d }.status-pill--rose>span { background:#ef8ba2 }.status-pill--blue>span { background:#81b9f5 }
     .hero-facts { display:grid;grid-template-columns:.72fr .72fr 1.35fr;gap:1px;margin-top:18px;overflow:hidden;border:1px solid rgb(255 255 255/.1);border-radius:14px;background:rgb(255 255 255/.1) }
-    .hero-facts>div { min-width:0;padding:11px;background:rgb(255 255 255/.055) }
+    /* No min-width:0: a column widens to a whole amount, instead of cutting it ("€ 1.001,…") while its neighbour has room. */
+    .hero-facts>div { padding:11px;background:rgb(255 255 255/.055) }
     .hero-facts span,.hero-facts small { display:block;color:rgb(255 255 255/.56);font-size:9.5px;hyphens:auto }.hero-facts strong { display:block;overflow:hidden;margin-top:2px;color:#fff;font-size:17px;line-height:1.2;text-overflow:ellipsis;white-space:nowrap }
     .hero-facts__total strong { font-size:19px }.hero-facts__total { background:rgb(255 255 255/.1)!important }
     .profit-strip { display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px -3px -3px;padding:8px 11px;border-radius:10px;background:rgb(77 203 137/.12);color:#a8e8c6;font-size:10px }

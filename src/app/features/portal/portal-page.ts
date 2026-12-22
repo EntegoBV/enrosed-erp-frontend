@@ -10,6 +10,7 @@ import { Sheet, Ui } from '../../shared/ui';
 import { PortalProductPicker } from './portal-product-picker';
 import { PORTAL_NOT_FOUND, PortalRefusal, portalRefusalOf } from './portal-refusal';
 import { CbmPipe, DateNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe } from '../../shared/pipes';
+import { QuantityPipe } from '../../shared/quantity.pipe';
 import { LANGUAGES, LanguageCode } from '../../core/api/models';
 
 const PORTAL_LOCALES: Record<LanguageCode, string> = {
@@ -138,7 +139,7 @@ const PORTAL_FALLBACKS: Record<LanguageCode, Record<PortalFallback, string>> = {
   selector: 'app-portal-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [FormsModule, Sheet, PortalProductPicker, EurPipe, NumPipe, PctPipe, CbmPipe,
-            DateNlPipe, WeekNlPipe],
+            DateNlPipe, WeekNlPipe, QuantityPipe],
   template: `
     <div class="portal">
       <header class="portal__bar">
@@ -358,7 +359,7 @@ const PORTAL_FALLBACKS: Record<LanguageCode, Record<PortalFallback, string>> = {
                     <div class="portal-line__photo portal-line__photo--empty" aria-hidden="true">＋</div>
                     <div class="list-item__body">
                       <div class="list-item__title">{{ extra.description }}</div>
-                      <div class="list-item__meta">{{ extra.quantity | num: 0: locale() }} × {{ outsideUnit(extra.unitPrice) }}</div>
+                      <div class="list-item__meta">{{ extra.quantity | quantity: locale() }} × {{ outsideUnit(extra.unitPrice) }}</div>
                     </div>
                     <div class="list-item__end">
                       <div class="strong num">{{ extra.total | eur: 2: locale() }}</div>
@@ -800,7 +801,9 @@ export class PortalPage implements OnDestroy {
       this.quote.set(quote);
       this.language.set(chosen ?? (quote.language as LanguageCode) ?? 'NL');
       this.proposeBy.set(quote.contactName ?? '');
-      this.catalog.set(quote.advanceAgreement ? [] : await this.sales.portalCatalog(token, this.language()));
+      /* Without the list of articles to add, the quotation itself still has to show. */
+      this.catalog.set(quote.advanceAgreement ? []
+        : await this.sales.portalCatalog(token, this.language()).catch(() => []));
       this.error.set(false);
     } catch (failure) {
       /* Being updated and cancelled are no dead link: each gets its own notice. Anything else (a 404, no
@@ -909,7 +912,8 @@ export class PortalPage implements OnDestroy {
     }
     try {
       const quote = await this.sales.portalQuote(token, code);
-      const catalog = quote.advanceAgreement ? [] : await this.sales.portalCatalog(token, code);
+      const catalog = quote.advanceAgreement ? []
+        : await this.sales.portalCatalog(token, code).catch(() => []);
       this.quote.set(quote);
       this.catalog.set(catalog);
       this.language.set(code);
@@ -1152,9 +1156,8 @@ export class PortalPage implements OnDestroy {
       this.ui.toast(this.local('nameRequired'), 'err');
       return;
     }
-    await this.run(() => this.sales.portalAccept(this.token(), this.signName(), this.signNote()),
-                   this.t('portalStatusAccepted'));
-    this.signSheet.set(false);
+    if (await this.run(() => this.sales.portalAccept(this.token(), this.signName(), this.signNote()),
+                       this.t('portalStatusAccepted'))) this.signSheet.set(false);
   }
 
   async propose(): Promise<void> {
@@ -1174,28 +1177,31 @@ export class PortalPage implements OnDestroy {
       })),
     ];
 
-    await this.run(
+    if (!await this.run(
       () => this.sales.portalPropose(this.token(), this.proposeBy(), this.proposeMessage(), lines),
-      this.t('portalProposalSent'));
+      this.t('portalProposalSent'))) return;
 
-    /* Refused because the quotation was reopened or cancelled meanwhile: the notice stands, nothing to reload. */
-    if (this.error()) return;
     this.proposalSheet.set(false);
-    this.catalog.set(await this.sales.portalCatalog(this.token(), this.language()));
+    this.catalog.set(await this.sales.portalCatalog(this.token(), this.language()).catch(() => this.catalog()));
   }
 
   async reject(): Promise<void> {
-    await this.run(() => this.sales.portalReject(this.token(), this.rejectMessage()),
-                   this.t('portalStatusRejected'));
-    this.rejectSheet.set(false);
+    if (await this.run(() => this.sales.portalReject(this.token(), this.rejectMessage()),
+                       this.t('portalStatusRejected'))) this.rejectSheet.set(false);
   }
 
-  private async run(action: () => Promise<PortalQuote>, success: string): Promise<void> {
-    if (this.busy()) return;
+  /** True when nothing is left to send, so the sheet may close; false keeps it open with what the customer typed. */
+  private async run(action: () => Promise<PortalQuote>, success: string): Promise<boolean> {
+    if (this.busy()) return false;
     this.busy.set(true);
     try {
-      this.quote.set(await action());
+      const answer = await action();
       this.ui.toast(success);
+      /* The answer is worded in the language of the customer's file and its photos need a login: the
+         quotation is read once more, in the language on screen. */
+      this.quote.set(await this.sales.portalQuote(this.token(), this.language())
+        .catch(() => ({ ...answer, text: this.quote()?.text ?? answer.text })));
+      return true;
     } catch (failure: unknown) {
       /* Enrosed reopened or cancelled the quotation while the customer had it open: what is on screen is
          no longer the offer. The page switches to the same notice as on a first visit, in the language the
@@ -1203,10 +1209,26 @@ export class PortalPage implements OnDestroy {
       const refusal = portalRefusalOf(failure, LANGUAGES.map((language) => language.code));
       if (refusal.kind !== 'notFound') {
         this.showRefusal(refusal);
-        return;
+        return false;
       }
-      const message = (failure as { error?: { message?: string } }).error?.message;
-      this.ui.toast(message ?? this.local('genericError'), 'err');
+      const { status, error } = failure as { status?: number; error?: { message?: string } | null };
+      /* An earlier try may have arrived with its answer lost, or somebody else answered first. Read again,
+         the quotation shows that, and then there is nothing left to send. */
+      const before = this.quote()?.status;
+      const now = status ? await this.sales.portalQuote(this.token(), this.language()).catch(() => null) : null;
+      if (now) this.quote.set(now);
+      const moved = !!now && now.status !== before;
+      /* The server words a refusal in Dutch and the browser its failure in English: neither belongs on a page
+         in another language. */
+      let message: string | undefined;
+      if (now && moved) message = this.statusLabel(now);
+      else if (status && this.language() === 'NL') message = error?.message;
+      else if (now && Date.parse(now.validUntil) + 86_400_000 <= Date.now()) {
+        message = `${now.number} · ${this.t('portalValidUntil')} ${new DateNlPipe().transform(now.validUntil, this.locale())}`;
+      }
+      const arrived = moved && (now?.canRespond || message === success);
+      this.ui.toast(message || this.local('genericError'), arrived ? 'ok' : 'err');
+      return moved;
     } finally {
       this.busy.set(false);
     }

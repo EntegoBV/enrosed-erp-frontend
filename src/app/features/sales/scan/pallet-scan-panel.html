@@ -3,6 +3,7 @@
     @if (problem()) {
       <div class="problem" role="alert">
         <strong>Laadindeling niet beschikbaar</strong><span>{{ problem() }}</span>
+        @if (note()?.error) { <span>{{ note()?.text }}</span> }
         <button type="button" class="scan-button" (click)="load()">Opnieuw proberen</button>
       </div>
     } @else if (state(); as data) {
@@ -118,7 +119,7 @@
               <button type="button" class="resume" (click)="paused.set(false)">Scannen hervatten</button>
             }
           }
-          @if ((!data.blocked && !data.changed) || retry()) {
+          @if ((!data.blocked && !data.changed) || retry() || note()?.error) {
             @let item = lastLine();
             <div class="scan-feedback" aria-live="polite" aria-atomic="true"
                  [class.scan-confirmed]="!note()?.error && !!item && !sending()" [class.scan-refused]="note()?.error && !sending()">

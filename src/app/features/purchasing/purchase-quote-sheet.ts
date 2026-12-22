@@ -8,6 +8,7 @@ import { AdvanceScheduleDraft, cents, scheduleDraft, schedulePreset, advanceInvo
 import { SalesApi } from '../../core/api/sales-api';
 import { CustomerPicker } from '../../shared/customer-picker';
 import { EurPipe, NumPipe, WeekNlPipe } from '../../shared/pipes';
+import { brusselsToday } from '../../shared/product-incoming';
 import { WeekField, isoWeekOf } from '../../shared/week-field';
 import { Sheet, Ui } from '../../shared/ui';
 import { ContainerMarkupUnit, containerQuoteSubtotal, containerQuoteUnitPrice, validContainerMarkup } from './purchase-quote-pricing';
@@ -156,7 +157,7 @@ export type PurchaseQuotePricing = 'CUSTOMER' | 'COST';
         <div class="pq__markup pq__week">
           <label for="pq-week">Leverweek op elke regel</label>
           <app-week-field fieldId="pq-week" [value]="deliveryWeek()" (valueChange)="deliveryWeek.set($event)" />
-          <p class="pq__hint">@if (arrivalWeek(); as week) { Standaard de verwachte aankomst van de container: {{ week | weekNl }}. } @else { De container heeft nog geen verwachte aankomst; kies hier een week of laat het open. }</p>
+          <p class="pq__hint">@if (arrivalWeek(); as week) { Standaard de verwachte aankomst van de container: {{ week | weekNl }}. } @else if (arrivalOver()) { De verwachte aankomst van de container is voorbij; kies een week. } @else { De container heeft nog geen verwachte aankomst; kies hier een week of laat het open. }</p>
         </div>
       </div>
       <div foot style="display:contents">
@@ -240,13 +241,20 @@ export class PurchaseQuoteSheet {
   readonly presetCustomerId = input<number | null>(null);
   readonly presetCostPct = input<number | null>(null);
   readonly presetSharePct = input<number | null>(null);
-  /** The week the quote promises on every line: the container's expected arrival, unless it is in already. */
-  readonly arrivalWeek = computed(() => {
+  /** The week the container is expected, unless it is in already. */
+  private readonly expectedWeek = computed(() => {
     const order = this.order();
     if (!order.expectedArrival || order.receivedOn) return null;
     const [year, month, day] = order.expectedArrival.split('-').map(Number);
     return year && month && day ? isoWeekOf(new Date(Date.UTC(year, month - 1, day))) : null;
   });
+  /** That week is over and the container is not in: the sheet asks for a week, for left empty the server still writes the old one on the lines. */
+  readonly arrivalOver = computed(() => {
+    const week = this.expectedWeek();
+    return week !== null && week < isoWeekOf(new Date(brusselsToday()));
+  });
+  /** The week the quote promises on every line: the container's expected arrival, while that is still to come. */
+  readonly arrivalWeek = computed(() => this.arrivalOver() ? null : this.expectedWeek());
   /** The week that goes on every line; starts at the container's arrival and follows a change of container. */
   readonly deliveryWeek = linkedSignal(() => this.arrivalWeek() ?? '');
   readonly closed = output<void>();
@@ -458,6 +466,7 @@ export class PurchaseQuoteSheet {
       if (this.partner() && this.agreementEur() <= 0) throw new Error('Er is geen voorschot afgesproken. Bewaar de partnerafspraak op de inkooporder; de afrekening volgt na de veiling.');
       const atCost = (this.partner() || this.pricing() === 'COST') && this.costKnown();
       if (atCost && !this.partner() && !this.markupValid()) throw new Error('Vul een geldige opslag in.');
+      if (this.arrivalOver() && !this.deliveryWeek().trim()) throw new Error('Kies een leverweek; de verwachte aankomst van de container is voorbij.');
       const partnerDeal = atCost && this.partner();
       const included = this.chosenCosts().map((cost) => cost.key);
       const advanceSchedule = partnerDeal

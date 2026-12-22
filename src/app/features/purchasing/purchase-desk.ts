@@ -459,7 +459,7 @@ export class PurchaseDeskStyles {}
                               <span class="desk-price__sym" aria-hidden="true">{{ currencySymbol(effectiveExwCurrency(line.productId)) }}</span>
                               <input class="input num right desk-cell" type="number" min="0" step="0.01" inputmode="decimal"
                                      [attr.aria-label]="'Prijs per stuk ' + line.productName + ' in ' + effectiveExwCurrency(line.productId)"
-                                     [ngModel]="shownExwPrice(line.productId)" (focus)="exwFocus.set(line.productId)" (blur)="exwFocus.set(null)"
+                                     [ngModel]="shownExwPrice(line.productId)" (focus)="focusExwPrice(line.productId, $event)" (blur)="exwFocus.set(null)"
                                      [placeholder]="cardPriceHint(line.productId)"
                                      (ngModelChange)="setExwPrice(line.productId, $event)" />
                             </div>
@@ -927,7 +927,7 @@ export class PurchaseDeskStyles {}
                   <div class="desk-dossier pdk-sec">
                     <section>
                       <header class="desk-dossier__head"><strong>Dagboek</strong>
-                        <button class="linklike" type="button" (click)="noteEditing.set(!noteEditing())">{{ noteEditing() ? 'Klaar' : 'Bewerken' }}</button></header>
+                        <button class="linklike" type="button" (click)="noteEditing() ? finishNotes() : noteEditing.set(true)">{{ noteEditing() ? 'Klaar' : 'Bewerken' }}</button></header>
                       @if (noteEditing()) {
                         <textarea class="textarea" rows="7" [ngModel]="data.order.notes" (ngModelChange)="patch({ notes: $event })"
                                   placeholder="Afspraken, laadinstructies of aandachtspunten - ontvangst, bijboeken en betalingen schrijven zich hier vanzelf bij"></textarea>
@@ -1336,9 +1336,9 @@ export class PurchaseDeskStyles {}
                 <div class="receive-line" [class.receive-line--short]="line.received < line.ordered" [class.receive-line--damaged]="line.damaged > 0">
                   <div class="receive-line__name"><b>{{ line.name }}</b><small>{{ line.sku }} · besteld {{ line.ordered | num }}</small></div>
                   <label class="receive-line__field"><span>Ontvangen</span>
-                    <input class="input num right" type="number" min="0" step="1" inputmode="numeric" [ngModel]="line.received" (ngModelChange)="setReceived(line.productId, +$event)" /></label>
+                    <input class="input num right" type="number" min="0" step="1" inputmode="numeric" [ngModel]="line.received" (ngModelChange)="setReceived(line.productId, +$event)" (click)="$any($event.target).select()" /></label>
                   <label class="receive-line__field"><span>Beschadigd</span>
-                    <input class="input num right" type="number" min="0" step="1" inputmode="numeric" [ngModel]="line.damaged" (ngModelChange)="setDamaged(line.productId, +$event)" /></label>
+                    <input class="input num right" type="number" min="0" step="1" inputmode="numeric" [ngModel]="line.damaged" (ngModelChange)="setDamaged(line.productId, +$event)" (click)="$any($event.target).select()" /></label>
                   @if (line.received !== line.ordered || line.damaged > 0) {
                     <!-- What went wrong, per deviating line, as on the phone (B14). -->
                     <label class="receive-line__field receive-line__field--note"><span>Wat was er mis?</span>
@@ -2041,7 +2041,7 @@ export class PurchaseDesk extends PurchaseEditor {
   override advanceStatus(): void {
     const step = this.nextStep();
     const data = this.view();
-    if (!data || !step) return;
+    if (!data || !step || this.saving()) return;
     if (step.to === 'ONTVANGEN') {
       super.advanceStatus();
       return;
@@ -2073,9 +2073,10 @@ export class PurchaseDesk extends PurchaseEditor {
       const file = prompt.billFile;
       /* A number from the B/L field is saved as "BL: number": bare, it read as an unrecognised reference. */
       const tracking = this.stepReference(prompt);
-      this.stepPrompt.set(null);
-      /* One save: the tracking with the status. The B/L goes to the dossier only once that save went through (F9). */
+      /* One save: the tracking with the status. The B/L goes to the dossier only once that save went through (F9), and
+         the sheet stays until then: a refused step keeps what was typed. */
       this.enqueue((order) => ({ ...order, trackingReference: tracking, status: 'ONDERWEG' }), (saved) => {
+        this.stepPrompt.set(null);
         /* The step wrote the departure day, and arrivalView() lays the kept tracking row over the order. While the
            desk edits no panel reads that row again: a row from before Bewerken, without the day, opened the sheet
            without its Vertrek part under the label "Vertrek en aankomst". billAppliedRow takes the two days and the
@@ -2145,6 +2146,16 @@ export class PurchaseDesk extends PurchaseEditor {
 
   async saveAndClose(): Promise<void> {
     const saved = await this.save();
-    if (saved) this.editing.set(false);
+    /* What was typed while the save ran is not stored yet. */
+    if (saved && !this.dirty()) this.editing.set(false);
+  }
+
+  /** Klaar under the Dagboek: reading has no Opslaan, so there it saves; the field stays open while the text is not stored. */
+  async finishNotes(): Promise<void> {
+    if (!this.editing() && this.dirty()) {
+      await this.save();
+      if (this.dirty()) return;
+    }
+    this.noteEditing.set(false);
   }
 }

@@ -71,7 +71,7 @@ import { Sheet } from '../../shared/ui';
         <h3>{{ orderNumber() }} {{ kind() === 'SHIPPED' ? 'is onderweg' : 'is binnen' }}</h3>
         <p>
           @if (kind() === 'SHIPPED') {
-            Het schip vaart. Vul het track &amp; trace-nummer in en noteer de
+            Het schip vaart. {{ showAction() ? 'Vul het track & trace-nummer in en noteer' : 'Noteer' }} de
             betaling die bij vertrek hoort - de melding op de order helpt je eraan herinneren.
           } @else {
             De aantallen staan in het dagboek van de container.

@@ -43,6 +43,7 @@ import { messageOf } from '../../core/api/errors';
 import {
   CbmPipe, DateNlPipe, DateTimeNlPipe, EurPipe, NumPipe, PctPipe, WeekNlPipe,
 } from '../../shared/pipes';
+import { QuantityPipe } from '../../shared/quantity.pipe';
 import { ShippingPlanner } from './shipping-planner';
 import { OrderPallets3d } from './order-pallets-3d';
 import { SalesPdfSheet } from './sales-pdf-sheet';
@@ -94,7 +95,7 @@ interface JourneyStep {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [PalletScanEntry, CompanyResearchCard, CustomerPicker, SalesPaymentSplit, SalesVatChoice, SalesLineRestoreSheet, SalesSplitSheet, SalesFulfillmentCard, SalesInvoiceDeclaration, SalesAdvanceContents, SalesAdvanceInvoices, SalesDocumentNote, DossierMail, SalesAdvanceAgreement, SalesReceipts, SalesCreditNoteSheet, SalesOffsetSheet, AuctionSettlementSheet, PartnerLinkSheet, SalesAdvanceBillingCard, SalesAdvanceDeductions, SalesAdvanceInvoiceSheet, SalesWebOrderNote, SalesWebOrderSendChoice, SalesCustomerAddressNotice, CustomerSheet, ProductCostHistorySheet, ReportBackedCostSheet, QuoteSendAi, FormsModule, RouterLink, AuthImage, PageHeader, Sheet, ProductPicker, Segmented, DateField, WeekField,
             ShippingPlanner, OrderPallets3d, SalesPdfSheet, LinePriceSource, IncomingPill, SalesCustomerPriceSave, CustomerPriceSaveTrigger,
-            EurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, DateTimeNlPipe, WeekNlPipe],
+            EurPipe, NumPipe, QuantityPipe, PctPipe, CbmPipe, DateNlPipe, DateTimeNlPipe, WeekNlPipe],
   template: `
     @if (restoreLine(); as restore) {
       <app-sales-line-restore-sheet [description]="restore.description" [unitsPerStep]="restore.unitsPerStep"
@@ -150,8 +151,8 @@ interface JourneyStep {
         } @else if (!isClaimDoc() && (data.order.status === 'CONCEPT'
                    || data.order.status === 'VERZONDEN' || data.order.status === 'BEKEKEN')) {
           <!-- An unchanged website order is invoiced without a second signature: sending is the detour there. -->
-          <button class="btn btn--sm" [class.btn--primary]="!invoiceFirst(data)" type="button" [disabled]="sending() || dirty()"
-                  [title]="dirty() ? 'Sla eerst op' : ''" (click)="openSend()">
+          <button class="btn btn--sm" [class.btn--primary]="!invoiceFirst(data) && !dirty()" type="button" [disabled]="sending()"
+                  [title]="dirty() ? 'Slaat eerst op' : ''" (click)="openSend()">
             {{ sendLabel(data) }}
           </button>
         } @else if (!isClaimDoc() && data.order.status === 'GEACCEPTEERD' && invoiceBlockedByOrder(data)) {
@@ -352,7 +353,7 @@ interface JourneyStep {
                 <span>{{ dirty() ? 'sla eerst op' : 'gelijk aan de bestelling · zonder versturen' }}</span>
               </button>
             } @else if (data.order.status === 'CONCEPT' || data.order.status === 'VERZONDEN' || data.order.status === 'BEKEKEN') {
-              <button class="desk-kpi desk-kpi--go" type="button" [disabled]="sending() || dirty() || allProductsUnavailable()" (click)="openSend()">
+              <button class="desk-kpi desk-kpi--go" type="button" [disabled]="sending() || allProductsUnavailable()" (click)="openSend()">
                 <small>Volgende stap</small>
                 <strong>{{ sendLabel(data) }} ›</strong>
                 <span>{{ dirty() ? 'slaat eerst op' : sendHint(data) }}</span>
@@ -647,7 +648,7 @@ interface JourneyStep {
                             <div class="desk-price">
                               <input class="input num right desk-cell" type="number" min="0" step="0.01" inputmode="decimal"
                                      [attr.aria-label]="lineUnit(line.productId).priceLabel + ' ' + line.description"
-                                     [ngModel]="shownLinePrice(line)" (focus)="priceFocus.set(line.productId)" (ngModelChange)="setLinePrice(line, $event)" (blur)="creditPriceBlur(line.productId, $event)" />
+                                     [ngModel]="shownLinePrice(line)" (focus)="focusLinePrice(line, $event)" (ngModelChange)="setLinePrice(line, $event)" (blur)="creditPriceBlur(line.productId, $event)" />
                               @if (!isCreditNoteDoc()) {
                               <button class="desk-disc-pill" type="button" [class.is-on]="line.manualPercent"
                                       [attr.aria-expanded]="discOpen() === line.productId" [attr.aria-label]="'Extra korting ' + line.description"
@@ -794,13 +795,13 @@ interface JourneyStep {
                         <input class="input num right desk-cell" type="number" min="0" step="1" inputmode="decimal"
                                [attr.aria-label]="'Aantal regel ' + (i + 1)"
                                [ngModel]="extra.quantity" (ngModelChange)="setExtraLine(i, { quantity: +$event })" />
-                      } @else { <b>{{ extra.quantity | num }}</b> }
+                      } @else { <b>{{ extra.quantity | quantity }}</b> }
                     </td>
                     <td class="c-price">
                       @if (commercialEditable() && !extraLineLocked(extra)) {
                         <input class="input num right desk-cell" type="number" step="0.01" inputmode="decimal" placeholder="prijs"
                                [attr.aria-label]="'Prijs per stuk regel ' + (i + 1)"
-                               [ngModel]="shownExtraPrice(i, extra.unitPriceEur)" (focus)="extraPriceFocus.set(i)" (blur)="extraPriceFocus.set(null)"
+                               [ngModel]="shownExtraPrice(i, extra.unitPriceEur)" (focus)="focusExtraPrice(i, extra.unitPriceEur, $event)" (blur)="extraPriceFocus.set(null)"
                                (ngModelChange)="setExtraLine(i, { unitPriceEur: $event === '' || $event === null ? null : +$event })" />
                       } @else { <b class="num">{{ extra.unitPriceEur | eur: 2 }}</b> }
                     </td>
@@ -927,7 +928,7 @@ interface JourneyStep {
                     <div class="desk-form__duo">
                       <div class="field">
                         <label for="sd-date">Datum</label>
-                        <app-date-field fieldId="sd-date" [value]="data.order.orderDate" (valueChange)="patch({ orderDate: $event })" />
+                        <app-date-field fieldId="sd-date" [value]="data.order.orderDate" (valueChange)="setOrderDate($event)" />
                       </div>
                       @if (isCreditNoteDoc()) {
                         <div class="field">
@@ -1139,7 +1140,7 @@ interface JourneyStep {
                         <div class="desk-actions">
                           <button class="desk-action" type="button" (click)="approve(revision, true)"><i aria-hidden="true">✎</i><span><b>Wijzigen</b><small>overnemen en zelf nog bijsturen</small></span></button>
                           <button class="desk-action" type="button" (click)="approve(revision, false)"><i aria-hidden="true">✓</i><span><b>Overnemen</b><small>precies zoals de klant vroeg</small></span></button>
-                          <button class="desk-action" type="button" (click)="reject(revision)"><i aria-hidden="true">×</i><span><b>Afwijzen</b><small>de klant krijgt bericht</small></span></button>
+                          <button class="desk-action" type="button" (click)="reject(revision)"><i aria-hidden="true">×</i><span><b>Afwijzen</b><small>zichtbaar op de klantlink</small></span></button>
                         </div>
                       </div>
                     }
@@ -1197,7 +1198,7 @@ interface JourneyStep {
                         @if (canCreateCreditNote()) {
                           <button class="desk-action" type="button" [disabled]="dirty() || saving() || sending() || invoiceBusy()" (click)="openCreditSheet()"><i aria-hidden="true">↩</i><span><b>Creditnota maken</b><small>Te weinig geleverd, schade, retour of prijscorrectie</small></span></button>
                         }
-                        @if (!skipsShipping(data) && !data.order.goodsShippedAt && !shipsViaReports(data)) {
+                        @if (data.order.status !== 'CONCEPT' && !skipsShipping(data) && !data.order.goodsShippedAt && !shipsViaReports(data)) {
                           <button class="desk-action" type="button" [disabled]="invoiceBusy()" (click)="openShipSheet(data)"><i aria-hidden="true">▤</i><span><b>Bestelling verzonden</b><small>Punt de voorraad af</small></span></button>
                         }
                         @if (data.order.status !== 'BETAALD') {

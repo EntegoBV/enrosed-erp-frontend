@@ -91,6 +91,7 @@ import { Sheet, Ui, escapeHtml } from '../../shared/ui';
 import { PAYMENT_TOLERANCE_EUR, instalmentsOf, paymentPlanLabel, splitTotal, paymentPlanError, type PaymentPlanFields } from './payment-plan';
 import { purchaseGroupSettled, purchaseInstalmentState } from './purchase-instalment-state';
 import { preservePurchaseDraft } from './purchase-payment-refresh';
+import { selectAfterFocus } from '../../shared/number-text';
 import { AmountPipe, CbmPipe, CurPipe, DateNlPipe, EurPipe, NumPipe, PctPipe, centUp, formatAmount, hasSubCents } from '../../shared/pipes';
 import { PurchaseRoundingNote } from './purchase-rounding-note';
 import { SupplierAddress } from '../../shared/supplier-address';
@@ -1034,7 +1035,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                     <span class="ios-cell__sub">{{ isDdp() ? 'DDP' : 'EXW' }}@if (extraUnitOf(line.productId); as extra) { · + {{ currencySymbol(effectiveExwCurrency(line.productId)) }} {{ extra | amount }} extra}</span></span>
                   <span class="mpo-affix"><span class="mpo-affix__unit mpo-affix__unit--lead" aria-hidden="true">{{ currencySymbol(effectiveExwCurrency(line.productId)) }}</span>
                     <input class="mpo-input" [id]="'exw-sheet-' + line.productId" type="number" min="0" step="0.01" inputmode="decimal"
-                           [attr.aria-label]="'Prijs per stuk in ' + effectiveExwCurrency(line.productId)" [ngModel]="shownExwPrice(line.productId)" (focus)="exwFocus.set(line.productId)" (blur)="exwFocus.set(null)"
+                           [attr.aria-label]="'Prijs per stuk in ' + effectiveExwCurrency(line.productId)" [ngModel]="shownExwPrice(line.productId)" (focus)="focusExwPrice(line.productId, $event)" (blur)="exwFocus.set(null)"
                            [placeholder]="cardPriceHint(line.productId)" (ngModelChange)="setExwPrice(line.productId, $event)" /></span>
                 </div>
               </div>
@@ -1363,12 +1364,12 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                     <label class="receive-line__field">
                       <span>Ontvangen</span>
                       <input class="mpo-input" type="number" min="0" step="1" inputmode="numeric"
-                             [ngModel]="line.received" (ngModelChange)="setReceived(line.productId, +$event)" />
+                             [ngModel]="line.received" (ngModelChange)="setReceived(line.productId, +$event)" (click)="$any($event.target).select()" />
                     </label>
                     <label class="receive-line__field">
                       <span>Beschadigd</span>
                       <input class="mpo-input" type="number" min="0" step="1" inputmode="numeric"
-                             [ngModel]="line.damaged" (ngModelChange)="setDamaged(line.productId, +$event)" />
+                             [ngModel]="line.damaged" (ngModelChange)="setDamaged(line.productId, +$event)" (click)="$any($event.target).select()" />
                     </label>
                     @if (line.received !== line.ordered || line.damaged > 0) {
                       <label class="receive-line__field receive-line__field--note">
@@ -1501,7 +1502,7 @@ export class PurchaseEditor {
   readonly quoteLines = computed<PurchaseQuoteLine[]>(() => quoteLinesOf(this.view()));
 
   /* ---- the phone's confirmed next step: the read view's handoff, the save bar or Acties. The desk never calls these. */
-  /** 'Track & trace invullen' after a departure: the screen stays in the editor instead of returning to the view. */
+  /** 'Track & trace invullen' after a departure, or a refused step: the screen stays in the editor instead of returning to the view. */
   readonly keepAfterStep = signal(false);
   /** The step was confirmed on the read view: back leads there, not one history entry back. */
   readonly handedFromView = signal(false);
@@ -1530,9 +1531,7 @@ export class PurchaseEditor {
     if (data.order.status !== 'ONTVANGEN') return false;
     if (step === 'BIJBOEKEN') {
       if (data.order.stockBooked !== false) return false;
-      // Booking replaces the draft with the server's order: unsaved notes or costs are saved first.
-      if (this.dirty()) void this.save().then((saved) => { if (saved) void this.bookStock(); });
-      else void this.bookStock();
+      void this.bookStock();
       return true;
     }
     /* Kostprijzen toepassen asks in its own sheet (apply()): every product's cost now and next. */
@@ -3964,11 +3963,19 @@ export class PurchaseEditor {
   /** The desk and the phone editor refresh what reads the tracking row. */
   protected afterArrivalSaved(_fresh: PurchaseOrderView): void { /* nothing by default */ }
 
+  /** Saved through its own call, as the arrival is: the fields move into the draft and into its clean baseline. */
   private carryPartner(fresh: PurchaseOrderView): void {
-    this.view.update((current) => current ? { ...current, order: { ...current.order,
+    if (this.view()?.order.id !== fresh.order.id) return;
+    const partner = {
       partnerCustomerId: fresh.order.partnerCustomerId ?? null,
       partnerCostPct: fresh.order.partnerCostPct ?? null,
-      partnerSharePct: fresh.order.partnerSharePct ?? null } } : current);
+      partnerSharePct: fresh.order.partnerSharePct ?? null,
+    };
+    this.view.update((current) => current ? { ...current, order: { ...current.order, ...partner } } : current);
+    const baseline = this.savedOrder();
+    if (baseline) {
+      try { this.savedOrder.set(JSON.stringify({ ...(JSON.parse(baseline) as PurchaseOrder), ...partner })); } catch { /* the draft stays as it was */ }
+    }
     this.reloadPartnerFinancing();
   }
 
@@ -4241,7 +4248,7 @@ export class PurchaseEditor {
   async openReceive(): Promise<void> {
     const data = this.view();
     if (!data) return;
-    if (this.dirty()) {
+    while (this.dirty()) {
       const saved = await this.save();
       if (!saved) return;
     }
@@ -4274,11 +4281,12 @@ export class PurchaseEditor {
     });
   }
 
+  /** Leaves Beschadigd alone: 3100 is typed as 3, 31, 310 first. The server refuses more broken than received pieces. */
   setReceived(productId: number, received: number): void {
     this.receiving.update((draft) => draft && {
       ...draft,
       lines: draft.lines.map((line) => line.productId === productId
-        ? { ...line, received: Math.max(0, received || 0), damaged: Math.min(line.damaged, Math.max(0, received || 0)) }
+        ? { ...line, received: Math.max(0, received || 0) }
         : line),
     });
   }
@@ -4347,13 +4355,17 @@ export class PurchaseEditor {
 
   async bookStock(): Promise<void> {
     const data = this.view();
-    if (!data || this.booking()) return;
+    if (!data || this.booking() || this.saving()) return;
     this.booking.set(true);
     try {
+      /* The server books the stored order and answers with it: unsaved notes or costs are saved first. */
+      while (this.dirty()) {
+        const saved = await this.save();
+        if (!saved) return;
+      }
+      const sent = this.view()?.order ?? data.order;
       const result = await this.sourcing.bookPurchaseStock(data.order.id);
-      ++this.previewVersion;
-      this.view.set(result);
-      this.savedOrder.set(JSON.stringify(result.order));
+      this.landAnswer(result, sent);
       this.ui.toast('Voorraad bijgeboekt', 'ok');
       void this.loadStockBatches(result.order.id, result);
       this.products.set(await this.catalog.products(result.order.supplierId));
@@ -4806,14 +4818,35 @@ export class PurchaseEditor {
   ): void {
     const data = this.view();
     if (!data || this.deletingOrder() || this.paymentPlanBusy() || this.payingBusy()) return;
+    /* No second step on a status the server may still refuse. */
+    if (afterSave && this.saving()) return;
     const order = make(data.order);
     this.view.set({ ...data, order });
     if (afterSave) {
       /* A status step is an action, not a keystroke: it saves at once, draft included. */
-      void this.save().then((saved) => { if (saved) afterSave(saved); });
+      void this.save().then((saved) => {
+        if (saved) { afterSave(saved); return; }
+        this.takeBack(order, data.order);
+        this.keepAfterStep.set(true);
+      });
       return;
     }
     this.schedulePreview();
+  }
+
+  /** A refused save: what the action itself put in the draft (`before` to `sent`) goes back, every other edit stays. */
+  private takeBack(sent: PurchaseOrder, before: PurchaseOrder): void {
+    const current = this.view();
+    if (current?.order.id === sent.id) this.view.set({ ...current, order: preservePurchaseDraft(current.order, sent, before) });
+  }
+
+  /** The server's order lands under what was typed since `sent` went out; that stays in the draft, not saved yet. */
+  private landAnswer(result: PurchaseOrderView, sent: PurchaseOrder): void {
+    const draft = this.view()?.order;
+    ++this.previewVersion;
+    this.view.set(draft?.id === result.order.id ? { ...result, order: preservePurchaseDraft(draft, sent, result.order) } : result);
+    this.savedOrder.set(JSON.stringify(result.order));
+    if (this.dirty()) this.schedulePreview();
   }
 
   /** Recalculates shortly after the last keystroke - the server owns the maths. */
@@ -4853,9 +4886,7 @@ export class PurchaseEditor {
     this.saving.set(true);
     try {
       const result = await this.sourcing.updatePurchaseOrder(data.order.id, data.order, { stepBack: options.stepBack === true });
-      ++this.previewVersion;
-      this.view.set(result);
-      this.savedOrder.set(JSON.stringify(result.order));
+      this.landAnswer(result, data.order);
       this.adjustments.set(result.adjustments ?? []);
       /* A damage report or a changed cost moves this container's batches (pieces left, value, stale): fetch them again. */
       void this.loadStockBatches(result.order.id, result);
@@ -5156,6 +5187,12 @@ export class PurchaseEditor {
    * currency) only while it has focus. Nothing is written back unless he types.
    */
   readonly exwFocus = signal<number | null>(null);
+  /** The exact price has more decimals than the shown one: the field is then selected again, or a new price lands behind it. */
+  focusExwPrice(productId: number, event: FocusEvent): void {
+    this.exwFocus.set(productId);
+    const price = this.orderLine(productId)?.exwPrice;
+    if (price != null && hasSubCents(price)) selectAfterFocus(event);
+  }
   shownExwPrice(productId: number): number | string | null | undefined {
     const price = this.orderLine(productId)?.exwPrice;
     return this.exwFocus() !== productId && price != null && hasSubCents(price) ? centUp(price).toFixed(2) : price;
@@ -5206,7 +5243,8 @@ export class PurchaseEditor {
   async confirmIssue(): Promise<void> {
     const report = this.issue();
     const line = this.orderLine(report?.productId ?? -1);
-    if (!report || !line || !(report.quantity > 0)) return;
+    if (!report || !line || !(report.quantity > 0) || this.saving()) return;
+    const before = this.view()!.order;
     const issueNote = report.note.trim() || line.issueNote || null;
     if (report.kind === 'DAMAGED') {
       const damaged = (line.damagedQuantity ?? 0) + report.quantity;
@@ -5218,7 +5256,12 @@ export class PurchaseEditor {
       if (quantity < (line.damagedQuantity ?? 0)) { this.ui.toast('Minder dan het aantal beschadigde stuks kan niet', 'err'); return; }
       this.setLine(report.productId, { quantity, issueNote });
     }
-    await this.save();
+    const sent = this.view()!.order;
+    if (!(await this.save())) {
+      /* The sheet stays open, and trying again must not count the same pieces twice. */
+      this.takeBack(sent, before);
+      return;
+    }
     this.issue.set(null);
   }
 
@@ -5476,7 +5519,7 @@ export class PurchaseEditor {
   async apply(): Promise<void> {
     const data = this.view();
     if (!data || this.applyFor() === data.order.id || this.applyBusy() || this.saving()) return;
-    if (this.dirty()) {
+    while (this.dirty()) {
       const saved = await this.save();
       if (!saved || this.view()?.order.id !== data.order.id) return;
     }

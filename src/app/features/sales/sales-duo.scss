@@ -13,6 +13,10 @@
     }
   }
 
+  /* The step labels stand in a line as high as their font, which cuts the tail of a "g":
+     room below it that takes no height in the row. */
+  :is(app-sales-view, app-sales-editor) .workflow-nav__copy b { padding-bottom: 2px; margin-bottom: -2px; }
+
   :root:not([data-host]) app-sales-view {
     /* A connector's negative margins assume two dots. The reopen button
        takes the full step width; start the line outside its focus ring. */
@@ -159,7 +163,9 @@
      reports a wider viewport that contains the system strip. */
   :root:is([data-duo-closed], [data-duo-hybrid]) {
     app-sales-view .sales-hero {
-      .hero-facts strong, .hero-details b { white-space: normal; overflow-wrap: anywhere; }
+      .hero-details b { white-space: normal; overflow-wrap: anywhere; }
+      /* Not "anywhere": that lets the column stay narrower than an amount and breaks it ("€ 1.001," / "00"). */
+      .hero-facts strong { white-space: normal; overflow-wrap: break-word; }
       .hero-facts :is(small, span), .hero-details small { color: rgb(255 255 255 / 79%); }
       .hero-stepper { padding-inline: 6px; }
       .hero-stepper .stepper__label { font-size: 10px; letter-spacing: -.02em; }
