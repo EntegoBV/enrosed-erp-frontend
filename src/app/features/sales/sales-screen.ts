@@ -69,7 +69,11 @@ export class SalesScreen {
 
   /** For its tab, when the page has to be built again (WorkspaceTabs). */
   tabState(): Record<string, unknown> { return { salesDesk: this.desk()?.railTab() }; }
-  unsaved(): boolean { return !!(this.desk() ?? this.editor())?.dirty(); }
+  /** "Versturen" and the PDF sheet save first: this layout stays until that sheet is closed too. */
+  unsaved(): boolean {
+    const open = this.desk() ?? this.editor();
+    return !!open && (open.dirty() || open.sendSheet() || open.aiSendOpen() || open.pdfSheet());
+  }
 
   canDeactivate(): boolean | Promise<boolean> {
     const open = this.desk() ?? this.editor() ?? this.readView();

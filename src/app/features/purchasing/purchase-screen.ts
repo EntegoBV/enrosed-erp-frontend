@@ -419,7 +419,11 @@ export class PurchaseScreen {
     const desk = this.desk();
     return { purchaseDesk: desk && [desk.mainView(), desk.railTab()] };
   }
-  unsaved(): boolean { return !!(this.desk() ?? this.editor())?.dirty(); }
+  /** A step saves first and then asks on (the count, the first payment), and so does the PDF sheet: this layout stays until then. */
+  unsaved(): boolean {
+    const open = this.desk() ?? this.editor();
+    return !!open && (open.dirty() || open.stepFlowBusy() || open.pdfOpen());
+  }
 
   canDeactivate(): boolean | Promise<boolean> {
     const open = this.desk() ?? this.editor();

@@ -57,6 +57,7 @@ export class WorkspaceTabs extends BaseRouteReuseStrategy {
   private owner: symbol | null = null;
   private readonly active = signal<View | null>(null);
   private opened = 0;
+  private wrote = 0;
   private leaving = '';
   private position: Position | null = null;
   private returning: Page | null = null;
@@ -75,8 +76,9 @@ export class WorkspaceTabs extends BaseRouteReuseStrategy {
       });
     });
     effect(() => this.desktop.keep.set(!!this.active()?.unsaved?.()));
-    // A field hands over what is typed when it loses the focus: before any page answers whether it may go.
-    window.addEventListener('beforeunload', () => (this.doc.activeElement as HTMLElement | null)?.blur(), true);
+    // A field hands over what is typed when it loses the focus: before any page answers whether it may go. Not when the app
+    // asks that itself, every half minute while a newer build waits (unsavedWork in reload-guard.ts): he keeps his cursor.
+    window.addEventListener('beforeunload', event => { if (event.isTrusted) (this.doc.activeElement as HTMLElement | null)?.blur(); }, true);
     try {
       this.channel = new BroadcastChannel('enrosed.workspace.changed');
       this.channel.onmessage = () => { this.opened = 0; this.clear(); };
@@ -97,6 +99,8 @@ export class WorkspaceTabs extends BaseRouteReuseStrategy {
         this.picked = null;
         // A list may have used Location.replaceState for its search or sort.
         this.leaving = event.navigationTrigger === 'imperative' ? this.location.path(true) : router.url;
+        // "Factuur maken" goes straight to the invoice: the quote he leaves does not have it yet, and is read again when he returns.
+        if (Date.now() - this.wrote < 1500) this.opened = 0;
       } else if (event instanceof Scroll) {
         const page = this.returning;
         this.returning = null;
@@ -278,6 +282,7 @@ export class WorkspaceTabs extends BaseRouteReuseStrategy {
   readonly deleted = signal('');
   /** After a change on the server; `deleted` is the path of the request when that was a DELETE. */
   written(deleted = ''): void {
+    this.wrote = Date.now();
     const [, kind, id] = /^\/api\/(sales-orders|purchase-orders|products|prospects)\/(\d+)$/.exec(deleted) ?? [];
     if (id) {
       this.deleted.set(`/${kind === 'purchase-orders' ? 'purchasing' : kind.replace('-orders', '')}/${id}`);
