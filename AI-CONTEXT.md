@@ -64,9 +64,12 @@ tabs, no longer a list of recent pages.
 - `core/platform/workspace-tabs.ts` keeps pages alive (five minutes, not after a write). A page that has to be built again
   gets its address, its `tabState()` (`history.state`, in memory) and its height back through `goTo`: Verkoop and Inkoop hold
   search, filters and row, an order the part he was in (`takePlace`, once, so a reload starts as usual). An address with a
-  command (`COMMAND`, like `?apply=1`) runs once and is never kept.
-- `unsaved()` on a screen: while typing is not saved the layout stays as it is, also in a window made narrow
-  (`DesktopViewport.keep`). `unsavedChangesGuard` takes the focus from the field first, so what stands in it counts.
+  command (`COMMAND`, like `?apply=1`) runs once and is never kept. A page left right after a write (a quote after "Factuur
+  maken") is read again too. A deletion that is no DELETE of the record itself takes the tabs away with `Workspace.forget`.
+- `unsaved()` on a screen: while typing is not saved, or a step that saves first still asks something (the send or PDF
+  sheet, the count, the first payment), the layout stays as it is, also in a window made narrow (`DesktopViewport.keep`).
+  A `beforeunload` listener that does more than answer looks at `event.isTrusted`: the app sends that event itself, every
+  half minute while a newer build waits (`unsavedWork`). `unsavedChangesGuard` takes the focus from the field first, so what stands in it counts.
   Signing out is `auth.signOut()`: it goes to the login page first, and "Annuleren" keeps him signed in.
 - The strip is sticky: `.main--tabs` raises `--appbar-h`. Sticky or fixed parts below the page header use that variable,
   never 52 px. The row of tabs is no pane of the page: its scroll is never kept or put back with a page.
