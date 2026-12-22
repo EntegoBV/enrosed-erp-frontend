@@ -235,14 +235,14 @@ const PRICE_JUMP = 5;
     .x:hover{background:var(--surface-2);color:var(--ink)}
     .link{display:flex;align-items:center;gap:5px;min-height:34px;padding:0;border:0;background:none;color:var(--rose-dark);font:inherit;font-size:13.5px;font-weight:650;cursor:pointer}
     .bad{margin:0;color:var(--danger);font-size:12.5px;font-weight:600}
-    .error{padding:10px 12px;border-radius:12px;background:var(--danger-soft);color:#83261e;font-size:13.5px;font-weight:500;line-height:1.4}
+    .error{padding:10px 12px;border-radius:12px;background:var(--danger-soft);color:var(--danger-ink);font-size:13.5px;font-weight:500;line-height:1.4}
     .notice{display:grid;justify-items:start;gap:8px}
-    .notice__btn{min-height:34px;padding:0 14px;border:1px solid color-mix(in srgb,#83261e 30%,transparent);border-radius:9px;background:var(--surface);color:#83261e;font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
+    .notice__btn{min-height:34px;padding:0 14px;border:1px solid color-mix(in srgb,var(--danger-ink) 30%,transparent);border-radius:9px;background:var(--surface);color:var(--danger-ink);font:inherit;font-size:13.5px;font-weight:700;cursor:pointer}
     .send{min-height:48px;font-size:16px}
     .hint{margin:0;color:var(--muted);font-size:12.5px;text-align:center}
     .bar{position:sticky;bottom:var(--pp-bar-bottom,0px);z-index:20;display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin:auto calc(-1 * var(--pp-gutter,16px)) 0;padding:10px var(--pp-gutter,16px) calc(10px + var(--pp-bar-safe,var(--safe-b,0px)));border-radius:var(--pp-bar-radius,0);background:var(--ios-glass,rgb(242 239 235/90%));box-shadow:0 -1px 0 rgb(26 22 20/8%)}
     .bar::before{content:'';position:absolute;inset:0;z-index:-1;backdrop-filter:var(--ios-glass-filter,blur(20px));-webkit-backdrop-filter:var(--ios-glass-filter,blur(20px))}
-    .bar__error{flex:1 0 100%;max-height:30dvh;margin:0;overflow-y:auto;padding:10px 12px;border-radius:14px;background:var(--danger-soft);color:#83261e;font-size:14.5px;font-weight:500;line-height:1.4}
+    .bar__error{flex:1 0 100%;max-height:30dvh;margin:0;overflow-y:auto;padding:10px 12px;border-radius:14px;background:var(--danger-soft);color:var(--danger-ink);font-size:14.5px;font-weight:500;line-height:1.4}
     .bar__sum{display:grid;flex:1;min-width:0}
     .bar__sum small{color:var(--muted);font-size:12.5px;font-weight:600}
     .bar__sum b{font-size:21px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap}

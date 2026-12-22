@@ -40,7 +40,7 @@ import { progressOf, routeStops } from './partner-containers-model';
     .rt__label{max-width:100%;color:var(--muted);font-size:11.5px;font-weight:650;letter-spacing:.02em;line-height:1.2;text-wrap:balance;overflow-wrap:anywhere}
     .rt__main{max-width:100%;font-size:14px;font-weight:720;font-variant-numeric:tabular-nums;line-height:1.25;text-wrap:balance}
     .is-muted .rt__main{color:var(--muted);font-weight:550}
-    .is-late .rt__main,.is-late .rt__sub{color:#9a6212}
+    .is-late .rt__main,.is-late .rt__sub{color:light-dark(#9a6212,var(--warn))}
     .rt__sub{max-width:100%;color:var(--ink-2);font-size:12px;line-height:1.25;text-wrap:balance}
     @media (max-width: 679.98px), (hover: none) and (max-width: 1023.98px){
       .rt__label{font-size:11px}

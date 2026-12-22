@@ -118,7 +118,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     .bf-field small{color:var(--muted);font-weight:500}
     .bf-actions{display:flex;justify-content:flex-end;gap:8px}
     .bf-btn{min-height:34px;padding:0 14px;border:1px solid var(--line-strong);border-radius:9px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px;font-weight:650;cursor:pointer}
-    .bf-btn--primary{border-color:var(--rose);background:var(--rose);color:#fff}
+    .bf-btn--primary{border-color:var(--action);background:var(--action);color:#fff}
     .bf-btn:disabled{opacity:.45;cursor:default}
     .bf-bad{margin:0;color:var(--danger);font-size:12.5px;font-weight:600}
     .bf-note{margin:0;color:var(--muted);font-size:12px}

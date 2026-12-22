@@ -113,7 +113,7 @@ import { NO_TWINS, Twins, twinLabel } from './partner-twins';
     .pe-card__remove{display:grid;place-items:center;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted);cursor:pointer}
     .part{display:grid;gap:10px;padding-top:10px}
     .part--buyback{margin-top:12px;padding:10px 12px 12px;border-radius:16px;background:color-mix(in srgb,#c7851d 8%,var(--surface))}
-    .part__head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px;color:#7c4a0b;font-size:14px;font-weight:700}
+    .part__head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px;color:light-dark(#7c4a0b,var(--warn));font-size:14px;font-weight:700}
     .part__close{display:grid;place-items:center;width:44px;height:44px;margin:-6px -10px -6px 0;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;cursor:pointer}
     .units{display:grid;height:40px}
     .pe-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px}
@@ -128,9 +128,9 @@ import { NO_TWINS, Twins, twinLabel } from './partner-twins';
     .sum{display:flex;align-items:baseline;justify-content:space-between;gap:10px;color:var(--ink-2);font-size:15px}
     .sum small{display:block;color:var(--muted);font-size:13px;font-weight:500}
     .sum b{color:var(--ink);font-size:17px;font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap}
-    .msg{margin:-4px 0 0;color:var(--ink-2);font-size:13.5px;font-weight:600}.msg--bad{color:var(--danger)}.msg--warn{color:#8a520c}
+    .msg{margin:-4px 0 0;color:var(--ink-2);font-size:13.5px;font-weight:600}.msg--bad{color:var(--danger)}.msg--warn{color:light-dark(#8a520c,var(--warn))}
     .price .msg{margin:0}
-    .add{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;margin-top:10px;padding:0 12px;border:1.5px dashed color-mix(in srgb,#c7851d 45%,transparent);border-radius:14px;background:transparent;color:#8a520c;font:inherit;font-size:15px;font-weight:650;cursor:pointer}
+    .add{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;margin-top:10px;padding:0 12px;border:1.5px dashed color-mix(in srgb,#c7851d 45%,transparent);border-radius:14px;background:transparent;color:light-dark(#8a520c,var(--warn));font:inherit;font-size:15px;font-weight:650;cursor:pointer}
   `,
 })
 export class PartnerEntryCard {

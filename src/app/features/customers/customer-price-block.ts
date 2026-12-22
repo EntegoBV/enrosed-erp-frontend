@@ -656,6 +656,7 @@ export class CustomerPriceBlock {
   bulkSaved(rows: CustomerPrice[]): void {
     this.rows.set(rows);
     this.allRows.set(true);
+    this.changed.emit();
   }
 
   /** A price typed on a unit the product has left (409): the products and the stored prices come again, the sheet stays open. */

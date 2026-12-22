@@ -19,6 +19,9 @@ app-supplier-list .sup-mark{display:grid;flex:none;place-items:center;width:40px
 /* ---- desk toolbar */
 app-supplier-list .sup-search{flex:none;width:280px}
 
+/* The column heads stick under the page header, not behind it. */
+app-supplier-list .sup{--wk-sticky-top:var(--appbar-h,0px)}
+
 /* ---- desk: the supplier table; more than 8 suppliers scroll inside it */
 app-supplier-list .sup-table{--wk-cols:minmax(240px,2.4fr) 70px minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}
 app-supplier-list .sup-rows{max-height:calc(8 * 58px);overflow-y:auto;overscroll-behavior:contain;outline:none}

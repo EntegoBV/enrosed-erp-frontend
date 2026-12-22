@@ -67,8 +67,8 @@ export function loginRowText(
   const expires = login.linkExpiresAt ? new Date(login.linkExpiresAt) : null;
   if (!expires || isNaN(expires.getTime()) || expires.getTime() <= now.getTime()) return 'Link verlopen';
   /* A link whose mail never left has an expiry but no send date. */
-  if (!login.lastLinkSentAt) return 'Link geldig tot ' + loginDate(login.linkExpiresAt);
-  return 'Link verstuurd op ' + loginDate(login.lastLinkSentAt) + ', geldig tot ' + loginDate(login.linkExpiresAt);
+  if (!login.lastLinkSentAt) return 'Link geldig tot ' + loginMoment(login.linkExpiresAt);
+  return 'Link verstuurd op ' + loginDate(login.lastLinkSentAt) + ', geldig tot ' + loginMoment(login.linkExpiresAt);
 }
 
 /** A withdrawn login can only be given again; the other two get a new link or are withdrawn. */

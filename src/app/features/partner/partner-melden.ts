@@ -101,7 +101,7 @@ export const SERVER_UPDATING = 'De server wordt bijgewerkt; probeer het zo opnie
     .locked{display:grid;justify-items:start;gap:12px;max-width:560px;padding:18px 20px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
     .locked p{margin:0;color:var(--ink-2);font-size:15px;line-height:1.45}
     .done{display:grid;justify-items:center;gap:6px;max-width:560px;margin:16px auto 0;padding-bottom:calc(24px + var(--safe-b,0px));text-align:center}
-    .done__check{display:grid;place-items:center;width:72px;height:72px;margin-bottom:6px;border-radius:50%;background:var(--rose);color:#fff;box-shadow:0 10px 26px color-mix(in srgb,var(--rose) 35%,transparent)}
+    .done__check{display:grid;place-items:center;width:72px;height:72px;margin-bottom:6px;border-radius:50%;background:var(--action);color:#fff;box-shadow:0 10px 26px color-mix(in srgb,var(--rose) 35%,transparent)}
     .done__title{margin:0;font-size:28px;font-weight:800;letter-spacing:-.03em}
     .done__sub{margin:0;color:var(--muted);font-size:15px}
     .done__note,.done__hint{margin:4px 0 0;color:var(--ink-2);font-size:14px}

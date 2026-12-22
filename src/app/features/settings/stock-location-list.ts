@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { CatalogApi } from '../../core/api/catalog-api';
 import { StockLocation } from '../../core/api/models';
 import { messageOf } from '../../core/api/errors';
+import { LoadError, LOAD_ERROR_FALLBACK } from '../../shared/load-error';
 import { PageHeader } from '../../shared/page-header';
 import { Sheet, Ui } from '../../shared/ui';
 import { Skeleton } from '../../shared/skeleton';
@@ -18,7 +19,7 @@ import { locationStock } from '../products/product-figures';
 @Component({
   selector: 'app-stock-location-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, PageHeader, Sheet, Skeleton],
+  imports: [FormsModule, PageHeader, Sheet, Skeleton, LoadError],
   template: `
     <app-page-header [showBack]="true" title="Voorraadlocaties" subtitle="Waar je voorraad ligt en verkoopt">
       <button class="btn btn--primary btn--sm hide-mobile" type="button" (click)="open(null)">
@@ -36,6 +37,9 @@ import { locationStock } from '../products/product-figures';
         </div>
       </details>
 
+      @if (loadError(); as error) {
+        <app-load-error [message]="error" [busy]="loading()" (retry)="load()" />
+      } @else {
       <div class="card mt-12"><div class="list">
         @for (location of locations(); track location.id) {
           <button class="list-item" type="button" style="text-align:left;width:100%;border-width:0 0 1px"
@@ -62,6 +66,7 @@ import { locationStock } from '../products/product-figures';
           @else { <div class="empty"><div class="empty__title">Nog geen locaties</div></div> }
         }
       </div></div>
+      }
     </div>
 
     <button class="fab" type="button" (click)="open(null)">+ Locatie</button>
@@ -198,6 +203,8 @@ export class StockLocationList {
 
   readonly locations = signal<StockLocation[]>([]);
   readonly loading = signal(true);
+  /** Set when the list could not be fetched: the screen shows why instead of "Nog geen locaties". */
+  readonly loadError = signal<string | null>(null);
   readonly editing = signal(false);
   readonly saving = signal(false);
   readonly draft = signal<StockLocation>(blank());
@@ -229,9 +236,14 @@ export class StockLocationList {
     }
   }
 
-  private async load(): Promise<void> {
+  async load(): Promise<void> {
+    this.loading.set(true);
     try {
       this.locations.set((await this.catalog.stockLocations()).map(normalizePickupFields));
+      this.loadError.set(null);
+    } catch (failure: unknown) {
+      this.loadError.set(messageOf(failure, LOAD_ERROR_FALLBACK));
+      return;
     } finally {
       this.loading.set(false);
     }

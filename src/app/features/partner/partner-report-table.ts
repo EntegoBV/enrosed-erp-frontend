@@ -102,7 +102,7 @@ import {
     .rt-cell b{font-weight:650}
     .rt-cell small{display:block;overflow:hidden;color:var(--muted);font-size:11.5px;text-overflow:ellipsis;white-space:nowrap}
     .rt-vv{font-variant-numeric:tabular-nums}
-    .rt-kind{display:inline-flex;align-items:center;gap:5px;color:color-mix(in srgb,var(--tone) 80%,var(--ink));font-weight:600}
+    .rt-kind{display:inline-flex;align-items:center;gap:5px;color:light-dark(color-mix(in srgb,var(--tone) 80%,var(--ink)),color-mix(in srgb,var(--tone) 68%,var(--ink)));font-weight:600}
     .rt-vv .rt-kind{font-weight:600}
     .rt-net{font-size:13.5px;font-weight:750}
     .is-neg{color:var(--danger)}

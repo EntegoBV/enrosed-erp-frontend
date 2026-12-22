@@ -159,7 +159,7 @@ import { NO_TWINS, Twins, twinLabel } from './partner-twins';
     .et-back{min-height:46px;background:color-mix(in srgb,#c7851d 6%,var(--surface))}
     .et-product--back{padding-left:18px}
     .et-product--back .et-sub{padding-left:14px;color:color-mix(in srgb,#c7851d 70%,var(--muted))}
-    .et-product--back b{color:#7c4a0b;font-size:12.5px;font-weight:700}
+    .et-product--back b{color:light-dark(#7c4a0b,var(--warn));font-size:12.5px;font-weight:700}
     .et-product--back b::before{content:'↳ ';color:color-mix(in srgb,#c7851d 60%,var(--muted))}
     /* A wide table has room for the photo (the phone card always shows it); the buyback label lines up with the name. */
     @container et (min-width: 820px){.et-photo{display:grid}.et-product--back{padding-left:30px}}
@@ -177,12 +177,12 @@ import { NO_TWINS, Twins, twinLabel } from './partner-twins';
     .et-bad{display:block;color:var(--danger);font-size:11px;font-weight:600}
     .et-total{display:grid;justify-items:end;align-content:center}
     .et-total b{font-size:13.5px;font-weight:700}
-    .et-cost{color:#7c4a0b}
+    .et-cost{color:light-dark(#7c4a0b,var(--warn))}
     .et-act{display:flex;justify-content:flex-end;gap:2px;overflow:visible}
     .et-note{min-height:28px;border-bottom-style:dashed;background:var(--surface-2)}
     .et-span{grid-column:1 / -1;min-width:0;padding:5px 0;color:var(--ink-2);font-size:12.5px;white-space:normal}
     .et-span.is-bad{color:var(--danger);font-weight:600}
-    .et-span.is-warn{color:#8a520c;font-weight:600}
+    .et-span.is-warn{color:light-dark(#8a520c,var(--warn));font-weight:600}
     .et-empty .et-span{padding:18px 0;color:var(--muted);text-align:center}
     .et-foot{min-height:40px;border-bottom:0}
     .et-add{gap:4px;font-size:13px}

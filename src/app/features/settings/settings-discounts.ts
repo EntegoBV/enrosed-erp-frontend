@@ -50,7 +50,7 @@ import { SettingsEditor, dirtyStatusText } from './settings-editor';
               <div class="tier">
                 <span>Vanaf</span>
                 <input class="disc-input" type="number" min="1" step="50" inputmode="numeric" aria-label="Vanaf aantal"
-                       [value]="tier.minQuantity" (input)="orderMinInput(tierIndex, $any($event.target).value)" (blur)="sortOrderTiers()" />
+                       [value]="tier.minQuantity" (input)="orderMinInput(tierIndex, $any($event.target).value)" />
                 <span>stuks</span>
                 <span aria-hidden="true">→</span>
                 <input class="disc-input" type="text" inputmode="decimal" aria-label="Kortingspercentage"
@@ -170,7 +170,7 @@ import { SettingsEditor, dirtyStatusText } from './settings-editor';
                 <button class="ios-circle disc-phone__remove" type="button" [attr.aria-label]="'Lijnkorting voor ' + (group.product?.name || group.productId) + ' verwijderen'"
                         (click)="removeLineDiscountProduct(group.productId, group.product?.name)"><app-icon name="close" [size]="16" /></button>
               </div>
-              @for (tier of group.tiers; track tier.id ?? $index) {
+              @for (tier of sortedTiers(group.tiers); track tier.id ?? $index) {
                 <button class="ios-cell" type="button" (click)="openLineTier(tier)">
                   <span class="ios-cell__body"><span class="ios-cell__title">Vanaf {{ countText(tier.minQuantity) }} {{ unitWord(group.product) }}</span></span>
                   <span class="ios-cell__trail"><span class="ios-cell__value">{{ pctText(tier.percent) }} %</span></span>
@@ -312,7 +312,8 @@ export class SettingsDiscounts implements SettingsEditor {
       .map(([productId, tiers]) => ({
         productId,
         product: products.get(productId) ?? null,
-        tiers: [...tiers].sort((left, right) => left.minQuantity - right.minQuantity),
+        /* As typed: a row that moves while its fields are being filled in loses the focus. Opslaan sorts. */
+        tiers,
       }))
       .sort((left, right) =>
         (productRank.get(left.productId) ?? Number.MAX_SAFE_INTEGER)
@@ -323,6 +324,7 @@ export class SettingsDiscounts implements SettingsEditor {
     return this.products().filter((product) =>
       product.id != null && product.active && !product.demo && !configured.has(product.id));
   });
+  readonly sortedTiers = sortedTiers;
   readonly discountSupplierNameOf = (product: Product): string | null =>
     this.supplierName(product);
   /** The product's Hoofdfoto, the same photo quotes and invoices print. */
@@ -454,10 +456,6 @@ export class SettingsDiscounts implements SettingsEditor {
 
   linePctInput(tier: DiscountTier, raw: string): void {
     if (/\d$/.test(raw.trim())) this.updateLineTier(tier, { percent: this.pctValue(raw) });
-  }
-
-  sortOrderTiers(): void {
-    this.orderTiers.update((tiers) => sortedTiers(tiers));
   }
 
   /** The unit the threshold counts in: "displays", "diamanten", "stuks". */

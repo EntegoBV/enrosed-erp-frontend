@@ -83,11 +83,11 @@ import { CalendarCell, WEEKDAY_HEADS, calendarCells, monthOf, monthTitle, nextMo
     .pk-day.is-out .pk-num{color:var(--muted-2)}
     .pk-day.is-past:not(.is-today) .pk-num{color:var(--muted)}
     .pk-num{display:inline-grid;place-items:center;align-self:flex-start;min-width:22px;height:22px;padding:0 4px;border-radius:999px;font-size:12px;font-weight:650;font-variant-numeric:tabular-nums}
-    .pk-day.is-today .pk-num{background:var(--rose);color:#fff}
-    .pk-chip{display:flex;align-items:center;gap:5px;min-width:0;height:20px;padding:0 6px;border:0;border-radius:6px;background:color-mix(in srgb,var(--tone) 13%,var(--surface));color:color-mix(in srgb,var(--tone) 82%,var(--ink));font:inherit;font-size:11px;font-weight:700;cursor:pointer}
+    .pk-day.is-today .pk-num{background:var(--action);color:#fff}
+    .pk-chip{display:flex;align-items:center;gap:5px;min-width:0;height:20px;padding:0 6px;border:0;border-radius:6px;background:color-mix(in srgb,var(--tone) 13%,var(--surface));color:light-dark(color-mix(in srgb,var(--tone) 82%,var(--ink)),color-mix(in srgb,var(--tone) 68%,var(--ink)));font:inherit;font-size:11px;font-weight:700;cursor:pointer}
     .pk-chip:hover{background:color-mix(in srgb,var(--tone) 22%,var(--surface))}
     .pk-chip.is-on{box-shadow:inset 0 0 0 1.5px var(--tone)}
-    .pk-chip.is-late{background:color-mix(in srgb,#c7851d 15%,var(--surface));color:#8a5a10}
+    .pk-chip.is-late{background:color-mix(in srgb,#c7851d 15%,var(--surface));color:light-dark(#8a5a10,var(--warn))}
     .pk-chip:focus-visible,.pk-more:focus-visible,.pk-day--tap:focus-visible{outline:2px solid var(--rose-dark);outline-offset:-2px}
     .pk-chip__dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--tone)}
     .pk-chip.is-late .pk-chip__dot{background:#c7851d}
@@ -108,7 +108,7 @@ import { CalendarCell, WEEKDAY_HEADS, calendarCells, monthOf, monthTitle, nextMo
       .pk-day{align-items:center;min-height:48px;padding:4px 0}
       /* A day with containers is tinted in the first one's tone and is one button (feedback: highlight, not a small glyph). */
       .pk-day--tap{background:color-mix(in srgb,var(--tone) 12%,var(--surface));cursor:pointer;-webkit-tap-highlight-color:transparent}
-      .pk-day--tap:not(.is-today) .pk-num{color:color-mix(in srgb,var(--tone) 85%,var(--ink));font-weight:800}
+      .pk-day--tap:not(.is-today) .pk-num{color:light-dark(color-mix(in srgb,var(--tone) 85%,var(--ink)),color-mix(in srgb,var(--tone) 68%,var(--ink)));font-weight:800}
       .pk-day--tap.is-on{box-shadow:inset 0 0 0 2px var(--tone)}
       .pk-num{align-self:center;min-width:26px;height:26px;font-size:14px}
       .pk-dots{display:flex;gap:3px}

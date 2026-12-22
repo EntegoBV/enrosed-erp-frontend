@@ -89,10 +89,11 @@ const WHEN = new Intl.DateTimeFormat('nl-BE', { day: 'numeric', month: 'short', 
               <div class="spp-field" [class.is-dirty]="changed(row, 'password')">
                 <label [for]="'spp-pw-' + row.customerId">Wachtwoord</label>
                 @if (passwordShown(row)) {
+                  <!-- With a login two buttons share the line and a placeholder is cut off; the hint below says the same. -->
                   <span class="spp-pw">
                     <input class="spp-input" [id]="'spp-pw-' + row.customerId" [type]="reveal().has(row.customerId) ? 'text' : 'password'"
                            maxlength="72" autocomplete="new-password" autocapitalize="none" autocorrect="off" spellcheck="false"
-                           [attr.placeholder]="'minstens ' + passwordMin + ' tekens'" [value]="d.password"
+                           [attr.placeholder]="row.login ? null : 'minstens ' + passwordMin + ' tekens'" [value]="d.password"
                            (input)="set(row, 'password', $any($event.target).value)" />
                     <button class="wk-btn wk-btn--sm" type="button" (click)="toggleReveal(row)">{{ reveal().has(row.customerId) ? 'Verberg' : 'Toon' }}</button>
                     @if (row.login) { <button class="wk-btn wk-btn--sm" type="button" (click)="closePassword(row)">Annuleren</button> }

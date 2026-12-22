@@ -57,7 +57,7 @@ export function reportQuantity(report: PartnerReport): string {
     .rp-row__title{overflow:hidden;font-size:16px;font-weight:650;text-overflow:ellipsis;white-space:nowrap}
     .rp-row__net{flex:none;font-size:16px;font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap}
     .rp-row__sub{min-width:0;overflow:hidden;color:var(--muted);font-size:13px;text-overflow:ellipsis;white-space:nowrap}
-    .pill{flex:none;padding:3px 9px;border-radius:999px;background:color-mix(in srgb,var(--tone) 14%,var(--surface));color:color-mix(in srgb,var(--tone) 80%,var(--ink));font-size:12px;font-weight:700;white-space:nowrap}
+    .pill{flex:none;padding:3px 9px;border-radius:999px;background:color-mix(in srgb,var(--tone) 14%,var(--surface));color:light-dark(color-mix(in srgb,var(--tone) 80%,var(--ink)),color-mix(in srgb,var(--tone) 68%,var(--ink)));font-size:12px;font-weight:700;white-space:nowrap}
     .is-void .rp-row__title,.is-void .rp-row__net{color:var(--muted);text-decoration:line-through}
   `,
 })

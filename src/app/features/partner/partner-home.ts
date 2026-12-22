@@ -155,8 +155,8 @@ const NEXT_FAMILIES = 4;
     .nx-name{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
     .nx-name b{font-size:22px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
     .nx-actions{display:flex;align-items:center;gap:8px}
-    .nx-open{display:inline-flex;align-items:center;gap:2px;min-height:36px;padding:0 10px 0 13px;border-radius:10px;background:var(--rose);color:#fff;font-size:13.5px;font-weight:650;text-decoration:none}
-    .nx-open:hover{background:var(--rose-dark)}
+    .nx-open{display:inline-flex;align-items:center;gap:2px;min-height:36px;padding:0 10px 0 13px;border-radius:10px;background:var(--action);color:#fff;font-size:13.5px;font-weight:650;text-decoration:none}
+    .nx-open:hover{background:var(--brand-deep)}
     .nx-route{margin:0 -4px 14px}
     .nx-cargo{margin:0 0 10px;padding-top:12px;border-top:1px solid var(--line);color:var(--ink-2);font-size:13px;font-weight:600}
     .nx-list{display:grid;gap:2px;margin:0;padding:0;list-style:none}
@@ -172,7 +172,7 @@ const NEXT_FAMILIES = 4;
     .kv{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:0 12px;padding:10px 0;border-bottom:1px solid var(--line)}
     .kv__label{color:var(--ink-2);font-size:13.5px;font-weight:600}
     .kv__value{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
-    .kv.is-on .kv__value{color:#9a6212}
+    .kv.is-on .kv__value{color:light-dark(#9a6212,var(--warn))}
     .kv__sub{grid-column:1/-1;color:var(--muted);font-size:12.5px}
     .cats{display:grid;margin:0;padding:0;list-style:none}
     .cats li{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13.5px}

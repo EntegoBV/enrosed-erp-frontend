@@ -168,7 +168,7 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
     @if (phoneCustomer(); as customer) {
       <app-sheet title="Klantgegevens" variant="ios" (closed)="phoneCustomer.set(null)">
         <app-customer-inspector body [customer]="customer" [showEdit]="false" (review)="review(customer)" (research)="phoneCustomer.set(null); checking.set(customer)" />
-        <button foot class="btn btn--primary" type="button" (click)="phoneCustomer.set(null); open(customer)">Bewerken</button>
+        <button foot class="btn btn--primary" type="button" (click)="open(customer)">Bewerken</button>
       </app-sheet>
     }
 
@@ -181,7 +181,7 @@ const STATUS_VALUES: readonly string[] = CRM_STATUSES.map((status) => status.val
 
     @if (sheet(); as open) {
       <app-customer-sheet [knownCustomers]="customers()" [customer]="open.customer" [countries]="countries()" [checkOpen]="!!open.review"
-                          (closed)="sheet.set(null)" (saved)="sheetDone()" (removed)="sheetDone()" />
+                          (closed)="sheet.set(null)" (saved)="sheetDone($event)" (removed)="sheetDone()" />
     }
   `,
   styles: `
@@ -290,6 +290,7 @@ export class CustomerList {
   private readonly ui = inject(Ui);
   readonly desktop = inject(DesktopViewport);
   private readonly canvas = inject(DuoCanvas);
+  private readonly destroy = inject(DestroyRef);
   protected readonly side = computed(() => this.canvas.pose() === 'side');
   private readonly register = viewChild<ElementRef<HTMLElement>>('register');
   private readonly preview = viewChild<ElementRef<HTMLElement>>('preview');
@@ -361,12 +362,13 @@ export class CustomerList {
     void this.load();
     /* ?klant=<id> (the bell's "Nieuwe klant via Partnerportaal", a link elsewhere): open that customer's sheet once the
        list is there, also when the link is followed while this screen is already open. */
-    this.route.queryParamMap.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((params) => {
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroy)).subscribe((params) => {
       const id = Number(params.get('bedrijfscheck') ?? params.get('klant'));
       if (Number.isSafeInteger(id) && id > 0) {
         this.wantedCheck = params.has('bedrijfscheck');
         this.wantedId = id;
-        this.openWanted();
+        /* The first read is under way and opens it; a list that is already there may not hold this customer yet. */
+        if (!this.loading()) void this.load();
       }
       if (params.get('nieuw') === '1') {
         void this.router.navigate([], { queryParams: { nieuw: null }, queryParamsHandling: 'merge', replaceUrl: true, relativeTo: this.route });
@@ -408,7 +410,7 @@ export class CustomerList {
     if (customer && this.wantedCheck) {
       this.selectedId.set(id);
       this.checking.set(customer);
-    } else if (customer) this.open(customer);
+    } else if (customer) this.sheet.set({ customer });
     else this.ui.toast('Deze klant bestaat niet meer', 'err');
   }
 
@@ -503,18 +505,55 @@ export class CustomerList {
   }
 
   review(customer: Customer) {
-    this.checking.set(null);
-    this.phoneCustomer.set(null);
-    this.sheet.set({customer, review: true});
+    void this.openStored(customer.id, true);
   }
 
   open(customer: Customer | null): void {
-    this.sheet.set({ customer });
+    if (customer) void this.openStored(customer.id);
+    else {
+      this.opening = null;
+      this.sheet.set({ customer });
+    }
   }
 
-  /** The sheet saved or deleted (and said so): it closes and the list is read again. */
-  sheetDone(): void {
+  /** The customer whose sheet is on its way; another one, or Nieuw, takes its place. */
+  private opening: number | null = null;
+
+  /** Left while a sheet is on its way, this list is not kept alive: the sheet or its message would still come. */
+  canSuspend(): boolean {
+    return this.opening === null;
+  }
+
+  /**
+   * The sheet saves the whole record, so it opens with the one the server holds now: this list can be hours old, and
+   * what a colleague changed since would be written back.
+   */
+  private async openStored(id: number | null, review = false): Promise<void> {
+    if (this.opening === id) return;
+    this.opening = id;
+    try {
+      const customers = await this.sales.customers();
+      if (this.destroy.destroyed || this.opening !== id) return;
+      this.customers.set(customers);
+      this.checking.set(null);
+      this.phoneCustomer.set(null);
+      const customer = customers.find((candidate) => candidate.id === id);
+      if (customer) this.sheet.set({ customer, review });
+      else this.ui.toast('Deze klant bestaat niet meer', 'err');
+    } catch (failure: unknown) {
+      if (!this.destroy.destroyed && this.opening === id) this.ui.toast(messageOf(failure, 'De klant kon niet worden geopend.'), 'err');
+    } finally {
+      if (this.opening === id) this.opening = null;
+    }
+  }
+
+  /** The sheet saved or deleted (and said so): it closes, the saved customer is the selected one and the list is read again. */
+  sheetDone(saved?: Customer): void {
     this.sheet.set(null);
+    if (saved) {
+      this.customers.update((customers) => [...customers.filter((customer) => customer.id !== saved.id), saved]);
+      this.selectedId.set(saved.id);
+    }
     void this.load();
   }
 

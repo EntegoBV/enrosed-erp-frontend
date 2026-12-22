@@ -150,8 +150,8 @@ const MELDEN: Tab = { path: '/partner/melden', label: 'Melden', icon: 'plus', ex
       .pt-side__brand{display:flex;align-items:center;justify-content:center;min-height:40px;padding:0 0 10px;margin:0 -10px 4px;border-bottom:1px solid var(--line);color:inherit;text-decoration:none;--brand-sub:var(--rose-dark)}
       .pt-side__brand ::ng-deep .brand-mark__sub{display:none}
       .pt-side__brand ::ng-deep .brand-mark__logo{width:60px;height:auto;max-width:60px}
-      .pt-side__melden{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;margin:6px 0 8px;border-radius:12px;background:var(--rose);color:#fff;font-size:10.5px;font-weight:700;text-decoration:none;box-shadow:0 1px 2px rgb(26 22 20/12%)}
-      .pt-side__melden:hover,.pt-side__melden.is-on{background:var(--rose-dark)}
+      .pt-side__melden{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:52px;margin:6px 0 8px;border-radius:12px;background:var(--action);color:#fff;font-size:10.5px;font-weight:700;text-decoration:none;box-shadow:0 1px 2px rgb(26 22 20/12%)}
+      .pt-side__melden:hover,.pt-side__melden.is-on{background:var(--brand-deep)}
       .pt-side__melden:focus-visible{outline:2px solid var(--rose-dark);outline-offset:2px}
       .pt-side__nav{display:grid;align-content:start;gap:2px;flex:1;min-height:0;overflow-x:hidden;overflow-y:auto}
       .pt-side__link{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:9px 2px 8px;border-radius:10px;color:var(--ink-2);font-size:10.5px;font-weight:600;line-height:1.1;text-align:center;text-decoration:none}
@@ -163,7 +163,7 @@ const MELDEN: Tab = { path: '/partner/melden', label: 'Melden', icon: 'plus', ex
       .has-rail .pt-side__label{display:none}
       .has-rail .pt-side__rail{display:block}
       .pt-side__count{position:absolute;top:3px;right:8px;min-width:17px;height:17px;padding:0 5px;border-radius:999px;background:var(--surface-2);color:var(--ink-2);font-size:10px;font-weight:700;line-height:17px;text-align:center;box-shadow:inset 0 0 0 1px var(--line)}
-      .pt-side__count.is-alert{background:#c48a2c;color:#fff;box-shadow:none}
+      .pt-side__count.is-alert{background:#c48a2c;color:light-dark(#fff,var(--surface));box-shadow:none}
       .pt-side__foot{display:grid;gap:8px;padding-top:10px;border-top:1px solid var(--line)}
       .pt-side__contact,.pt-side__who{display:none}
       .pt-side__out{display:flex;flex-direction:column;align-items:center;gap:2px;min-height:44px;padding:4px 0;border:1px solid var(--line-strong);border-radius:10px;background:transparent;color:var(--ink-2);font:inherit;font-size:10.5px;font-weight:600;cursor:pointer}

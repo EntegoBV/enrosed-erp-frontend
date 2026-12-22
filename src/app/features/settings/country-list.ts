@@ -4,7 +4,10 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { SalesApi } from '../../core/api/sales-api';
 import { Country } from '../../core/api/models';
+import { messageOf } from '../../core/api/errors';
+import { LoadError, LOAD_ERROR_FALLBACK } from '../../shared/load-error';
 import { PageHeader } from '../../shared/page-header';
+import { Skeleton } from '../../shared/skeleton';
 import { CarrierManager } from './carrier-manager';
 import { countryName } from '../../core/api/geo';
 import { CountryPicker } from '../../shared/country-picker';
@@ -18,10 +21,10 @@ function blank(): Country {
 @Component({
   selector: 'app-country-list',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [FormsModule, PageHeader, Sheet, CarrierManager, CountryPicker, EurPipe],
+  imports: [FormsModule, PageHeader, Sheet, Skeleton, LoadError, CarrierManager, CountryPicker, EurPipe],
   template: `
     <app-page-header [showBack]="true" title="Landen & vracht" subtitle="Minimum order, palletvracht en staffels">
-      @if (tab() === 'LANDEN') {
+      @if (tab() === 'LANDEN' && !loadError()) {
         <button class="btn btn--primary btn--sm hide-mobile" type="button" (click)="open(null)">
           + Land
         </button>
@@ -58,6 +61,9 @@ function blank(): Country {
                [ngModel]="query()" (ngModelChange)="query.set($event)" />
       </div>
 
+      @if (loadError(); as error) {
+        <app-load-error [message]="error" [busy]="loading()" (retry)="load()" />
+      } @else {
       <div class="card"><div class="list">
         @for (country of filtered(); track country.code) {
           <button class="list-item" type="button" style="text-align:left;width:100%;border-width:0 0 1px"
@@ -78,13 +84,16 @@ function blank(): Country {
             <span class="list-item__chev">›</span>
           </button>
         } @empty {
-          <div class="empty"><div class="empty__title">Geen landen gevonden</div></div>
+          @if (loading()) { <app-skeleton kind="list" [rows]="4" /> }
+          @else { <div class="empty"><div class="empty__title">Geen landen gevonden</div></div> }
         }
       </div></div>
       }
+      }
     </div>
 
-    @if (tab() === 'LANDEN') {
+    <!-- Not without the list: every country would be offered as new, and saved over the stored one. -->
+    @if (tab() === 'LANDEN' && !loadError()) {
       <button class="fab" type="button" (click)="open(null)">+ Land</button>
     }
 
@@ -188,6 +197,9 @@ export class CountryList {
   private readonly ui = inject(Ui);
 
   readonly countries = signal<Country[]>([]);
+  readonly loading = signal(true);
+  /** Set when the list could not be fetched: the screen shows why instead of "Geen landen gevonden". */
+  readonly loadError = signal<string | null>(null);
   readonly query = signal('');
   readonly editing = signal(false);
   readonly isNew = signal(false);
@@ -195,8 +207,16 @@ export class CountryList {
 
   constructor() { void this.load(); }
 
-  private async load(): Promise<void> {
-    this.countries.set(await this.sales.countries());
+  async load(): Promise<void> {
+    this.loading.set(true);
+    try {
+      this.countries.set(await this.sales.countries());
+      this.loadError.set(null);
+    } catch (failure: unknown) {
+      this.loadError.set(messageOf(failure, LOAD_ERROR_FALLBACK));
+    } finally {
+      this.loading.set(false);
+    }
   }
 
   readonly filtered = computed(() => {
@@ -236,21 +256,42 @@ export class CountryList {
       this.editing.set(false);
       await this.load();
       this.ui.toast('Land opgeslagen');
+    } catch (failure: unknown) {
+      this.ui.toast(messageOf(failure, 'Opslaan mislukt'), 'err');
     } finally {
       this.saving.set(false);
     }
   }
 
   remove(): void {
+    if (this.saving()) return;
     const country = this.draft();
     this.ui.confirm(
       { title: 'Land verwijderen', message: `<b>${country.name}</b> verwijderen?`,
         confirmLabel: 'Verwijderen', danger: true },
       async () => {
-        await this.sales.deleteCountry(country.code);
-        this.editing.set(false);
-        await this.load();
-        this.ui.toast('Land verwijderd');
+        this.saving.set(true);
+        try {
+          /* The server also deletes a country in use: the documents to it then lose their freight and VAT rate. */
+          const customers = await this.sales.customers().catch(() => null);
+          if (!customers) {
+            this.ui.toast(`De klanten konden niet worden geteld; ${country.name} is niet verwijderd.`, 'err');
+            return;
+          }
+          const count = customers.filter((customer) => (customer.countryCode ?? '').trim().toUpperCase() === country.code.toUpperCase()).length;
+          if (count) {
+            this.ui.toast(`${country.name} is het land van ${count} ${count === 1 ? 'klant' : 'klanten'} en kan niet worden verwijderd.`, 'err');
+            return;
+          }
+          await this.sales.deleteCountry(country.code);
+          this.editing.set(false);
+          await this.load();
+          this.ui.toast('Land verwijderd');
+        } catch (failure: unknown) {
+          this.ui.toast(messageOf(failure, 'Verwijderen mislukt'), 'err');
+        } finally {
+          this.saving.set(false);
+        }
       });
   }
 }

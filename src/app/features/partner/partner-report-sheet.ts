@@ -110,8 +110,8 @@ export function confirmUndo(ui: Ui, api: PartnerPortalApi, report: PartnerReport
   styles: `
     .body{display:grid;gap:14px}
     .head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-    .kind{display:inline-flex;align-items:center;gap:8px;color:color-mix(in srgb,var(--tone) 85%,var(--ink));font-size:16px;font-weight:700}
-    .pill{padding:4px 10px;border-radius:999px;background:color-mix(in srgb,var(--tone) 14%,var(--surface));color:color-mix(in srgb,var(--tone) 80%,var(--ink));font-size:13px;font-weight:700}
+    .kind{display:inline-flex;align-items:center;gap:8px;color:light-dark(color-mix(in srgb,var(--tone) 85%,var(--ink)),color-mix(in srgb,var(--tone) 68%,var(--ink)));font-size:16px;font-weight:700}
+    .pill{padding:4px 10px;border-radius:999px;background:color-mix(in srgb,var(--tone) 14%,var(--surface));color:light-dark(color-mix(in srgb,var(--tone) 80%,var(--ink)),color-mix(in srgb,var(--tone) 68%,var(--ink)));font-size:13px;font-weight:700}
     .meta{margin:-8px 0 0;color:var(--muted);font-size:14px}
     .buyer{display:flex;justify-content:space-between;gap:10px;margin:0;padding:10px 14px;border-radius:14px;background:var(--surface);font-size:15px}
     .buyer span{color:var(--muted)}
@@ -125,13 +125,13 @@ export function confirmUndo(ui: Ui, api: PartnerPortalApi, report: PartnerReport
     .fact{display:flex;justify-content:space-between;gap:10px;color:var(--ink-2);font-size:14px;font-variant-numeric:tabular-nums}
     .fact small{display:block;color:var(--muted);font-size:12.5px}
     .fact b{color:var(--ink);font-weight:700;white-space:nowrap}
-    .fact--buyback{color:#7c4a0b}
+    .fact--buyback{color:light-dark(#7c4a0b,var(--warn))}
     .cost{display:grid;padding:6px 16px 10px;border-radius:18px;background:var(--surface)}
     .line{display:flex;justify-content:space-between;gap:10px;padding:7px 0;color:var(--ink-2);font-size:15px;font-variant-numeric:tabular-nums}
     .line small{display:block;color:var(--muted);font-size:12.5px}
     .line--total{margin-top:4px;padding-top:10px;border-top:1px solid var(--line);color:var(--ink);font-size:17px;font-weight:700}
     .line--total b{font-size:20px;font-weight:800}
-    .error{padding:12px 14px;border-radius:16px;background:var(--danger-soft);color:#83261e;font-size:15px;line-height:1.4}
+    .error{padding:12px 14px;border-radius:16px;background:var(--danger-soft);color:var(--danger-ink);font-size:15px;line-height:1.4}
     .why{margin:0;padding:0 4px;color:var(--ink-2);font-size:14.5px;line-height:1.4}
     .foot{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px;width:100%}
     .undo{color:var(--danger)}

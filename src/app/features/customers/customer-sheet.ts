@@ -406,7 +406,7 @@ export class CustomerSheet implements OnInit {
   })));
 
   readonly draft = signal<Customer>(blankCustomer(''));
-  /** True while terms outside the standard list are being typed. */
+  /** True while the terms are outside the standard list, stored or being typed. */
   readonly customPaymentTerms = signal(false);
   /** A partner-made customer's Nagekeken, ticked on the sheet: sent after its Opslaan stored the customer. */
   readonly reviewOnSave = signal(false);
@@ -433,6 +433,8 @@ export class CustomerSheet implements OnInit {
     this.draft.set(customer
       ? { ...customer, crmStatus: customer.crmStatus ?? null, touchpoints: customer.touchpoints ?? [] }
       : { ...blankCustomer(defaultCustomerCountry(this.countries().map((country) => country.code))), ...(this.prefill() ?? {}) });
+    /* Terms outside the list open as "Anders…" with their field, or nobody could read or change them. */
+    this.customPaymentTerms.set(this.paymentChoice() === '__other__');
   }
 
   paymentChoice(): string {

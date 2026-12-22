@@ -142,12 +142,12 @@ interface Row {
     .ct-cell b{overflow:hidden;font-weight:650;font-variant-numeric:tabular-nums;text-overflow:ellipsis;white-space:nowrap}
     .ct-cell small{display:block;overflow:hidden;color:var(--muted);font-size:11.5px;text-overflow:ellipsis;white-space:nowrap}
     .ct-cell b.ct-name{font-size:13.5px;font-weight:740}
-    .ct-state{display:flex!important;align-items:center;gap:5px;color:color-mix(in srgb,var(--tone) 80%,var(--ink))!important;font-weight:650}
+    .ct-state{display:flex!important;align-items:center;gap:5px;color:light-dark(color-mix(in srgb,var(--tone) 80%,var(--ink)),color-mix(in srgb,var(--tone) 68%,var(--ink)))!important;font-weight:650}
     .ct-cell small.ct-own{color:var(--rose-dark);font-weight:650}
     .ct-loadfig{font-weight:600!important}
     .ct-pak{display:flex;align-items:center;justify-content:flex-end}
     .ct-muted{color:var(--muted)}
-    .is-late{color:#9a6212!important}
+    .is-late{color:light-dark(#9a6212,var(--warn))!important}
     .ct-detail{border-bottom:1px solid var(--line);background:var(--surface-2)}
     .ct-list{display:grid;gap:10px}
     .ct-item{padding:14px 14px 12px;border-radius:18px;background:var(--surface);overflow:hidden;scroll-margin-top:calc(var(--pp-sticky-top,108px) + 8px)}
