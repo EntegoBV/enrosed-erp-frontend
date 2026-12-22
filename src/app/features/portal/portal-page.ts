@@ -394,7 +394,7 @@ const PORTAL_FALLBACKS: Record<LanguageCode, Record<PortalFallback, string>> = {
                 <span class="num">{{ data.totals.subtotal | eur: 2: locale() }}</span></div>
               @if (data.totals.orderDiscountAmount) {
                 <div class="stat-row stat-row--discount">
-                  <span>{{ t('orderDiscount') }} {{ data.totals.orderDiscountPercent | pct: 0: locale() }}</span>
+                  <span>{{ t('orderDiscount') }} {{ data.totals.orderDiscountPercent | pct: 1: locale() }}</span>
                   <span class="num">− {{ data.totals.orderDiscountAmount | eur: 2: locale() }}</span></div>
               }
               @if (data.totals.extraDiscountAmount) {

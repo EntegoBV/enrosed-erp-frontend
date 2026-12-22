@@ -136,13 +136,12 @@ const PRICE_JUMP = 5;
                     @if (line.mode === 'AMOUNT') { <span aria-hidden="true">€</span> }
                     <input appPartnerMoney #extraField="partnerMoney" [decimals]="line.mode === 'PCT' ? 0 : 2" placeholder="0"
                            [attr.aria-label]="'Extra kost ' + (i + 1) + (line.mode === 'PCT' ? ' in procent' : ' in euro')"
-                           [ngModel]="line.value" (ngModelChange)="d.updateExtra(line.key, { value: $event })" />
+                           [ngModel]="line.value" (ngModelChange)="d.updateExtra(line.key, { value: $event, unreadable: extraField.unreadable() })" />
                     @if (line.mode === 'PCT') { <span aria-hidden="true">%</span> }
                   </label>
                   <span class="fig">{{ minus(money.extraLines[i] ?? 0) }}</span>
                 </div>
-                @if (extraField.unreadable()) { <p class="bad">Geen getal: typ het als 12,50</p> }
-                @else if (d.extraProblemOf(line); as problem) { <p class="bad">{{ problem }}</p> }
+                @if (d.extraProblemOf(line); as problem) { <p class="bad">{{ problem }}</p> }
               </div>
             }
             @if (d.extraCosts().length < maxExtra) {

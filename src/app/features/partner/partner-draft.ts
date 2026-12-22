@@ -57,6 +57,8 @@ export interface DraftExtraLine {
   description: string;
   mode: 'AMOUNT' | 'PCT';
   value: number | null;
+  /** The amount field holds text that is no amount; value is null meanwhile. */
+  unreadable?: boolean;
 }
 
 /** The melding being edited, as it was loaded. */
@@ -282,9 +284,9 @@ export class MeldingDraft {
     return partComplete(this.moneyPart(entry, which));
   }
 
-  /** The extra kost lines that count: not on Terugkoop, and only once a value is typed. */
+  /** The extra kost lines that count: not on Terugkoop, once a value is typed; an unreadable one too, so it holds Opslaan. */
   readonly activeExtras = computed<DraftExtraLine[]>(() =>
-    this.showsSale() ? this.extraCosts().filter((line) => line.value != null) : []);
+    this.showsSale() ? this.extraCosts().filter((line) => line.value != null || line.unreadable) : []);
 
   readonly money = computed<MeldingMoney>(() => {
     const kind = this.kind();
@@ -380,6 +382,7 @@ export class MeldingDraft {
   /* ---- problems */
 
   extraProblemOf(line: DraftExtraLine): string | null {
+    if (line.unreadable) return 'Geen getal: typ het als 12,50';
     if (line.description.trim().length > EXTRA_DESCRIPTION_MAX) return `Hoogstens ${EXTRA_DESCRIPTION_MAX} tekens`;
     if (line.value == null) return null;
     if (line.value < 0) return 'Geen negatief bedrag';

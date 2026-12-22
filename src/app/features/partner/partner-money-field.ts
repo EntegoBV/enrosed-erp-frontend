@@ -6,12 +6,17 @@ import { ceilTo } from '../../shared/money';
  * What a money or percent field of the melding holds: a number, nothing (empty), or text that is no amount.
  * Read the Dutch way, like Aantal reads "1.000": a dot followed by exactly three digits groups thousands
  * ("1.250" and "1.250,00" are 1250), the comma is the decimal sign ("3,20"), and a lone dot with other than
- * three digits after it is a decimal point too ("3.2", typed on a desk keyboard). Anything else (two commas,
- * letters, a minus) is no amount: it is never read as something else, the way "1.250" used to become € 1,25.
+ * three digits after it is a decimal point too ("3.2", typed on a desk keyboard). A euro field also takes whole
+ * euros as people write them ("45,-") and the word ("45 euro"). Anything else (two commas, other letters, a
+ * minus) is no amount: it is never read as something else, the way "1.250" used to become € 1,25.
  */
-export function readMoney(raw: string): { value: number | null; readable: boolean } {
-  const text = raw.replace(/[\s  €%]/g, '');
+export function readMoney(raw: string, euro = true): { value: number | null; readable: boolean } {
+  let text = raw.replace(/[\s  €%]/g, '');
   if (text === '') return { value: null, readable: true };
+  if (euro) {
+    text = text.replace(/^(?:euro?)?([\d,.].*?)(?:euro?)?$/i, '$1')
+      .replace(/^(\d+|[1-9]\d{0,2}(?:\.\d{3})+)[,.][-–—]{1,2}$/, '$1');
+  }
   let normal: string | null = null;
   if (/^\d+$/.test(text)) normal = text;
   else if (/^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d*)?$/.test(text)) normal = text.replace(/\./g, '').replace(',', '.');
@@ -86,7 +91,7 @@ export class PartnerMoneyField implements ControlValueAccessor {
 
   @HostListener('input')
   onInput(): void {
-    const read = readMoney(this.element.nativeElement.value);
+    const read = readMoney(this.element.nativeElement.value, this.decimals() > 0);
     this.current = read.value;
     this.unreadable.set(!read.readable);
     this.onChange(read.value);
