@@ -83,11 +83,6 @@ app-inbox-chat .mb.is-over-photo .mb__meta { right: 10px; bottom: 10px; height: 
 
 app-inbox-chat .mb__subject { display: block; margin-bottom: 2px; overflow: hidden; font: var(--em-fw-semibold) var(--em-fs-sub)/var(--em-lh-sub) var(--em-font);
   white-space: nowrap; text-overflow: ellipsis; }
-app-inbox-chat .mb__to { display: block; max-width: 100%; margin-bottom: 2px; padding: 0; border: 0; background: none; overflow: hidden; color: var(--em-c-muted);
-  font: var(--em-fw-regular) var(--em-fs-meta)/var(--em-lh-meta) var(--em-font); text-align: left; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
-app-inbox-chat .mb__to[aria-expanded='true'] { white-space: normal; }
-app-inbox-chat .mb--ours .mb__to { color: var(--em-c-meta-ours); }
-
 /* The text: paragraphs 6 apart, a single line break stays one; 12 lines on touch, 16 on a desk, then "Lees meer". */
 app-inbox-chat .mb__text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 12; overflow: hidden; }
 app-mail-app.mail--desk app-inbox-chat .mb__text { -webkit-line-clamp: 16; }

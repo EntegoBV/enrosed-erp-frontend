@@ -1,0 +1,103 @@
+/* Address details share the bubble's surface and scroll position. */
+app-inbox-chat {
+  :is(.mb-envelope-head, .mb__card-read, .mb__card-top, .mb__to, .mb-envelope-time, .mt-copy button) {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    text-align: start;
+    font: inherit;
+    padding: 0;
+    cursor: pointer;
+    min-width: 0;
+
+    &:focus-visible { outline: 2px solid var(--em-c-accent); outline-offset: 2px; border-radius: 6px; }
+  }
+
+  .mb__card-read { display: grid; width: 100%; gap: 4px; }
+  .mb--card > .mb__box { cursor: auto; }
+  :is(.mb-envelope-head, .mb__card-top) {
+    min-height: 32px;
+    strong { color: var(--em-c-accent-deep); background: var(--em-c-accent-soft); font-size: 12px; border-radius: 9px; padding: 2px 6px; }
+    app-mail-icon { color: var(--em-c-muted); align-self: center; }
+    &:hover b { color: var(--em-c-accent-deep); }
+  }
+  .mb__to {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    min-height: 30px;
+    color: var(--em-c-accent-deep);
+    font: 550 var(--em-fs-caption)/1.35 var(--em-font);
+    > span { min-width: 0; overflow-wrap: anywhere; }
+    > app-mail-icon { flex: none; }
+  }
+  .mb-envelope-time {
+    position: relative; display: inline-flex; align-items: center; gap: 3px; pointer-events: auto;
+    &::before { content: ''; position: absolute; inset: -10px -2px -5px; }
+  }
+  .mb-envelope-tail { padding: 10px 0 12px; }
+  .mb-envelope-tail .mb-envelope { margin: 0; border-top: 1px solid var(--em-c-hairline); border-bottom: 0; }
+
+  .mb-envelope {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 8px 12px;
+    padding: 10px 0;
+    margin: 0 0 10px;
+    border-bottom: 1px solid var(--em-c-hairline);
+    font: var(--em-fs-sub)/1.4 var(--em-font);
+    color: var(--em-c-ink);
+    user-select: text;
+    -webkit-user-select: text;
+    cursor: text;
+    dt { color: var(--em-c-ink2); font-weight: 600; }
+    dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+    dd div { display: flex; flex-wrap: wrap; column-gap: 6px; }
+    dd div + div { margin-top: 6px; }
+    dd b { font-weight: 550; }
+    dd span { color: var(--em-c-ink2); }
+  }
+
+  .mt-copy {
+    > .mb__box { width: min(100%, 560px); padding: 12px 15px; }
+    .mt-copy__header {
+      display: flex;
+      width: 100%;
+      gap: 12px;
+      align-items: center;
+      min-height: 44px;
+      app-mail-icon { flex: none; color: var(--em-c-ink2); }
+    }
+    .mt-copy__summary {
+      display: grid;
+      gap: 3px;
+      flex: 1;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      > span { font-size: var(--em-fs-caption); color: var(--em-c-ink2); }
+      > .mt-copy__label { color: var(--em-c-accent-deep); font-weight: 650; }
+      time { margin-inline-start: 4px; color: var(--em-c-ink2); font-weight: 400; }
+    }
+    .mb-envelope { margin-top: 10px; border-top: 1px solid var(--em-c-hairline); }
+    .mt-copy__body { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; cursor: text; }
+    .mt-copy__file, .mt-copy__action {
+      display: flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 6px;
+      color: var(--em-c-accent-deep); font: 600 var(--em-fs-sub)/1.4 var(--em-font);
+      app-mail-icon { flex: none; }
+    }
+    .mt-copy__file {
+      width: 100%; background: var(--em-c-tile-on-ours); border-radius: var(--em-r-inner); padding: 10px;
+      span { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+    }
+    .mt-copy__action:last-child { margin-bottom: -6px; }
+    [role='status'] { display: block; margin-top: 12px; color:var(--em-c-ink2); }
+  }
+}
+@media (pointer:coarse) {
+  app-inbox-chat :is(.mb__to, .mb-envelope-head, .mb__card-top) { min-height: 44px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  app-inbox-chat :is(.mb-envelope, .mt-copy__body) { animation: mail-open-envelope 150ms ease-out; }
+  @keyframes mail-open-envelope { from { opacity: 0; transform: translateY(-3px); } }
+}

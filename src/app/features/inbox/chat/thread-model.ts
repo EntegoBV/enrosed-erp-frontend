@@ -52,9 +52,8 @@ export interface MailItem extends Bubble {
   hue: number | null;
   subjectLine: string | null;
   reply: ReplyStrip | null;
-  /** "aan jou, Rick en 2 anderen" when the mail went to more than one address; `toAll` lists them. */
+  /** Short label for the inline recipients disclosure. */
   to: string | null;
-  toAll: string | null;
   /** "Doorgestuurd door Anna" in place of words (a forward without a note). */
   forwardLine: string | null;
   /** A card instead of a bubble: a Meldingen mail, or a laid-out mail (both open the reader). */
@@ -497,11 +496,11 @@ export function filesOf(mail: ChatMessage, without: string | null = null, pictur
   return { photos, files };
 }
 
-/** "aan jou, Rick en 2 anderen" / "aan Ines, cc Rick": only when a mail went to more than one address. */
-function toLines(mail: ChatMessage, ours: ReadonlySet<string>): { short: string; all: string } | null {
+/** Include a message addressed only to Cc. Never infer recipients from the conversation. */
+function toLine(mail: ChatMessage, ours: ReadonlySet<string>): string | null {
   const to = mail.to ?? [];
   const cc = mail.cc ?? [];
-  if (to.length + cc.length < 2) return null;
+  if (to.length < 2 && !cc.length) return null;
   const name = (address: { name: string | null; email: string }): string => (ours.has((address.email ?? '').toLowerCase()) ? 'jou'
     : firstName(address.name) || address.name || address.email);
   const list = (people: typeof to, most: number): string => {
@@ -509,11 +508,7 @@ function toLines(mail: ChatMessage, ours: ReadonlySet<string>): { short: string;
     const rest = people.length - names.length;
     return rest > 0 ? `${names.join(', ')} en ${rest} ${rest === 1 ? 'ander' : 'anderen'}` : names.join(', ');
   };
-  const full = (people: typeof to): string => people.map((address) => (address.name ? `${address.name} <${address.email}>` : address.email)).join(', ');
-  return {
-    short: `aan ${to.length ? list(to, 2) : '–'}${cc.length ? `, cc ${list(cc, 1)}` : ''}`,
-    all: `aan ${full(to)}${cc.length ? ` · cc ${full(cc)}` : ''}`,
-  };
+  return [to.length ? 'Aan ' + list(to, 2) : '', cc.length ? 'Cc ' + cc.length : ''].filter(Boolean).join(' · ');
 }
 
 /**
@@ -818,13 +813,13 @@ export function buildThread(input: ThreadInput): ThreadDay[] {
 
     const forward = typeof mail.ownText === 'string' && mail.ownText.trim() === '' && chain[0]?.kind === 'FORWARD'
       ? `Doorgestuurd door ${firstName(mail.from.name) || mail.from.name || mail.from.email}` : null;
-    const to = toLines(mail, input.ours);
+    const to = toLine(mail, input.ours);
     const by = side === 'ours' && mail.sentBy && mail.sentBy !== input.me ? mail.sentBy : null;
     const time = clockTime(mail.sentAt);
     const writer = side === 'ours' ? 'Jij' : firstName(mail.from.name) || mail.from.name || mail.from.email;
     const item: MailItem = {
       kind: 'mail', key, side, first: true, last: true, carried, mail, thread: mail.threadId, name: null, hue: null, subjectLine, reply,
-      to: to?.short ?? null, toAll: to?.all ?? null, forwardLine: forward, card, doc,
+      to, forwardLine: forward, card, doc,
       paragraphs: forward ? [] : shown.paragraphs, text: shown.text, signature: trimmed.signature, long: words.long, files, photos, time, by, spans: mail.spansChats === true,
       label: `${writer}, ${time}${side === 'ours' ? ', verstuurd' : ''}: ${forward ?? (subjectLine ? `${subjectLine}. ` : '') + ((filesOnly ? '' : shown.text) || files.map((file) => file.fileName).join(', ') || photos.map((file) => file.fileName).join(', '))}`.slice(0, 600),
     };

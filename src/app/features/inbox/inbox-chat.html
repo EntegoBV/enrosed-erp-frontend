@@ -2,6 +2,30 @@
 @let who = row();
 @let desk = desktop.active();
 @let hover = pointer();
+<ng-template #envelope let-rows>
+  <dl class="mb-envelope" (pointerdown)="$event.stopPropagation()" (click)="$event.stopPropagation()">
+    @for (group of rows; track group.label) {
+      <dt>{{ group.label }}</dt>
+      <dd>
+        @for (person of group.addresses; track $index) {
+          <div>
+            @if (person.name && person.name !== person.email) { <b dir="auto">{{ person.name }}</b> }
+            <span dir="ltr">{{ person.email }}</span>
+          </div>
+        }
+      </dd>
+    }
+  </dl>
+</ng-template>
+<ng-template #recipients let-item>
+  @let visible = expanded().has('to' + item.key);
+  <button class="mb__to" type="button" [attr.aria-expanded]="visible"
+          [attr.aria-label]="(visible ? 'Adressen verbergen' : 'Adressen tonen') + ' · ' + item.to"
+          (pointerdown)="$event.stopPropagation()" (click)="open1('to' + item.key, $any($event.currentTarget))">
+    <span>{{ item.to }}</span><app-mail-icon [name]="visible ? 'up' : 'down'" [size]="14" />
+  </button>
+  @if (visible) { <ng-container *ngTemplateOutlet="envelope; context: { $implicit: addressRows(item.mail) }" /> }
+</ng-template>
 <!-- The chat pane (web-architecture 4.1): the ground and its pattern; the header and the writing row lie over the one
      scroller; the reader and the gallery lie over this pane only. -->
 <div class="mt" #pane [class.has-quiet]="!!onlyThread()" [class.is-notice]="reading()" [class.is-drop]="dropping()" [attr.aria-busy]="loading() && !open">
@@ -185,22 +209,30 @@
                 <!-- Automatic mail (Meldingen) and a laid-out mail: a card that opens the reader (reference 2.24). -->
                 <article class="mb mb--theirs mb--card is-first is-last" [attr.data-k]="item.key" [attr.data-mail]="item.mail.id" [attr.id]="'m-' + item.mail.id"
                          [class.is-new]="arrived().has(item.key)" [class.is-marked]="marked() === item.mail.id" [attr.aria-label]="item.label">
-                  <button class="mb__box mb__card" type="button" (click)="openReader(item.mail)">
-                    <span class="mb__card-top">
+                  <div class="mb__box mb__card">
+                    @let addressesOpen = expanded().has('to' + item.key);
+                    <button class="mb__card-top" type="button" [attr.aria-expanded]="addressesOpen"
+                            [attr.title]="addressesOpen ? 'Adressen verbergen' : 'Van, Aan en Cc tonen'"
+                            (pointerdown)="$event.stopPropagation()" (click)="open1('to' + item.key, $any($event.currentTarget))">
                       <app-inbox-avatar [name]="item.mail.from.name || item.mail.from.email" [kind]="item.card === 'notice' ? 'NOTIFICATION' : 'CONVERSATION'" [size]="36" />
                       @if (item.mail.unread) { <i class="mb__dot" aria-hidden="true"></i> }
                       <b class="mb__card-from">{{ item.mail.from.name || item.mail.from.email }}</b>
+                      @if (item.mail.cc?.length) { <strong>Cc {{ item.mail.cc.length }}</strong> }
                       <span class="mb__card-time">{{ item.time }}</span>
-                    </span>
-                    <b class="mb__card-title">{{ item.mail.subject || '(geen onderwerp)' }}</b>
-                    @if (cardWords(item); as words) { <span class="mb__card-line">{{ words }}</span> }
-                    @if (item.files[0]; as file) {
-                      <span class="ml-doc"><app-mail-icon name="clip" [size]="15" /><b>{{ file.fileName }}</b>
-                        @if (item.files.length > 1) { <span>+{{ item.files.length - 1 }}</span> }
-                      </span>
-                    }
-                    @if (clamped().has(item.key)) { <span class="mb__card-more" aria-hidden="true">Lees meer</span> }
-                  </button>
+                      <app-mail-icon [name]="addressesOpen ? 'up' : 'down'" [size]="14" />
+                    </button>
+                    @if (addressesOpen) { <ng-container *ngTemplateOutlet="envelope; context: { $implicit: addressRows(item.mail) }" /> }
+                    <button class="mb__card-read" type="button" (click)="openReader(item.mail)">
+                      <b class="mb__card-title">{{ item.mail.subject || '(geen onderwerp)' }}</b>
+                      @if (cardWords(item); as words) { <span class="mb__card-line">{{ words }}</span> }
+                      @if (item.files[0]; as file) {
+                        <span class="ml-doc"><app-mail-icon name="clip" [size]="15" /><b>{{ file.fileName }}</b>
+                          @if (item.files.length > 1) { <span>+{{ item.files.length - 1 }}</span> }
+                        </span>
+                      }
+                      @if (clamped().has(item.key)) { <span class="mb__card-more" aria-hidden="true">Lees meer</span> }
+                    </button>
+                  </div>
                   @if (desk) { <ng-container *ngTemplateOutlet="deskTools; context: { $implicit: item }" /> }
                   <ng-container *ngTemplateOutlet="afterMail; context: { $implicit: item.mail }" />
                 </article>
@@ -216,6 +248,8 @@
                 @let ours = item.side === 'ours';
                 @let mark = pend ? (pend.state === 'FAILED' ? 'alert' : pend.state === 'MAYBE_SENT' ? 'warn' : pend.state === 'SENT' ? 'tick' : 'clock') : ours ? 'tick' : null;
                 @let metaWords = (mail?.by ? mail.by + ', ' : '') + item.time;
+                @let timeToggle = !desk && mail && !mail.to;
+                @let timeExpanded = timeToggle && expanded().has('to' + item.key);
                 @let globe = mail ? globeOf(mail.mail) : null;
                 <article class="mb" [attr.data-k]="item.key" [attr.data-mail]="mail?.mail.id ?? null" [attr.id]="mail ? 'm-' + mail.mail.id : null"
                          [class.mb--ours]="ours" [class.mb--theirs]="!ours" [class.is-first]="item.first" [class.is-last]="item.last" [class.is-carried]="item.carried"
@@ -224,13 +258,20 @@
                          [class.is-pending]="!!pend" [attr.data-state]="pend?.state ?? null" [attr.aria-label]="item.label">
                   <div class="mb__box">
                     @if (desk && mail) {
+                      @let showAddresses = expanded().has('to' + item.key);
                       <div class="mt-desk-party">
-                        <div>
+                        <button class="mb-envelope-head" type="button" [attr.aria-expanded]="showAddresses"
+                                [attr.title]="showAddresses ? 'Adressen verbergen' : 'Van, Aan en Cc tonen'"
+                                (pointerdown)="$event.stopPropagation()" (click)="open1('to' + item.key, $any($event.currentTarget))">
                           <b>{{ ours ? 'Ik' : mail.mail.from.name || mail.mail.from.email }}</b>
                           @if (ours || mail.mail.from.name) { <span>{{ mail.mail.from.email }}</span> }
-                        </div>
+                          @if (mail.mail.cc?.length) { <strong>Cc {{ mail.mail.cc.length }}</strong> }
+                          @else if (mail.mail.to.length > 1) { <strong>Aan {{ mail.mail.to.length }}</strong> }
+                          <app-mail-icon [name]="showAddresses ? 'up' : 'down'" [size]="14" />
+                        </button>
                         <ng-container *ngTemplateOutlet="deskTools; context: { $implicit: mail }" />
                       </div>
+                      @if (showAddresses) { <ng-container *ngTemplateOutlet="envelope; context: { $implicit: addressRows(mail.mail) }" /> }
                       <button class="mt-desk-subject" type="button" title="Volledige mail bekijken" (click)="openReader(mail.mail)">
                         {{ mail.mail.subject || '(geen onderwerp)' }}
                       </button>
@@ -288,22 +329,19 @@
                       </ul>
                     }
                     @if (item.subjectLine && (!desk || !mail)) { <b class="mb__subject">{{ item.subjectLine }}</b> }
-                    @if (mail?.to) {
-                      <button class="mb__to" type="button" [attr.aria-expanded]="expanded().has('to' + item.key)" (click)="open1('to' + item.key, $any($event.currentTarget))">{{
-                        expanded().has('to' + item.key) ? mail.toAll : mail.to }}</button>
-                    }
+                    @if (!desk && mail?.to) { <ng-container *ngTemplateOutlet="recipients; context: { $implicit: mail }" /> }
                     @if (mail?.forwardLine; as line) {
-                      <p class="mb__fwd">{{ line }}@if (tail === 'fwd') {<span class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}@if (globe) {<i></i>}</span>}</p>
+                      <p class="mb__fwd">{{ line }}@if (tail === 'fwd') {<span class="mb__space" aria-hidden="true">{{ metaWords }}@if (timeToggle) {<i></i>}@if (mark) {<i></i>}@if (globe) {<i></i>}</span>}</p>
                     }
                     @if (item.paragraphs.length) {
                       <!-- The clamp recognises the sign-off by this marker. All words use the bubble's normal text style. -->
                       <div class="mb__text">@for (para of item.paragraphs; track $index; let last = $last) {<p>@for (part of para; track $index) {@if (part.url) {<a
                         [href]="part.url" [class.mb__soft]="part.soft" target="_blank" rel="noopener noreferrer nofollow">{{ part.text }}</a>} @else if (part.soft) {<span class="mb__soft">{{
-                        part.text }}</span>} @else {{{ part.text }}}}@if (last && tail === 'text') {<span class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}@if (globe) {<i></i>}</span>}</p>}</div>
+                        part.text }}</span>} @else {{{ part.text }}}}@if (last && tail === 'text') {<span class="mb__space" aria-hidden="true">{{ metaWords }}@if (timeToggle) {<i></i>}@if (mark) {<i></i>}@if (globe) {<i></i>}</span>}</p>}</div>
                     }
                     @if (more) {
                       <p class="mb__line"><button class="mb__more" type="button" (click)="mail ? readMore(mail, $any($event.currentTarget)) : open1(item.key, $any($event.currentTarget))">Lees meer</button>@if (tail === 'more') {<span
-                        class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}@if (globe) {<i></i>}</span>}</p>
+                        class="mb__space" aria-hidden="true">{{ metaWords }}@if (timeToggle) {<i></i>}@if (mark) {<i></i>}@if (globe) {<i></i>}</span>}</p>
                     }
                     @if (mail?.signature; as signature) {
                       <button class="mb__more ml-sign" type="button" [attr.aria-expanded]="expanded().has('signature' + item.key)"
@@ -317,7 +355,7 @@
                           @case ('original') { <button class="mb__flip" type="button" (click)="flipDutch(mail.mail, $any($event.currentTarget).closest('.mb'))">Origineel · <u>vertaling</u></button> }
                           @default { <span class="mb__flip">Vertalen…</span> }
                         }
-                        @if (tail === 'caption') {<span class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}@if (globe) {<i></i>}</span>}
+                        @if (tail === 'caption') {<span class="mb__space" aria-hidden="true">{{ metaWords }}@if (timeToggle) {<i></i>}@if (mark) {<i></i>}@if (globe) {<i></i>}</span>}
                       </p>
                     }
                     @if (mail && paired().has(mail.mail.id)) {
@@ -334,8 +372,21 @@
                         <button type="button" (click)="showOriginal(source)">Origineel tonen</button>
                       </section>
                     }
-                    @if (bare && !overPhoto) { <p class="mb__line"><span class="mb__space" aria-hidden="true">{{ metaWords }}@if (mark) {<i></i>}@if (globe) {<i></i>}</span></p> }
-                    <span class="mb__meta">{{ metaWords }}@switch (mark) {
+                    @if (bare && !overPhoto) { <p class="mb__line"><span class="mb__space" aria-hidden="true">{{ metaWords }}@if (timeToggle) {<i></i>}@if (mark) {<i></i>}@if (globe) {<i></i>}</span></p> }
+                    @if (timeExpanded && mail) {
+                      <div class="mb-envelope-tail">
+                        <ng-container *ngTemplateOutlet="envelope; context: { $implicit: addressRows(mail.mail) }" />
+                      </div>
+                    }
+                    <span class="mb__meta">
+                    @if (timeToggle) {
+                      <button type="button" class="mb-envelope-time" [attr.aria-expanded]="timeExpanded"
+                              [attr.aria-label]="(timeExpanded ? 'Adressen verbergen' : 'Adressen tonen') + ' · ' + metaWords"
+                              (pointerdown)="$event.stopPropagation()" (click)="open1('to' + item.key, $any($event.currentTarget))">
+                        {{ metaWords }} <app-mail-icon [name]="timeExpanded ? 'up' : 'down'" [size]="12" />
+                      </button>
+                    } @else { {{ metaWords }} }
+                    @switch (mark) {
                       @case ('tick') { <app-mail-icon class="mb__mark mb__mark--tick" name="tick" [size]="14" /> }
                       @case ('clock') { <app-mail-icon class="mb__mark" name="clock" [size]="14" /> }
                       @case ('alert') { <app-mail-icon class="mb__mark mb__mark--bad" name="alert" [size]="14" /> }
@@ -441,12 +492,41 @@
             }
           </section>
         }
-        @if (open?.chat?.ccActivity; as copy) {
-          <button type="button" class="mt-cc-link" (click)="store.openChat(copy.sourceKey, copy.messageId)">
-            <span class="mt-cc-label">Cc</span>
-            <span class="mt-cc-text"><b>{{ copy.subject }}</b><span>Kopie naar {{ copy.email }}</span></span>
-            <span class="mt-cc-action">Open mail <app-mail-icon name="external" [size]="15" /></span>
-          </button>
+        @if (copyLink(); as copy) {
+          @let state = shownCopy();
+          <article class="mb mb--ours is-first is-last mt-copy" [attr.data-k]="'copy-' + copy.messageId">
+            <div class="mb__box">
+              <button type="button" class="mt-copy__header" [attr.aria-expanded]="!!state"
+                      (click)="toggleCopy(copy, $any($event.currentTarget))">
+                <span class="mt-copy__summary">
+                  <span class="mt-copy__label">Cc @if (copyDate()) { <time [attr.datetime]="copy.sentAt">{{ copyDate() }}</time> }</span>
+                  <b>{{ copy.subject }}</b><span>Kopie naar <bdi>{{ copy.email }}</bdi></span>
+                </span>
+                <app-mail-icon [name]="state ? 'up' : 'down'" [size]="16" />
+              </button>
+              @if (state) {
+                @if (state.data; as sent) {
+                  <ng-container *ngTemplateOutlet="envelope; context: { $implicit: sent.addresses }" />
+                  @if (sent.text) { <div class="mt-copy__body" dir="auto">{{ sent.text }}</div> }
+                  @for (file of sent.files; track file.id) {
+                    <button class="mt-copy__file" type="button" [disabled]="downloading() === file.id"
+                            (click)="download(file)" [attr.aria-label]="file.fileName + ' downloaden'">
+                      <app-mail-icon [name]="isPdf(file) ? 'pdf' : 'file'" [size]="20" />
+                      <span>{{ file.fileName }}</span><app-mail-icon name="download" [size]="17" />
+                    </button>
+                  }
+                } @else if (state.loading) {
+                  <span role="status">Kopie laden…</span>
+                } @else {
+                  <span role="status">Deze kopie kon niet worden geladen.</span>
+                  <button type="button" class="mt-copy__action" (click)="toggleCopy(copy, $any($event.currentTarget), true)">Opnieuw proberen</button>
+                }
+                <button type="button" class="mt-copy__action" (click)="store.openChat(copy.sourceKey, copy.messageId)">
+                  <app-mail-icon name="external" [size]="15" /> Open oorspronkelijk gesprek
+                </button>
+              }
+            </div>
+          </article>
         } @else if (open && !days().length && !error()) {
           <p class="mt-empty"><span class="mu-pill">Nog geen mail met {{ open.chat.name }}.</span></p>
         }

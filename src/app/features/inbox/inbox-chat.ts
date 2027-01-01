@@ -38,6 +38,7 @@ import { ChatFiles } from './chat/chat-files';
 import { ChatGallery } from './chat/chat-gallery';
 import { ChatReader } from './chat/chat-reader';
 import { ChatScroller } from './chat/chat-scroller';
+import { addressRows, copyContent, sameCopy, type CopyContent, type CopyLink } from './chat/message-envelope';
 import { MailMedia } from './chat/mail-media';
 import { bareSubject, buildThread, documentHint, itemsOf, ownWords, type MailItem, type NoteItem, type ThreadDay, type ThreadItem } from './chat/thread-model';
 import { KIND_WORD, firstName, telHref, type TemplateFacts } from './crm-model';
@@ -56,7 +57,7 @@ import { stepOf, type MailStep } from './claude/mail-step';
 import type { FoundFile } from './data/search-api';
 import { InboxAvatar } from './inbox-avatar';
 import { InboxLinkSheet } from './inbox-link-sheet';
-import { dayWords, middleCut, parseAddresses, partyRoute, shiftDay, shortName, todayIso, workday } from './inbox-model';
+import { clockTime, dayLabel, dayOf, dayWords, middleCut, parseAddresses, partyRoute, shiftDay, shortName, todayIso, workday } from './inbox-model';
 import { MailLayout } from './mail-layout';
 import { MailStore } from './mail-store';
 import { MailIcon } from './ui/mail-icon';
@@ -142,7 +143,7 @@ const OLDER_MARK_MS = 300;
     ChatFiles, ChatGallery, HybridActions, NgTemplateOutlet, ClaudeRow,
   ],
   templateUrl: './inbox-chat.html',
-  styleUrls: ['./chat/thread.scss', './chat/bubble.scss', './chat/folded-reader.scss', './chat/suggestion.scss', './chat/desktop-reader.scss','./chat/preview.scss','./chat/reading-glass.scss'],
+  styleUrls: ['./chat/thread.scss', './chat/bubble.scss', './chat/folded-reader.scss', './chat/suggestion.scss', './chat/desktop-reader.scss','./chat/preview.scss','./chat/reading-glass.scss','./chat/message-envelope.scss'],
 })
 export class InboxChat {
   readonly desktop = inject(DesktopViewport);
@@ -262,6 +263,21 @@ export class InboxChat {
   readonly whole = signal<ReadonlySet<string>>(new Set<string>());
   /** "Toon alleen dit onderwerp": one conversation of the chat; null shows all of them. */
   readonly onlyThread = signal<{ id: number; subject: string } | null>(null);
+  readonly addressRows = addressRows;
+  readonly copyLink = computed(() => {
+    const copy = this.detail()?.chat.ccActivity;
+    if (!copy || this.onlyThread() || this.mails().some((m) => m.id === copy.messageId)) return null;
+    return copy;
+  });
+  readonly copyDate = computed(() => {
+    const sent = this.copyLink()?.sentAt;
+    return sent ? [dayLabel(dayOf(sent), this.now()), clockTime(sent)].filter(Boolean).join(' · ') : '';
+  });
+  private readonly copyState = signal<{ link: CopyLink; loading: boolean; data: CopyContent | null } | null>(null);
+  readonly shownCopy = computed(() => {
+    const state = this.copyState();
+    return state && sameCopy(state.link, this.copyLink()) ? state : null;
+  });
   /** With `fast`: that conversation's own page (else the mails read in are filtered). */
   private readonly threadPage = signal<{ id: number; mails: ChatMessage[] } | null>(null);
   /** The reader is more than one screen above the end. */
@@ -649,6 +665,7 @@ export class InboxChat {
     this.shownLanguage.set(SHOWN_LANGUAGE.get(key) ?? null);
     this.flipped.set(new Set<number>());
     this.expanded.set(new Set<string>());
+    this.copyState.set(null);
     this.clamped.set(new Set<string>());
     this.whole.set(new Set<string>());
     this.onlyThread.set(null);
@@ -1101,7 +1118,7 @@ export class InboxChat {
     let changed: Set<string> | null = null;
     let grown: Set<string> | null = null;
     for (const key of this.nearKeys) {
-      const text = thread.querySelector<HTMLElement>(`[data-k="${CSS.escape(key)}"] > .mb__box > :is(.mb__text, .mb__card-line)`);
+      const text = thread.querySelector<HTMLElement>(`[data-k="${CSS.escape(key)}"] > .mb__box :is(.mb__text, .mb__card-line)`);
       if (!text) continue;
       const record = `${text.textContent?.length ?? 0}@${text.clientWidth}`;
       if (this.measured.get(key) === record) continue;
@@ -2410,6 +2427,31 @@ export class InboxChat {
       if (!next.delete(key)) next.add(key);
       return next;
     });
+  }
+
+  /** Fetch exactly one visible message on demand. No visit to the original
+   * conversation, no read receipt, and no copy in the recipient's cache. */
+  async toggleCopy(link: CopyLink, button: HTMLElement, retry = false): Promise<void> {
+    const header = button.closest('.mt-copy')?.querySelector('.mt-copy__header') ?? button;
+    this.scroller?.hold(header);
+    if (!retry && this.shownCopy()) {
+      this.copyState.set(null);
+      return;
+    }
+    const pending = { link, loading: true, data: null };
+    this.copyState.set(pending);
+    let data: CopyContent | null = null;
+    try {
+      const answer = await this.api.bodies([link.messageId], { html: false });
+      data = copyContent(link, answer.items);
+    } catch { /* Retry lives inside the copy. The rest of the chat stays available. */ }
+    if (this.destroyed || this.copyState() !== pending) return;
+    if (!sameCopy(link, this.copyLink())) {
+      this.copyState.set(null);
+      return;
+    }
+    if (this.scroller?.inSight(header)) this.scroller.hold(header);
+    this.copyState.set({ link, loading: false, data });
   }
 
   /** The jump button: to the newest mail, the count goes. */

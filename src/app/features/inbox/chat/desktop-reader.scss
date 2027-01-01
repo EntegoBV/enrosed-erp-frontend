@@ -35,7 +35,7 @@ app-mail-app.mail--desk app-inbox-chat {
   }
   .mt-desk-party,.mt-desk-tools { display:flex; align-items:center; gap:3px; flex-wrap:wrap; }
   .mt-desk-party { justify-content:space-between; margin-bottom:10px; padding-bottom:10px; border-bottom:1px solid var(--em-c-hairline); }
-  .mt-desk-party > div:first-child {
+  .mt-desk-party > .mb-envelope-head {
     min-width:min(146px,100%); flex:1; display:flex; flex-wrap:wrap; gap:2px 9px; align-items:baseline;
     b { font-size:14px; font-weight:650; }
     span { color:var(--em-c-muted); font-size:13px; overflow-wrap:anywhere; }
@@ -58,7 +58,7 @@ app-mail-app.mail--desk app-inbox-chat {
   .mc:not(.is-sheet) .mc__field:focus-within { border-color:var(--em-c-accent); }
   @container (max-width: 575px) {
     .mt-desk-party .mt-desk-tools button span { display:none; }
-    .mt-desk-party > div:first-child { flex-direction:column; }
+    .mt-desk-party > .mb-envelope-head { row-gap:4px; }
     .mt-day .mb[data-mail] > .mb__box { padding-inline:12px; }
   }
 }
