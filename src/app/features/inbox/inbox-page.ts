@@ -1778,16 +1778,21 @@ export class InboxPage {
 
   /* ------------------------------------------------------------ acting from the list */
 
+  private readonly changingMarks = new Set<ChatKey>();
+
   /**
-   * Afgehandeld, or back among the chats, from the list itself (a swipe, the button under the pointer, the menu).
+   * Mark or reopen a chat from the list (swipe, hover button, menu).
    * The row follows at once, as the finger expects; the server's answer comes after it, and a refusal reads the list
    * again. Handled means read too, so the count on the Chats tab follows what was dealt with, but only once
    * "Ongedaan maken" has had its time: an undo then finds every mail as unread as it was (the server can only mark one
-   * conversation unread again), and Gmail never hears of a read that was taken back. The toast is the chat's name on
-   * one short line beside its "Ongedaan maken" (a name and a word do not fit one line of a toast beside it): handled one
-   * after another, the toasts stack, and each says whom its undo brings back.
+   * conversation unread again), and Gmail never hears of a read that was taken back.
    */
   async archiveRow(row: ChatRow, archived: boolean): Promise<void> {
+    if (this.changingMarks.has(row.key)) return;
+    // A second swipe during Undo must restore the thread states too. A
+    // plain unmark could clear a previous notice for this same address.
+    if (!archived && this.undo.undoHandled(row.key)) return;
+    this.changingMarks.add(row.key);
     const reads = archived && row.unread > 0;
     /* Where the row stood: its undo puts it back there at once, as it was (unread too), before the server confirms. */
     const index = this.rows().findIndex((entry) => entry.key === row.key);
@@ -1816,6 +1821,7 @@ export class InboxPage {
       }
       /* What happened and to whom, on the mail app's one undo bar (decision 14: 5 s, at the foot of the list). */
       this.undo.show({
+        handledKey: row.key,
         text: `Afgehandeld · ${shortName(answer.chat.name || row.name)}`,
         undo: () => {
           this.dropRead(row.key);
@@ -1826,6 +1832,8 @@ export class InboxPage {
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, archived ? 'Afhandelen is niet gelukt.' : 'Terugzetten is niet gelukt.'), 'err');
       void this.reload(true);
+    } finally {
+      this.changingMarks.delete(row.key);
     }
   }
 
@@ -1957,7 +1965,7 @@ export class InboxPage {
 
   /**
    * The row's menu (through the mail app's overlay layer): a right-click at the pointer, "Meer" behind a swipe to the
-   * left at the row. Afgehandeld or Terugzetten, read or unread, the star, and "Herinner mij" with its days as a submenu.
+   * right at the row. Afgehandeld or Terugzetten, read or unread, the star, and "Herinner mij" with its days as a submenu.
    */
   async openRowMenu(event: MouseEvent | null, row: ChatRow, anchor: Element | null = null): Promise<void> {
     if (event?.type === 'contextmenu' && getSelection()?.toString()) return;

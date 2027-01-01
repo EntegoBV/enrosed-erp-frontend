@@ -1291,7 +1291,7 @@ export class InboxChat {
         this.ui.toast('Er is nieuwe mail. De chat blijft open.');
         return;
       }
-      this.undoBar.show({ text: `Afgehandeld · ${shortName(detail.chat.name)}`, undo: () => void this.unarchive(key, answer) });
+      this.undoBar.show({ handledKey: key, text: `Afgehandeld · ${shortName(detail.chat.name)}`, undo: () => void this.unarchive(key, answer) });
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Afhandelen is niet gelukt.'), 'err');
     } finally {
@@ -1300,6 +1300,7 @@ export class InboxChat {
   }
 
   private async unarchive(key: ChatKey, restore?: ChatArchived): Promise<void> {
+    if (!restore && this.undoBar.undoHandled(key)) return;
     try {
       this.patch((await this.api.setArchived(key, false, { restore })).chat);
     } catch (failure: unknown) {

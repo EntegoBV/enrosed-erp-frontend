@@ -92,14 +92,17 @@ function refusal(failure: unknown): { status: number; code: string | null } {
   encapsulation: ViewEncapsulation.None,
   host: { class: 'ml-rows', '[class.is-picking]': 'select.on()', '[class.can-pick]': "store.can('bulk')" },
   template: `
-    <div class="ml-under" #under aria-hidden="true">
+    <div class="ml-under" #under inert>
       @if (swiped(); as s) {
-        <span class="ml-under__start"><button class="ml-under__btn" type="button" tabindex="-1" (click)="underDone()">
-          <svg class="mi" focusable="false"><use [attr.href]="s.archived ? '#mi-restore' : '#mi-check'" /></svg>{{ s.archived ? 'Heropenen' : 'Afgehandeld' }}</button></span>
-        <span class="ml-under__end">
-          <button class="ml-under__btn ml-under__btn--read" type="button" tabindex="-1" (click)="underRead()">
+        <span class="ml-under__end" [class.is-handled]="s.archived">
+          <button class="ml-under__btn" type="button" (click)="underDone()">
+            <svg class="mi" focusable="false"><use [attr.href]="s.archived ? '#mi-restore' : '#mi-check'" /></svg>{{ s.archived ? 'Heropenen' : 'Afhandelen' }}
+          </button>
+        </span>
+        <span class="ml-under__start">
+          <button class="ml-under__btn ml-under__btn--read" type="button" (click)="underRead()">
             <svg class="mi" focusable="false"><use href="#mi-mail" /></svg>{{ s.unread ? 'Gelezen' : 'Ongelezen' }}</button>
-          <button class="ml-under__btn ml-under__btn--more" type="button" tabindex="-1" (click)="underMore()">
+          <button class="ml-under__btn ml-under__btn--more" type="button" (click)="underMore()">
             <svg class="mi" focusable="false"><use href="#mi-more" /></svg>Meer</button>
         </span>
       }
@@ -116,7 +119,7 @@ function refusal(failure: unknown): { status: number; code: string | null } {
          [class.is-picked]="select.on() && select.has(v.key)" [attr.aria-current]="v.current ? 'true' : null" [attr.aria-label]="select.on() ? (select.has(v.key) ? 'Geselecteerd, ' : 'Niet geselecteerd, ') + v.label : v.label">
         <span class="ml-mark" [attr.title]="store.can('bulk') ? 'Selecteer ' + v.name : null" [class.is-plain]="v.plain" [class.is-square]="v.square" [style.--em-hue]="v.hue">@if (v.glyph) {<svg class="mi" focusable="false"><use [attr.href]="'#mi-' + v.glyph" /></svg>} @else {{{ v.initials }}}</span>
         <span class="ml-top"><span class="ml-name">{{ v.name }}</span>@if (v.handled; as mark) {
-          <span class="ml-handled" [title]="mark.description"><svg class="mi" aria-hidden="true"><use href="#mi-check" /></svg><span>{{ mark.word }}</span></span>
+          <span class="ml-handled" [title]="mark.description" aria-hidden="true"><svg class="mi"><use href="#mi-check" /></svg><span>{{ mark.word }}</span></span>
         } @else if (v.badge; as tag) {@if (tag.key !== place().category()) {<span class="ml-tag" [attr.data-tag]="tag.key">{{ tag.label }}</span>}}<span class="ml-time" [attr.data-tone]="v.timeTone || null">{{ v.time }}</span></span>
         <span class="ml-bot">
           @if (v.subject) {
@@ -182,7 +185,7 @@ export class ChatRows {
   private held = 0;
 
   /** The row whose actions the underlay shows (a swipe started on it). */
-  readonly swiped = signal<{ key: ChatKey; archived: boolean; unread: boolean } | null>(null);
+  readonly swiped = signal<{ key: ChatKey; archived: boolean; unread: boolean; seen: ChatRow['lastInboundAt'] } | null>(null);
   private swipe: ListSwipe | null = null;
   /** The row under the pointer (the hover group stands at its end), and the 150 ms before its chat is read in. */
   private hoverRow: HTMLElement | null = null;
@@ -211,15 +214,15 @@ export class ChatRows {
         guarded: () => this.layout.panes() === 1,
         started: (row) => {
           const found = this.rowOf(row);
-          this.swiped.set(found ? { key: found.key, archived: found.archived, unread: found.unread > 0 } : null);
+          this.swiped.set(found ? { key: found.key, archived: found.archived, unread: found.unread > 0, seen: found.lastInboundAt } : null);
         },
         commit: (row) => {
           const found = this.rowOf(row);
           if (!found) return;
-          if (this.layout.hosted) this.bridge.haptic('light');
-          void this.place().archiveRow(found, !found.archived);
+          this.applySwipe(found);
         },
-        opened: () => undefined,
+        // A short swipe exposes real buttons to VoiceOver and keyboard users.
+        opened: row => { this.under().nativeElement.inert = row === null; },
       });
     });
     /* The chat of the row under the pointer opened (a click, a key): its hover group takes the row's new tint, and its
@@ -461,10 +464,19 @@ export class ChatRows {
     return this.rowOf(this.swipe?.open ?? null);
   }
 
+  private applySwipe(row: ChatRow): void {
+    const start = this.swiped();
+    // Never reverse a colleague's action or include mail that arrived mid-gesture.
+    if (!start || row.key !== start.key || start.archived !== row.archived ||
+        start.seen !== row.lastInboundAt || this.select.on() || this.place().fromCopy()) return;
+    if (this.layout.hosted) this.bridge.haptic('light');
+    void this.place().archiveRow(row, !row.archived);
+  }
+
   underDone(): void {
     const row = this.openRow();
-    this.swipe?.close(false);
-    if (row) void this.place().archiveRow(row, !row.archived);
+    this.swipe?.close();
+    if (row) this.applySwipe(row);
   }
 
   underRead(): void {

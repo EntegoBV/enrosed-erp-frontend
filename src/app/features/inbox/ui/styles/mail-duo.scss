@@ -14,6 +14,23 @@ app-mail-app {
   .mt-head .mt-handled-action { color:var(--mail-done); background:color-mix(in srgb,var(--mail-done) 13%,transparent); }
 }
 
+/* Bind both marks to the display, not the width of the draggable list.
+   Keep the full label in the accessibility tree, including on the cover. */
+:root[data-duo]:not([data-duo-open]) app-mail-app :is(.ml-handled,.mt-handled) {
+  padding:0; width:19px; height:19px; justify-content:center;
+  > span:not(.sr-only) { display:none; }
+}
+
+/* Leave room for the contact beside Undo, even in a 270-point column. */
+:root[data-duo] app-mail-app .mx-undo {
+  gap:6px; min-height:46px; height:auto; padding-inline:12px 4px;
+  .mx-undo__text {
+    display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2;
+    white-space:normal; overflow-wrap:anywhere; font-size:13px; line-height:17px;
+  }
+  .mx-undo__btn { min-height:44px; padding-inline:8px; font-size:14px; }
+}
+
 /* The right strip belongs to the shell. Its background and selected destination
    are independent of which lazy route, such as Agenda, was loaded first. */
 :root app-mail-app[data-layout=duo-side]:not(.mail--desk,[data-hosted]),

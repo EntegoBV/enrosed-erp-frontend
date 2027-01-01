@@ -195,17 +195,22 @@ app-mail-chat-list .ml-hover__btn:hover { background: var(--em-c-pressed); }
 app-mail-chat-list .ml-hover:not(.is-archived) .ml-hover__back, app-mail-chat-list .ml-hover.is-archived .ml-hover__done { display: none; }
 
 /* ---- the swipe's one underlay (6.7, SPEC 2.5 "swiped"): behind the moved row, full height to the screen's edge.
-   Right: Afgehandeld (accent, white); left: Gelezen or Ongelezen (ink2, white) and Meer (neutral, ink2), 76 wide each. */
+   Drag left for the shared check. A rightward drag exposes Read and More. */
 app-mail-chat-list .ml-under { position: absolute; z-index: 0; left: 0; right: 0; top: 0; height: var(--ml-h); display: none; overflow: hidden; }
 app-mail-chat-list .ml-under.is-on { display: block; }
 app-mail-chat-list :is(.ml-under__start, .ml-under__end) { position: absolute; top: 0; bottom: 0; display: flex; width: var(--ml-x, 0px); }
-app-mail-chat-list .ml-under__start { left: 0; background: var(--em-c-accent); }
-app-mail-chat-list .ml-under__end { right: 0; }
+app-mail-chat-list .ml-under__start { left: 0; }
+app-mail-chat-list .ml-under__end { right: 0; background:#15704e; color:#fff; }
+app-mail-chat-list .ml-under__end.is-handled { background:#535499; }
+app-mail-chat-list .ml-under__end .ml-under__btn { color:inherit; font-size:12px; }
+@media (prefers-reduced-motion:no-preference) {
+  app-mail-chat-list .ml-under__end .mi { transition:transform .16s ease; }
+  app-mail-chat-list .ml-under[data-armed=end] .ml-under__end .mi { transform:scale(1.17); }
+}
 app-mail-chat-list .ml-under[data-side='start'] .ml-under__end, app-mail-chat-list .ml-under[data-side='end'] .ml-under__start { display: none; }
 app-mail-chat-list .ml-under.is-settling > * { transition: width var(--em-t-move) var(--em-ease); }
 app-mail-chat-list .ml-under__btn { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding: 0;
   border: 0; background: transparent; color: var(--em-c-on-accent); font: var(--ml-f-cap); overflow: hidden; white-space: nowrap; }
-app-mail-chat-list .ml-under__start .ml-under__btn { flex: none; width: 76px; }
 app-mail-chat-list .ml-under__btn .mi { width: 22px; height: 22px; }
 app-mail-chat-list .ml-under__btn--read { background: var(--em-c-ink2); }
 app-mail-chat-list .ml-under__btn--more { background: var(--em-c-neutral-soft); color: var(--em-c-ink2); }

@@ -4,6 +4,8 @@ import { ChangeDetectionStrategy, Component, DestroyRef, Injectable, ViewEncapsu
 export interface MailUndoRequest {
   /** "Afgehandeld · Rick" */
   text: string;
+  /** Reopening within five seconds restores the exact state before handling. */
+  handledKey?: string;
   undo: () => void | Promise<void>;
   /** Runs when the bar goes without an undo (its time is over, another bar took its place, the app closes). */
   commit?: () => void;
@@ -40,6 +42,12 @@ export class MailUndo {
   flush(): void {
     const shown = this.current();
     if (shown) this.finish(shown.id, false);
+  }
+
+  undoHandled(key: string): boolean {
+    if (this.current()?.handledKey !== key) return false;
+    this.undo();
+    return true;
   }
 
   /** The bar's button: the change is taken back. */
