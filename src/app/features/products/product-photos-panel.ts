@@ -4,7 +4,6 @@ import {
   DestroyRef,
   ElementRef,
   TemplateRef,
-  afterNextRender,
   computed,
   effect,
   inject,
@@ -72,6 +71,8 @@ import {
   documentsMovedNote,
   duplicatesNote,
   familyOrderWith,
+  galleryByUse,
+  galleryRank,
   galleryTexts,
   movedOrder,
   orderSavedMessage,
@@ -83,7 +84,6 @@ import {
   placeCards,
   placeSavedMessage,
   placeShowsChoice,
-  placesHeading,
   resolvedPlaces,
   scopeConfirm,
   scopeSavedMessage,
@@ -155,10 +155,8 @@ export interface PhotoPlaceChange {
 /**
  * The photo section of a product that belongs to a series.
  *
- * It opens with what customers see for this colour in three fixed places
- * (Website, Catalogus, Offertes en facturen), then the four photos that
- * count for the whole series, then every photo with its use in words. Each
- * picture is what the server says a place shows; nothing is drawn before the
+ * The gallery opens first. Primary choices, series defaults and website ordering
+ * are separate tasks. Each preview is what the server actually resolved once the
  * server answered. Every change is saved at once, the overview is applied or
  * fetched again and the editor is told.
  */
@@ -200,23 +198,53 @@ export interface PhotoPlaceChange {
           <p class="sr-only" role="status">Foto’s laden…</p>
         }
       } @else {
-        <div class="pp-channels">
+        <header class="pp-toolbar">
+          <div class="pp-context">
+            <h3>@if (colourHex(); as hex) { <i class="pp-dot" [style.background]="hex" aria-hidden="true"></i> }{{ colour() }}</h3>
+            <span role="status">{{ busy() ? 'Bezig met bewaren…' : disabled() ? 'Bewaar eerst je wijzigingen.' : 'Direct opgeslagen bij elke wijziging' }}</span>
+          </div>
+          <div class="pp-actions">
+            <label class="btn btn--primary pp-add" [class.pp-add--off]="interactionDisabled()">
+              <app-icon name="plus" [size]="17" /> Toevoegen
+              <input class="pp-file" type="file" multiple [accept]="acceptTypes" [disabled]="interactionDisabled()" (change)="pickFiles($event)" />
+            </label>
+            <button type="button" class="btn" aria-haspopup="dialog" [disabled]="interactionDisabled()" (click)="libraryOpen.set(true)">
+              <app-icon name="media" [size]="17" /> Bibliotheek
+            </button>
+          </div>
+        </header>
+        <div class="pp-modes" role="group" aria-label="Fotobeheer">
+          <button type="button" [attr.aria-pressed]="!showPlaces() && !reordering()" aria-controls="pp-gallery" (click)="showGallery()">
+            Galerij
+          </button>
+          <button type="button" [attr.aria-pressed]="showPlaces()" aria-controls="pp-channels" (click)="showDestinations()">
+            Hoofdfoto’s @if (needsAttention()) { <span aria-label="Controle nodig" class="pp-attention">!</span> }
+          </button>
+          @if (orderList().length > 1 || reordering()) {
+            <button type="button" aria-label="Volgorde op de website" [attr.aria-pressed]="reordering()" aria-controls="pp-gallery"
+                    [disabled]="interactionDisabled()" (click)="openReorder()">
+              <app-icon name="order" [size]="16" /> Volgorde
+            </button>
+          }
+        </div>
+
+        <div class="pp-channels" id="pp-channels" [hidden]="!showPlaces()">
         <section class="pl" aria-labelledby="pp-places-title">
           <header class="pl-head">
-            <h3 id="pp-places-title">@if (colourHex(); as hex) { <i class="pp-dot" [style.background]="hex" aria-hidden="true"></i> }{{ heading().title }}</h3>
-            <p>{{ heading().line }}</p>
+            <h3 id="pp-places-title">Hoofdfoto’s voor {{ colour() }}</h3>
+            <p>Kies per bestemming een foto. Open een afbeelding voor een groter voorbeeld.</p>
           </header>
           <ul class="places">
             @for (card of cards(); track card.key) {
               @let change = lastChange()?.card === card.key ? changedText() : null;
               <li class="place" [class.place--docs]="card.key === 'documents'" [class.place--changed]="!!change"
                   [attr.aria-labelledby]="'pp-place-' + card.key" [attr.data-place]="card.key">
-                <div class="place__name" [id]="'pp-place-' + card.key"><app-icon [name]="card.icon" [size]="16" />{{ card.name }}</div>
+                <div class="place__name" [id]="'pp-place-' + card.key">{{ card.name }}</div>
                 @if (card.photo; as photo) {
                   @if (listed(photo.key)) {
                     <button class="place__pic" type="button" aria-haspopup="dialog" [attr.aria-label]="card.enlargeLabel" (click)="openPhoto(photo.key)">
                       <img [appAuthSrc]="photo.smallUrl" [alt]="card.alt" draggable="false" />
-                      <span class="place__zoom" aria-hidden="true"><app-icon name="expand" [size]="14" /></span>
+
                     </button>
                   } @else {
                     <div class="place__pic"><img [appAuthSrc]="photo.smallUrl" [alt]="card.alt" draggable="false" /></div>
@@ -255,7 +283,7 @@ export interface PhotoPlaceChange {
           </ul>
           <p class="pl-links">
             @if (overview()!.websitePageUrl; as url) {
-              <a class="pp-link" [href]="url" target="_blank" rel="noopener">Bekijk de productpagina<app-icon name="external" [size]="14" /></a>
+              <a class="pp-link" [href]="url">Bekijk de productpagina<app-icon name="chevron-right" [size]="14" /></a>
             }
             <a class="pp-link" routerLink="/catalog-export">Maak catalogus-pdf<app-icon name="chevron-right" [size]="14" /></a>
           </p>
@@ -279,12 +307,12 @@ export interface PhotoPlaceChange {
 
         @if (rows().length) {
           <div class="pp-series">
-            <details class="sr" [open]="seriesOpen() || wide()" (toggle)="seriesToggled($event)">
-              <summary [attr.tabindex]="wide() ? -1 : null" (click)="keepOpenWhenWide($event)">
+            <details class="sr" [open]="seriesOpen()" (toggle)="seriesToggled($event)">
+              <summary>
                 <span class="sr__thumbs" aria-hidden="true">
                   @for (row of rows(); track row.key) { @if (row.photo; as photo) { <img [appAuthSrc]="photo.smallUrl" alt="" draggable="false" /> } }
                 </span>
-                <span class="sr__title"><b>{{ stripTitle }}</b><small>{{ wide() ? stripLine() : attention() || stripLine() }}</small></span>
+                <span class="sr__title"><b>{{ stripTitle }}</b><small>{{ attention() || stripLine() }}</small></span>
                 <app-icon class="sr__chev" name="chevron-down" [size]="18" />
               </summary>
               <div class="sr__rows">
@@ -302,8 +330,8 @@ export interface PhotoPlaceChange {
                   </div>
                 }
               </div>
+              <p class="pp-quiet sr-note">{{ assumption() }}</p>
             </details>
-            <p class="pp-quiet">{{ assumption() }}</p>
           </div>
         }
 
@@ -313,25 +341,38 @@ export interface PhotoPlaceChange {
         }
 
         </div>
-        <section class="gl" id="pp-gallery" aria-labelledby="pp-photos-title">
-          <header class="gl__head">
-            <h3 id="pp-photos-title">{{ reordering() ? 'Volgorde op de website' : gallery().heading }}</h3>
-            <app-segmented class="pp-seg" variant="ios" semantics="radio" label="Welke foto’s tonen" [options]="viewOptions()" [value]="view()"
-                           (changed)="setView($event === 'series' ? 'series' : 'colour')" />
-            <div class="gl__actions">
-              <label class="btn pp-add" [class.pp-add--off]="interactionDisabled()">
-                <app-icon name="plus" [size]="17" /> Foto toevoegen
-                <input class="pp-file" type="file" multiple [accept]="acceptTypes" [disabled]="interactionDisabled()" (change)="pickFiles($event)" />
-              </label>
-              @if (view() === 'series' && (orderList().length > 1 || reordering())) {
-                <button class="btn pp-order" type="button" [attr.aria-pressed]="reordering()" [disabled]="interactionDisabled() && !reordering()"
-                        (click)="reordering.set(!reordering())"><app-icon name="order" [size]="17" /> {{ reordering() ? 'Klaar' : 'Volgorde op de website' }}</button>
+        <section class="gl" id="pp-gallery" aria-labelledby="pp-photos-title" [hidden]="showPlaces()">
+          @if (reordering()) {
+            <header class="gl__head">
+              <h3 id="pp-photos-title">Volgorde op de website</h3>
+              <button type="button" class="btn" [disabled]="busy()" (click)="showGallery()">Klaar</button>
+            </header>
+          } @else {
+            <header class="gl__head">
+              <h3 id="pp-photos-title" class="sr-only">{{ gallery().heading }}</h3>
+              @if (canSwitchScope()) {
+                <app-segmented class="pp-seg" variant="ios" semantics="radio" label="Welke foto’s tonen" [options]="viewOptions()" [value]="view()"
+                               (changed)="setView($event === 'series' ? 'series' : 'colour')" />
+                <select class="select pp-scope" aria-label="Foto’s per kleur of reeks" [value]="view()" (change)="setView($any($event.target).value)">
+                  <option value="colour">Deze kleur</option>
+                  <option value="series">Hele reeks</option>
+                </select>
               }
-            </div>
-          </header>
+              @if (galleryPhotos().length > 1) {
+                <select class="select pp-filter" aria-label="Foto’s filteren op gebruik" [value]="filter()" (change)="filter.set($any($event.target).value)">
+                  <option value="all">Alle foto’s ({{ galleryPhotos().length }})</option>
+                  <option value="used">In gebruik ({{ usedCount() }})</option>
+                  <option value="unused">Ongebruikt ({{ galleryPhotos().length - usedCount() }})</option>
+                </select>
+              }
+            </header>
+            @if (galleryPhotos().length) {
+              <p class="pp-hint gl__tip">Open een foto om te kiezen waar die verschijnt.</p>
+            }
+          }
 
-          @if (reordering() && view() === 'series') {
-            <p id="pp-order-help" class="pp-hint">Sleep aan <app-icon name="grip" [size]="13" /> of gebruik de pijltjestoetsen. Foto 1 opent de productpagina, voor alle kleuren. De volgorde bepaalt ook welke foto een kleur automatisch krijgt op de website, op offertes en in de catalogus. Elke verplaatsing wordt meteen bewaard.</p>
+          @if (reordering()) {
+            <p id="pp-order-help" class="pp-hint">Sleep met de greep of gebruik de pijlen. Foto 1 opent de productpagina voor alle kleuren. De volgorde kan automatische fotokeuzes wijzigen.</p>
             <ol class="gl-grid" aria-describedby="pp-order-help">
               @for (photo of orderList(); track photo.key; let i = $index) {
                 <li class="gl-tile gl-tile--order" [class.gl-tile--dragging]="dragIndex() === i"
@@ -344,6 +385,10 @@ export interface PhotoPlaceChange {
                           [attr.aria-label]="'Positie ' + (i + 1) + ' van ' + orderList().length + ', ' + whose(photo) + (photo.key === openingKey() ? ', opent de productpagina' : '') + '. Verplaats met de pijltjes, Home of End.'"
                           (keydown)="orderKeydown($event, i)" (pointerdown)="startDrag($event, i)" (pointermove)="moveDrag($event)"
                           (pointerup)="finishDrag($event)" (pointercancel)="cancelDrag($event)"><app-icon name="grip" [size]="18" /></button>
+                  <div class="pp-move">
+                    <button type="button" [disabled]="!i || interactionDisabled()" [attr.aria-label]="'Foto ' + (i + 1) + ' eerder tonen'" (click)="stepOrder(i, -1)"><app-icon name="chevron-left" [size]="16" /></button>
+                    <button type="button" [disabled]="i === orderList().length - 1 || interactionDisabled()" [attr.aria-label]="'Foto ' + (i + 1) + ' later tonen'" (click)="stepOrder(i, 1)"><app-icon name="chevron-right" [size]="16" /></button>
+                  </div>
                 </li>
               } @empty {
                 <li class="pp-empty"><b>Er staat nog geen foto van deze reeks op de website.</b></li>
@@ -358,8 +403,10 @@ export interface PhotoPlaceChange {
                 }
               </ul>
             }
+          } @else if (filter() !== 'all' && !visiblePhotos().length) {
+            <div class="pp-empty"><b>Geen foto’s met dit filter</b><button class="pp-link" type="button" (click)="filter.set('all')">Alle foto’s tonen</button></div>
           } @else if (view() === 'series') {
-            @for (group of shownGroups(); track group.key) {
+            @for (group of filteredGroups(); track group.key) {
               <h4 class="gl-group"><b [title]="group.label">{{ group.label }}</b> <span>{{ group.photos.length }}</span></h4>
               <ul class="gl-grid">
                 @for (photo of group.photos; track photo.key) {
@@ -371,10 +418,10 @@ export interface PhotoPlaceChange {
             }
           } @else {
             <ul class="gl-grid">
-              @for (photo of shownColour(); track photo.key) {
+              @for (photo of visiblePhotos(); track photo.key) {
                 <li><ng-container *ngTemplateOutlet="tile; context: { $implicit: photo }" /></li>
               } @empty {
-                <li class="pp-empty"><b>{{ gallery().emptyTitle }}</b><small>{{ gallery().emptyText }}</small></li>
+                <li class="pp-empty"><b>{{ gallery().emptyTitle }}</b><small>{{ canSwitchScope() ? gallery().emptyText : 'Kies Toevoegen of open de bibliotheek.' }}</small></li>
               }
             </ul>
           }
@@ -387,8 +434,6 @@ export interface PhotoPlaceChange {
                   <button class="btn btn--sm" type="button" [disabled]="interactionDisabled()" (click)="cleanDuplicate()">{{ double.action }}</button></p>
               }
             }
-            <p class="gl-lib">Staat de foto al bij Documenten &amp; media?
-              <button class="pp-link" type="button" aria-haspopup="dialog" [disabled]="interactionDisabled()" (click)="libraryOpen.set(true)">Kies uit bibliotheek</button></p>
           }
         </section>
       }
@@ -400,6 +445,7 @@ export interface PhotoPlaceChange {
       <button class="gl-tile" type="button" [attr.data-photo-key]="photo.key" aria-haspopup="dialog"
               [attr.aria-label]="tileLabel(photo)" (click)="openKey.set(photo.key)">
         <span class="gl-tile__pic"><img [appAuthSrc]="photo.smallUrl" alt="" draggable="false" loading="lazy" /></span>
+        <span class="gl-zoom" aria-hidden="true"><app-icon name="expand" [size]="15" /></span>
         <span class="gl-tile__foot" [class.gl-tile__foot--quiet]="foot.quiet" aria-hidden="true">
           @for (chip of foot.chips; track chip.label) { <span [class]="'pp-chip pp-chip--' + chip.tone">{{ chip.label }}</span> }
           @if (foot.text) { <span class="gl-tile__also">{{ foot.text }}</span> }
@@ -421,7 +467,9 @@ export interface PhotoPlaceChange {
         <div body class="pp-add-sheet" [attr.aria-busy]="busy()">
           <ul class="pp-previews" aria-label="Gekozen foto’s">
             @for (item of files; track item.previewUrl) {
-              <li><img [src]="item.previewUrl" alt="" /><span><b [title]="item.file.name">{{ item.file.name }}</b><small>{{ fileSize(item.file.size) }}</small></span></li>
+              <li><img [src]="item.previewUrl" alt="" /><span><b [title]="item.file.name">{{ item.file.name }}</b><small>{{ fileSize(item.file.size) }}</small></span>
+                <button type="button" class="pp-remove" [disabled]="busy()" [attr.aria-label]="item.file.name + ' uit selectie verwijderen'" (click)="removeStaged(item)"><app-icon name="close" [size]="17" /></button>
+              </li>
             }
           </ul>
           @if (addError(); as error) { <p class="pp-error" role="alert"><span>{{ error }}</span></p> }
@@ -451,7 +499,7 @@ export interface PhotoPlaceChange {
         </div>
         <div foot class="pp-foot">
           <button class="btn" type="button" [disabled]="busy()" (click)="cancelAdd()">Annuleren</button>
-          <button class="btn btn--primary" type="button" [disabled]="busy()" (click)="confirmUpload()">{{ busy() ? 'Uploaden…' : 'Toevoegen' }}</button>
+          <button class="btn btn--primary" type="button" [disabled]="busy()" (click)="confirmUpload()">{{ busy() ? 'Uploaden…' : files.length === 1 ? 'Foto toevoegen' : files.length + ' foto’s toevoegen' }}</button>
         </div>
       </app-sheet>
     }
@@ -472,11 +520,12 @@ export interface PhotoPlaceChange {
       }
     }
   `,
+  styleUrl: './product-photo-workspace.scss',
   styles: `
     :host { display: block; min-width: 0; }
     /* The query container stays inside: containment would trap the fixed sheets below. */
-    .pp-channels { display: contents; }
-    .pp { position: relative; display: grid; gap: 18px; min-width: 0; container: pp / inline-size; }
+    .pp-channels { display: grid; gap: 14px; min-width: 0; }
+    .pp { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; container: pp / inline-size; }
     .pp--drop { outline: 2px dashed var(--rose); outline-offset: 6px; border-radius: 16px; }
     .pp-drop { position: absolute; inset: 0; z-index: 5; display: grid; place-content: center; gap: 4px; border-radius: 16px; text-align: center;
       background: color-mix(in srgb, var(--rose-soft) 92%, transparent); color: var(--rose-dark); font-size: 12.5px; pointer-events: none; }
@@ -497,53 +546,12 @@ export interface PhotoPlaceChange {
       color: var(--ink-2); font-size: 11.5px; font-weight: 650; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
     .pp-chip--accent { border-color: var(--rose-line); background: var(--rose-soft); color: var(--rose-dark); }
     .pp-chip--warn { border-color: color-mix(in srgb, var(--warn) 32%, transparent); background: var(--warn-soft); color: var(--warn); }
-    .pp-quiet, .pp-hint, .gl-lib, .pp-field small { color: var(--muted); font-size: 12px; line-height: 1.45; }
+    .pp-quiet, .pp-hint, .pp-field small { color: var(--muted); font-size: 12px; line-height: 1.45; }
     .pp-hint app-icon { vertical-align: -2px; }
     .pp-link { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--rose-dark);
       font: inherit; font-size: 12.5px; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
     .pp-link:disabled { opacity: .5; cursor: default; }
     .pp-dot { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--muted-2); box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%); }
-
-    .pl-head h3 { display: flex; align-items: center; gap: 8px; font-size: 17px; overflow-wrap: anywhere; }
-    .pl-head p { margin-top: 2px; color: var(--ink-2); font-size: 13px; line-height: 1.4; }
-    .places { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
-    .place { display: grid; grid-template-rows: auto auto 1fr auto; min-width: 0; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 16px;
-      background: var(--surface-2); }
-    .place--changed { border-color: var(--rose); box-shadow: 0 0 0 1px var(--rose); }
-    .place__name { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 9px 12px 8px; font-size: 14px; font-weight: 700; line-height: 1.25; }
-    .place__name app-icon { flex: none; color: var(--ink-2); }
-    .place__pic { position: relative; display: grid; place-items: center; width: 100%; height: 138px; padding: 6px; border: 0; border-block: 1px solid var(--line);
-      background: #fff; font: inherit; }
-    button.place__pic { cursor: zoom-in; }
-    .place__pic img { max-width: 100%; max-height: 124px; object-fit: contain; }
-    .place__zoom { position: absolute; right: 6px; bottom: 6px; display: grid; place-items: center; width: 26px; height: 26px; border: 1px solid var(--line);
-      border-radius: 8px; background: var(--surface); color: var(--ink); }
-    .place__pic--none { align-content: center; gap: 4px; border-block-style: dashed; background: var(--surface-2); color: var(--muted); font-size: 12.5px;
-      line-height: 1.35; text-align: center; }
-    .place__meta { display: grid; align-content: start; justify-items: start; gap: 5px; min-width: 0; padding: 9px 12px 0; }
-    .place .pp-chip { white-space: normal; }
-    .place__cap, .place__why, .place__same { color: var(--ink-2); font-size: 12.5px; line-height: 1.4; }
-    /* On a phone the caption stays for screen readers only. */
-    .place__cap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    .place__why { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: start; gap: 8px; color: var(--warn); }
-    .place__why img { width: 40px; height: 40px; border: 1px solid #e6cfa9; border-radius: 8px; background: #fff; object-fit: contain; }
-    .place__why span:only-child { grid-column: 1 / -1; }
-    .place__why b { color: var(--ink); }
-    .place__done { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; color: var(--rose-dark); font-size: 12.5px; font-weight: 600; line-height: 1.35; }
-    .pp-long { display: none; }
-    .place__act { display: grid; gap: 6px; padding: 10px 12px 12px; }
-    .place__act:empty { padding-bottom: 2px; }
-    .place__act .btn { width: 100%; padding-inline: 8px; white-space: normal; line-height: 1.2; }
-    .place__same { display: flex; align-items: flex-start; gap: 6px; }
-    .place__same app-icon { flex: none; margin-top: 2px; }
-    .place--docs { grid-column: 1 / -1; grid-template-columns: 112px minmax(0, 1fr); grid-template-rows: auto auto 1fr; }
-    .place--docs .place__pic { grid-column: 1; grid-row: 1 / 4; height: 100%; min-height: 104px; border-block: 0; border-right: 1px solid var(--line); }
-    .place--docs .place__pic--none { border-right-style: dashed; font-size: 12px; }
-    .place--docs .place__pic img { max-height: 92px; }
-    .place--docs .place__name { grid-column: 2; padding-bottom: 2px; }
-    .place--docs .place__meta { grid-column: 2; padding-top: 2px; }
-    .place--docs .place__act { grid-column: 2; padding-top: 6px; }
-    .pl-links { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 4px; }
 
     .notes, .pp-series { display: grid; gap: 8px; }
     .note { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 4px 12px; padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--warn) 32%, transparent);
@@ -579,22 +587,17 @@ export interface PhotoPlaceChange {
     .sr-row .btn { grid-column: 2; justify-self: start; min-height: 44px; }
 
     .gl { display: grid; gap: 12px; min-width: 0; }
-    .gl__head { display: grid; gap: 10px; }
-    .gl__head h3 { overflow-wrap: anywhere; }
     .pp-seg { height: 44px; }
-    /* The counts are the only place the number of photos stands: readable ink (4.5:1 on the grey track). */
     :host ::ng-deep .pp-seg .ios-seg__count { color: var(--ink-2); }
-    .gl__actions { display: flex; flex-wrap: wrap; gap: 8px; }
     .pp-add { position: relative; }
     .pp-add--off { opacity: .45; pointer-events: none; }
     .pp-file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
-    .pp-order[aria-pressed=true] { border-color: var(--rose); background: var(--rose-soft); color: var(--rose-dark); }
     .gl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
     .gl-grid > li { display: grid; min-width: 0; }
     .gl-tile { position: relative; display: grid; grid-template-rows: auto 1fr; width: 100%; min-width: 0; padding: 0; overflow: hidden; border: 1px solid var(--line-strong);
       border-radius: 14px; background: var(--surface-2); color: inherit; font: inherit; text-align: left; cursor: pointer; }
-    .gl-tile__pic { display: grid; place-items: center; height: 132px; padding: 6px; border-bottom: 1px solid var(--line); background: #fff; }
-    .gl-tile__pic img { max-width: 100%; max-height: 120px; object-fit: contain; }
+    .gl-tile__pic { display: grid; grid-template: minmax(0,1fr) / minmax(0,1fr); place-items: center; min-width: 0; width: 100%; padding: 7px; aspect-ratio: 1; border-bottom: 1px solid var(--line); background: #fff; }
+    .gl-tile__pic img { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
     .gl-tile__foot { display: flex; flex-wrap: wrap; align-content: center; align-items: center; gap: 4px 5px; min-width: 0; min-height: 52px; padding: 8px 10px;
       color: var(--ink-2); font-size: 12.5px; line-height: 1.35; overflow-wrap: anywhere; }
     .gl-tile__foot--quiet { color: var(--muted); }
@@ -615,7 +618,6 @@ export interface PhotoPlaceChange {
     .gl-dup img { width: 44px; height: 44px; border: 1px solid var(--line-strong); border-radius: 10px; background: #fff; object-fit: contain; }
     .gl-dup b { color: var(--ink); }
     .gl-dup .btn { grid-column: 2; justify-self: start; min-height: 44px; }
-    .gl-lib .pp-link { display: flex; }
     .pp-empty { display: grid; gap: 4px; grid-column: 1 / -1; padding: 26px 16px; border: 1px dashed var(--line-strong); border-radius: 14px;
       color: var(--ink-2); font-size: 12.5px; text-align: center; }
     .pp-empty b { font-size: 14px; }
@@ -630,13 +632,6 @@ export interface PhotoPlaceChange {
     .pp-skel--strip { height: 64px; } .pp-skel--tile { height: 186px; }
 
     .pp-add-sheet { display: grid; gap: 16px; min-width: 0; }
-    .pp-previews { display: flex; gap: 8px; padding: 2px; overflow-x: auto; }
-    .pp-previews li { display: grid; flex: 0 0 104px; align-content: start; gap: 4px; min-width: 0; font-size: 12px; line-height: 1.3; }
-    .pp-previews li:only-child { flex: 1; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 12px; font-size: 13px; }
-    .pp-previews img { width: 72px; height: 72px; border: 1px solid var(--line); border-radius: 12px; background: #fff; object-fit: contain; }
-    .pp-previews span { display: grid; min-width: 0; }
-    .pp-previews b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .pp-previews small { color: var(--muted); font-size: 12px; }
     .pp-field { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
     .pp-field :is(h4, legend) { padding: 0; font-size: 14px; font-weight: 700; }
     .pp-field legend { margin-bottom: 8px; }
@@ -652,36 +647,9 @@ export interface PhotoPlaceChange {
     .pp-progress { color: var(--rose-dark); font-size: 13px; font-weight: 650; }
     .pp-foot { display: contents; }
 
-    @container pp (max-width: 345px) {
-      .places { gap: 6px; }
-      .place:not(.place--docs) { grid-template-columns: minmax(0, 1fr); }
-      .place__pic, .place__act { min-width: 0; grid-template-columns: minmax(0, 1fr); }
-      .place__name, .place__meta, .place__act { padding-inline: 7px; }
-      .place__name { gap: 4px; font-size: 13px; }
-      .place--docs { grid-template-columns: 32% minmax(0, 1fr); }
-      .place__act .btn, .place .pp-chip { padding-inline: 5px; overflow-wrap: anywhere; }
-      .place__why { grid-template-columns: minmax(0, 1fr); }
-      .place__pic img { min-width: 0; }
-    }
     @container pp (min-width: 700px) {
-      .places { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-      .place__name { padding: 10px 14px 8px; font-size: 15px; }
-      .place .place__pic { grid-column: auto; grid-row: auto; height: 204px; min-height: 0; padding: 8px; border-right: 0; border-block: 1px solid var(--line); }
-      .place .place__pic--none { border-block-style: dashed; font-size: 12.5px; }
-      .place .place__pic img { max-height: 188px; }
-      .place .place__meta { grid-column: auto; padding: 9px 14px 0; }
-      .place__cap { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
-      .pp-long { display: inline; }
-      .place .place__act { grid-column: auto; padding: 10px 14px 12px; }
-      .place--docs { grid-column: auto; grid-template-columns: none; grid-template-rows: auto auto 1fr auto; }
-      .place--docs .place__name { grid-column: auto; padding-bottom: 8px; }
-      .pp-link { font-size: 13px; }
-      .pl-links { gap: 0 20px; }
       .note { grid-template-columns: 48px minmax(0, 1fr) auto; }
       .note .btn { grid-column: auto; }
-      .sr > summary { grid-template-columns: minmax(0, 1fr); min-height: 48px; cursor: default; pointer-events: none; }
-      .sr__thumbs, .sr__chev { display: none; }
-      .sr__title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
       .sr__rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .sr-row { grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; }
       .sr-row:nth-child(odd) { border-right: 1px solid var(--line); border-radius: 0; }
@@ -691,17 +659,11 @@ export interface PhotoPlaceChange {
       .sr-row:nth-child(odd):last-child { grid-column: 1 / -1; border-right: 0; border-radius: 0 0 15px 15px; }
       .sr-row > img, .sr-row__none { grid-row: auto; }
       .sr-row .btn { grid-column: auto; min-height: 38px; padding: 6px 14px; }
-      .gl__head { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
-      .pp-seg { width: 300px; }
-      .gl-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-      .gl-tile__pic { height: 176px; }
-      .gl-tile__pic img { max-height: 160px; }
       .gl-dup { grid-template-columns: 44px minmax(0, 1fr) auto; }
       .gl-dup .btn { grid-column: auto; min-height: 38px; }
-      .gl-lib .pp-link { display: inline-flex; }
     }
     @media (hover: hover) and (pointer: fine) {
-      .gl-tile:not(.gl-tile--order):hover { box-shadow: var(--sh-1); }
+      .gl-tile:not(.gl-tile--order):hover { box-shadow: var(--sh-1); border-color: var(--rose); }
     }
     @media (prefers-reduced-motion: reduce) {
       .pp-skel::after { animation: none; }
@@ -767,10 +729,11 @@ export class ProductPhotosPanel {
   readonly othersOpen = signal(false);
   /** The other colours' own overviews; null = not asked, or a save made the last answer old. */
   readonly others = signal<OtherColoursState | null>(null);
-  /** "Voor de hele reeks" on a phone; remembered for the session. */
+  /** Advanced choices are available on every screen, closed by default. */
   readonly seriesOpen = signal(storedFlag(SERIES_OPEN_KEY));
-  /** The panel is at least 700 px wide (the same line as the container query). */
-  readonly wide = signal(false);
+  readonly showPlaces = signal(false);
+  readonly filter = signal<'all' | 'used' | 'unused'>('all');
+  readonly needsAttention = computed(() => !!this.attention() || this.notes().length > 0 || this.cards().some(card => !!card.reason));
 
   readonly acceptTypes = PHOTO_UPLOAD_TYPES.join(',');
   readonly stripTitle = SERIES_STRIP_TITLE;
@@ -801,7 +764,6 @@ export class ProductPhotosPanel {
   /** What every place shows now: the server's places, or the ones built from an older server's fields. */
   readonly places = computed<ResolvedPlaces | null>(() => resolvedPlaces(this.overview()));
   readonly live = computed(() => seriesLive(this.overview()));
-  readonly heading = computed(() => placesHeading(this.colour(), this.disabled()));
   readonly cards = computed(() => placeCards(this.overview(), this.colour(), this.product()));
   readonly notes = computed(() => standingNotes(this.overview(), this.colour(), this.product()));
   readonly rows = computed(() => (this.overview()?.familyId ? seriesRows(this.overview()) : []));
@@ -831,13 +793,31 @@ export class ProductPhotosPanel {
   readonly duplicateNote = computed(() => duplicatesNote(this.duplicates().length, this.colour()));
   readonly shownColour = computed(() => {
     const hidden = this.duplicates();
-    return this.colourList().filter((photo) => !hidden.includes(photo));
+    return galleryByUse(this.colourList().filter((photo) => !hidden.includes(photo)), this.places());
   });
   readonly shownGroups = computed(() => {
     const hidden = this.duplicates();
     return this.groups()
-      .map((group) => ({ ...group, photos: group.photos.filter((photo) => !hidden.includes(photo)) }))
+      .map((group) => ({ ...group, photos: galleryByUse(group.photos.filter((photo) => !hidden.includes(photo)), this.places()) }))
       .filter((group) => group.photos.length);
+  });
+  readonly canSwitchScope = computed(() => this.shownGroups().some(group =>
+    group.photos.some(photo => photo.scope === 'OTHER_VARIANT')));
+  readonly galleryPhotos = computed(() => this.view() === 'series'
+    ? this.shownGroups().flatMap(group => group.photos) : this.shownColour());
+  private readonly inUse = computed(() => {
+    const places = this.places();
+    return new Set(this.galleryPhotos().filter(photo => galleryRank(photo, places) < 5).map(photo => photo.key));
+  });
+  readonly usedCount = computed(() => this.inUse().size);
+  readonly visiblePhotos = computed(() => {
+    const filter = this.filter();
+    return filter === 'all' ? this.galleryPhotos() : this.galleryPhotos().filter(photo => this.inUse().has(photo.key) === (filter === 'used'));
+  });
+  readonly filteredGroups = computed(() => {
+    const visible = new Set(this.visiblePhotos().map(photo => photo.key));
+    return this.shownGroups().map(group => ({ ...group, photos: group.photos.filter(photo => visible.has(photo.key)) }))
+      .filter(group => group.photos.length);
   });
   readonly gallery = computed(() => galleryTexts(this.view(), this.colour()));
   readonly viewOptions = computed<SegmentOption[]>(() => [
@@ -865,9 +845,7 @@ export class ProductPhotosPanel {
   readonly openingKey = computed(() => this.overview()?.places?.websiteOpening.shownKey ?? null);
   /** The photo sheet walks through exactly what the grid shows; a place photo outside it opens among all photos. */
   readonly sheetList = computed(() => {
-    const shown = this.view() === 'series' && !this.reordering()
-      ? this.shownGroups().flatMap((group) => group.photos)
-      : this.shownColour();
+    const shown = this.showPlaces() ? this.galleryPhotos() : this.visiblePhotos();
     const open = this.openKey();
     return open && !shown.some((photo) => photo.key === open) ? this.overview()?.photos ?? shown : shown;
   });
@@ -966,22 +944,12 @@ export class ProductPhotosPanel {
     /* One status for the whole app: watch it while the section is on screen. */
     this.sync.attach();
     this.sync.refresh();
-    let resize: ResizeObserver | null = null;
-    afterNextRender(() => {
-      const panel = this.host.nativeElement.querySelector('.pp');
-      if (!panel || typeof ResizeObserver === 'undefined') return;
-      resize = new ResizeObserver((entries) => {
-        if (panel.isConnected) this.wide.set((entries[0]?.contentRect.width ?? 0) >= 700);
-      });
-      resize.observe(panel);
-    });
     inject(DestroyRef).onDestroy(() => {
       /* A toast outlives the section for a few seconds: its button must not act for a product that was left. */
       this.destroyed = true;
       this.dropActionToasts();
       this.releaseStaged();
       this.sync.detach();
-      resize?.disconnect();
     });
   }
 
@@ -1007,8 +975,8 @@ export class ProductPhotosPanel {
   }
 
   setView(view: 'colour' | 'series'): void {
+    this.filter.set('all');
     this.view.set(view);
-    if (view === 'colour') this.reordering.set(false);
   }
 
   rememberControl(event: Event): void {
@@ -1032,6 +1000,7 @@ export class ProductPhotosPanel {
   /** `?kies=website|catalogus|offertes`: opens that card's picker when the card has a "Wijzig" now; its own sentence says why not. */
   openRequestedPicker(pick: 'website' | 'catalogus' | 'offertes'): void {
     if (this.interactionDisabled()) return;
+    this.showDestinations();
     const key = pick === 'website' ? 'website' : pick === 'catalogus' ? 'catalogue' : 'documents';
     const card = this.cards().find((item) => item.key === key);
     const picker = card?.actions.find((action) => action.id === 'pick')?.picker;
@@ -1066,26 +1035,30 @@ export class ProductPhotosPanel {
   }
 
   /** "Volgorde": the whole series in reorder mode, scrolled to. The only scroll the panel does itself. */
+  showGallery(): void {
+    this.endDrag();
+    this.showPlaces.set(false);
+    this.reordering.set(false);
+  }
+
+  showDestinations(): void {
+    this.showGallery();
+    this.showPlaces.set(true);
+  }
+
   openReorder(): void {
     if (this.interactionDisabled()) return;
     this.openKey.set(null);
-    this.view.set('series');
+    this.showPlaces.set(false);
     this.reordering.set(true);
-    setTimeout(() => this.host.nativeElement.querySelector('#pp-gallery')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+    requestAnimationFrame(() => this.host.nativeElement.querySelector('.pp-modes')?.scrollIntoView({ block: 'nearest' }));
   }
 
-  /**
-   * On a laptop the strip is always open: the summary does not fold it. It
-   * returns nothing on purpose: a handler that answers false cancels the tap,
-   * and on a phone the fold then never opens.
-   */
-  keepOpenWhenWide(event: Event): void {
-    if (this.wide()) event.preventDefault();
+  stepOrder(index: number, step: number): void {
+    if (this.reordering()) void this.moveOrder(index, index + step, false);
   }
 
   seriesToggled(event: Event): void {
-    /* On a laptop the strip is always open; only a phone's own choice is remembered. */
-    if (this.wide()) return;
     const open = (event.target as HTMLDetailsElement).open;
     if (open === this.seriesOpen()) return;
     this.seriesOpen.set(open);
@@ -1491,6 +1464,14 @@ export class ProductPhotosPanel {
     }
   }
 
+  removeStaged(item: StagedPhoto): void {
+    if (this.busy()) return;
+    const keep = this.staged()?.filter(row => row !== item) ?? [];
+    URL.revokeObjectURL(item.previewUrl);
+    this.staged.set(keep.length ? keep : null);
+    this.addError.set(null);
+  }
+
   cancelAdd(): void {
     if (this.busy()) return;
     this.releaseStaged();
@@ -1501,6 +1482,8 @@ export class ProductPhotosPanel {
     const files = this.staged();
     const overview = this.overview();
     if (!files?.length || !overview || this.busy() || this.disabled()) return;
+    this.filter.set('all');
+    this.showGallery();
     if (!overview.familyId) {
       await this.uploadOwn(files, overview.productId);
       return;
@@ -1675,7 +1658,8 @@ export class ProductPhotosPanel {
     this.overview.set(null);
     this.loadError.set(null);
     this.view.set('colour');
-    this.reordering.set(false);
+    this.filter.set('all');
+    this.showGallery();
     this.pickerKind.set(null);
     this.pickerBusyKey.set(null);
     this.uploadedKey.set(null);
@@ -1713,6 +1697,8 @@ export class ProductPhotosPanel {
     this.loading.set(false);
     this.loadError.set(null);
     this.overview.set(overview);
+    if (!this.canSwitchScope()) this.view.set('colour');
+    if (this.galleryPhotos().length < 2) this.filter.set('all');
     const open = this.openKey();
     if (open && !overview.photos.some((photo) => photo.key === open)) this.openKey.set(null);
   }

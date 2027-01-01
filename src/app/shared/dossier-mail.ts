@@ -56,8 +56,8 @@ function customerMail(message: ChatMessage): DocumentMailPage['items'][number] {
                     [disabled]="mails.isLoading()" (click)="mails.reload()"><app-icon name="refresh" [size]="16" /></button>
           }
           @if (salesChat(); as key) {
-            <a class="chat-link" routerLink="/mail" [queryParams]="{ chat: key }" target="_blank" rel="noopener">
-              Klantchat <app-icon name="external" [size]="14" /><span class="sr-only">Open in een nieuw tabblad</span>
+            <a class="chat-link" routerLink="/mail" [queryParams]="{ chat: key }">
+              Klantchat <app-icon name="chevron-right" [size]="14" /><span class="sr-only">Klantchat openen</span>
             </a>
           }
         </div>
@@ -81,7 +81,7 @@ function customerMail(message: ChatMessage): DocumentMailPage['items'][number] {
                   </span>
                   <b>
                     @if (chat) {
-                      <a [routerLink]="['/sales', record.orderId]" target="_blank" rel="noopener">{{ record.subject }} <app-icon name="external" [size]="13" /></a>
+                      <a [routerLink]="['/sales', record.orderId]">{{ record.subject }} <app-icon name="chevron-right" [size]="13" /></a>
                     } @else { {{ record.subject }} }
                   </b>
                   @if (record.detail) { <span class="who">{{ record.detail }}</span> }
@@ -94,16 +94,16 @@ function customerMail(message: ChatMessage): DocumentMailPage['items'][number] {
             @if (mails.error() || page?.partial) { <p role="status">Niet alle mailgegevens konden worden geladen.</p> }
             @for (mail of page?.items; track mail.id) {
               @let sent = mail.direction === 'OUT';
-              <a routerLink="/mail" [queryParams]="{ chat: chat, m: mail.id }" target="_blank" rel="noopener" class="message">
+              <a routerLink="/mail" [queryParams]="{ chat: chat, m: mail.id }" class="message">
                 <span class="meta">
                   <strong [class.sent]="sent && !mail.internal">{{ mail.internal ? 'Interne melding' : sent ? 'Verstuurd' : 'Ontvangen' }}</strong>
                   <time [attr.datetime]="mail.sentAt">{{ mail.sentAt | dateTimeNl }}</time>
-                  <app-icon name="external" [size]="14" />
+                  <app-icon name="chevron-right" [size]="14" />
                 </span>
                 <b>{{ mail.subject?.trim() || 'Geen onderwerp' }}</b>
                 <span class="who">{{ sent ? 'Aan' : 'Van' }} {{ mail.who || 'onbekend' }}</span>
                 @if (mail.why) { <small>{{ mail.why }}</small> }
-                <span class="sr-only">Open in Mail in een nieuw tabblad</span>
+                <span class="sr-only">Open in Mail</span>
               </a>
             }
           </div>
@@ -111,8 +111,8 @@ function customerMail(message: ChatMessage): DocumentMailPage['items'][number] {
             <footer>
               @if (page?.more) { <span>De {{ page.items.length }} recentste mails</span> }
               @if (chat) {
-                <a routerLink="/mail" [queryParams]="{ chat: chat }" target="_blank" rel="noopener">
-                  Alle mail met deze klant <app-icon name="external" [size]="14" />
+                <a routerLink="/mail" [queryParams]="{ chat: chat }">
+                  Alle mail met deze klant <app-icon name="chevron-right" [size]="14" />
                 </a>
               }
             </footer>

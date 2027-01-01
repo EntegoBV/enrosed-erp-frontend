@@ -40,6 +40,7 @@ function countText(count: number | null): string {
             <p class="psh-line">Staat op {{ current.purchaseLineCount }} inkooporder{{ current.purchaseLineCount === 1 ? '' : 's' }} · verwijderen kan niet meer</p>
           }
         }
+        <p class="psh-line">De EXW-prijs is de fabrieksprijs. Vracht en leveringsafspraken staan bij de inkooporder.</p>
         <div class="psh-fields">
           @if (adding()) {
             <label class="psh-field psh-field--wide">
@@ -63,7 +64,7 @@ function countText(count: number | null): string {
                    [ngModel]="form().supplierReference" (ngModelChange)="set({ supplierReference: $event })" />
           </label>
           <label class="psh-field">
-            <span class="psh-field__label req">EXW-prijs</span>
+            <span class="psh-field__label req">EXW-prijs per {{ unitSingular() }}</span>
             <input class="input psh-field__control psh-num" id="psh-exw" appDecimal cents
                    [ngModel]="form().exwPrice" (ngModelChange)="set({ exwPrice: $event })" />
           </label>

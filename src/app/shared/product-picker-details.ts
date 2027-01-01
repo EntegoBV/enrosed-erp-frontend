@@ -65,10 +65,10 @@ import { Sheet } from './ui';
       </div>
       <div foot class="actions">
         @if (product().id != null) {
-          <a class="btn" [routerLink]="['/products', product().id]" target="_blank" rel="noopener"
-             aria-label="Productfiche openen in een nieuw tabblad">Productfiche <app-icon name="external" [size]="15" /></a>
+          <a class="btn" [routerLink]="['/products', product().id]"
+             aria-label="Productfiche openen">Productfiche <app-icon name="chevron-right" [size]="15" /></a>
         }
-        <button class="btn btn--primary" type="button" (click)="closed.emit()">Terug naar {{ quantityStep() ? 'aantallen' : 'selectie' }}</button>
+        <button class="btn btn--primary" type="button" (click)="closed.emit()">Terug naar {{ backLabel() || (quantityStep() ? 'aantallen' : 'selectie') }}</button>
       </div>
     </app-sheet>
   `,
@@ -111,6 +111,7 @@ export class PickerDetails {
   readonly loading = input(false);
   readonly quantity = input(0);
   readonly quantityStep = input(false);
+  readonly backLabel = input('');
   readonly cartons = input(false);
   readonly incoming = input<Incoming | null>(null);
   readonly price = input<number | null>(null);

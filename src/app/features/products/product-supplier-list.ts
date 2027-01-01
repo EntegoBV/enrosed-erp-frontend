@@ -23,11 +23,11 @@ import { sortSupplierRows, supplierRowHistory, supplierRowMeta } from './product
           @for (row of active(); track row.id) {
             <li>
               <button class="psl-row" type="button" [disabled]="disabled()" (click)="edit(row)"
-                      [attr.aria-label]="row.supplierName + (row.preferred ? ', voorkeur' : '') + ': bewerken'">
+                      [attr.aria-label]="row.supplierName + (row.preferred ? ', voorkeur' : '') + ', EXW-prijs ' + price(row) + ', bewerken'">
                 <span class="psl-row__line">
                   <b class="psl-row__name" [title]="row.supplierName">{{ row.supplierName }}</b>
                   @if (row.preferred) { <span class="wk-pill tone-accent psl-row__pill">Voorkeur</span> }
-                  <span class="psl-row__price">{{ price(row) }}@if (row.supplierIncoterm) {<small>{{ row.supplierIncoterm }}</small>}</span>
+                  <span class="psl-row__price">@if (row.exwPrice != null) {<small>EXW</small>}{{ price(row) }}</span>
                 </span>
                 <small class="psl-row__sub">{{ sub(row) }}</small>
               </button>
@@ -44,11 +44,11 @@ import { sortSupplierRows, supplierRowHistory, supplierRowMeta } from './product
             @for (row of inactive(); track row.id) {
               <li>
                 <button class="psl-row" type="button" [disabled]="disabled()" (click)="edit(row)"
-                        [attr.aria-label]="row.supplierName + ', inactief: bewerken'">
+                        [attr.aria-label]="row.supplierName + ', inactief, EXW-prijs ' + price(row) + ', bewerken'">
                   <span class="psl-row__line">
                     <b class="psl-row__name" [title]="row.supplierName">{{ row.supplierName }}</b>
                     <span class="wk-pill psl-row__pill">Inactief</span>
-                    <span class="psl-row__price">{{ price(row) }}@if (row.supplierIncoterm) {<small>{{ row.supplierIncoterm }}</small>}</span>
+                    <span class="psl-row__price">@if (row.exwPrice != null) {<small>EXW</small>}{{ price(row) }}</span>
                   </span>
                   <small class="psl-row__sub">{{ sub(row) }}</small>
                 </button>
@@ -82,7 +82,7 @@ import { sortSupplierRows, supplierRowHistory, supplierRowMeta } from './product
     .psl-row__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 700; }
     .psl-row__pill { flex: none; }
     .psl-row__price { flex: none; white-space: nowrap; margin-left: auto; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
-    .psl-row__price small { margin-left: 5px; color: var(--muted); font-size: 11px; font-weight: 650; }
+    .psl-row__price small { margin-right: 5px; color: var(--muted); font-size: 11px; font-weight: 650; }
     .psl-row__sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
     .psl-fold { justify-self: start; padding: 2px 4px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 650; cursor: pointer; }
     .psl-add {
@@ -94,7 +94,11 @@ import { sortSupplierRows, supplierRowHistory, supplierRowMeta } from './product
     .psl--phone .psl-rows { border: 0; border-radius: 16px; }
     .psl--phone .psl-rows > li + li { border-top: .5px solid var(--ios-sep, var(--line)); }
     .psl--phone .psl-row { min-height: 60px; padding: 10px 16px; }
+    .psl--phone .psl-row__line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 8px; }
     .psl--phone .psl-row__name, .psl--phone .psl-row__price { font-size: 15px; }
+    .psl--phone .psl-row__name { white-space: normal; overflow-wrap: anywhere; }
+    .psl--phone .psl-row__price { grid-column: 1 / -1; margin: 0; white-space: normal; }
+    .psl--phone .psl-row__pill { justify-self: end; }
     .psl--phone .psl-row__sub { font-size: 12.5px; }
     .psl--phone .psl-add { justify-self: stretch; min-height: 44px; }
   `,

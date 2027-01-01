@@ -85,19 +85,19 @@ export interface PendingPhotoUploadResult {
       }
     <div class="photo-toolbar">
       <div class="photo-toolbar__copy">
-        <span id="photo-order-help">De hoofdfoto verschijnt in lijsten en op documenten.<small>{{ productId() === null ? 'Foto’s worden bij het opslaan toegevoegd.' : 'Wijzigingen worden direct opgeslagen.' }}</small></span>
+        <span id="photo-order-help">De eerste foto is de standaardfoto. Open een foto om het gebruik te kiezen.<small>{{ productId() === null ? 'Foto’s worden bij het opslaan toegevoegd.' : 'Wijzigingen worden direct opgeslagen.' }}</small></span>
       </div>
 
       <div class="photo-add-group">
         <label class="photo-add" [class.photo-add--busy]="interactionDisabled()">
           <span class="photo-add__icon" aria-hidden="true">{{ interactionDisabled() ? '…' : '+' }}</span>
-          <span>{{ busy() ? 'Uploaden…' : (disabled() ? 'Opslaan…' : "Foto's toevoegen") }}</span>
+          <span>{{ busy() ? 'Uploaden…' : (disabled() ? 'Even geduld…' : 'Toevoegen') }}</span>
           <input class="photo-add__input" type="file"
                  accept="image/jpeg,image/png,image/gif,image/webp" multiple
                  [disabled]="interactionDisabled()"
                  (change)="upload($event)" />
         </label>
-        <button class="btn btn--sm" type="button" [disabled]="interactionDisabled()" (click)="libraryOpen.set(true)">Uit bibliotheek</button>
+        <button class="btn btn--sm" type="button" [disabled]="interactionDisabled()" (click)="libraryOpen.set(true)">Bibliotheek</button>
       </div>
     </div>
     @if (libraryOpen()) {
@@ -260,8 +260,8 @@ export interface PendingPhotoUploadResult {
         </div>
         @if (isOwnPhoto(photo)) {
           <div class="photo-details__primary">
-            <span>{{ isEffectivePrimary(photo) ? 'Hoofdfoto in lijsten en op documenten' : 'Gebruik als hoofdfoto in lijsten en op documenten' }}</span>
-            @if (!isEffectivePrimary(photo)) { <button class="btn btn--sm" type="button" [disabled]="interactionDisabled()" (click)="makePrimary(photo)">Gebruik op offertes en facturen</button> }
+            <span>{{ isEffectivePrimary(photo) ? 'Hoofdfoto van dit artikel' : 'Maak dit de eerste foto van het artikel' }}</span>
+            @if (!isEffectivePrimary(photo)) { <button class="btn btn--sm" type="button" [disabled]="interactionDisabled()" (click)="makePrimary(photo)">Hoofdfoto maken</button> }
           </div>
         }
         <fieldset class="photo-role-settings">
@@ -343,7 +343,7 @@ export interface PendingPhotoUploadResult {
     .photo-toolbar__copy small {
       display: block;
       margin-top: 3px;
-      font-size: 10px;
+      font-size: 12px;
     }
     .photo-add-group {
       display: flex;
@@ -359,14 +359,15 @@ export interface PendingPhotoUploadResult {
       gap: 7px;
       min-height: 42px;
       padding: 8px 13px;
-      border: 1px solid var(--rose-line);
+      border: 1px solid var(--action);
       border-radius: 10px;
-      background: var(--rose-soft);
-      color: var(--rose-dark);
+      background: var(--action);
+      color: var(--on-action, #fff);
       font-size: 12px;
       font-weight: 700;
       cursor: pointer;
     }
+    .photo-add:focus-within { outline: 2px solid currentColor; outline-offset: 3px; }
     .photo-add__icon {
       font-size: 20px;
       font-weight: 400;

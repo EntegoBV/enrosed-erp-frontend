@@ -61,7 +61,7 @@ const EXTRA_SWITCHES: ReadonlyArray<{ channel: CatalogChannel; label: string; he
 /**
  * One photo and everything about it (ui-spec 4.8): the photo, next to what
  * customers see now when that says something, where it is used for this
- * colour and for the series, and under "Meer instellingen" its colours, extra
+ * colour and for the series, and under "Foto beheren" its colours, extra
  * switches, file and removal. Every choice goes up at once; the panel saves
  * it and hands a fresh overview back, so this sheet never guesses. The rules
  * of the rows live in product-photos-state (sheetRows, sheetStage).
@@ -73,19 +73,24 @@ const EXTRA_SWITCHES: ReadonlyArray<{ channel: CatalogChannel; label: string; he
   template: `
     @if (photo(); as photo) {
       <app-sheet [title]="title()" [wide]="true" (closed)="closed.emit()">
-        <div body #root class="ps" [class.ps--fit]="!seriesOpen() && !moreOpen()" [attr.aria-busy]="busy()" (click)="rememberControl($event)">
+        <div body #root class="ps" [class.ps--large]="large()" [class.ps--fit]="!large() && !seriesOpen() && !moreOpen()" [attr.aria-busy]="busy()" (click)="rememberControl($event)">
           <div class="ps-stage" (keydown)="stageKeydown($event)">
-            <div class="ps-view" [class.ps-view--pair]="stage() === 'pair'" role="group" aria-roledescription="foto" tabindex="0" [attr.aria-label]="title()"
+            <div class="ps-view" [class.ps-view--pair]="!large() && stage() === 'pair'" role="group" aria-roledescription="foto" tabindex="0" [attr.aria-label]="title()"
                  (pointerdown)="startSwipe($event)" (pointerup)="finishSwipe($event)" (pointercancel)="swipe = null">
-              @if (stage() === 'pair' && reference(); as now) {
+              @if (!large() && stage() === 'pair' && reference(); as now) {
                 <figure class="ps-fig">
                   <figcaption><b>Dit zien klanten nu</b><small>Website en catalogus</small></figcaption>
                   <span class="ps-fig__img"><img [appAuthSrc]="now.mediumUrl || now.largeUrl" appAuthSize="medium" appAuthKeepSize draggable="false" alt="De foto die klanten nu zien" /></span>
                 </figure>
               }
               <figure class="ps-fig ps-fig--this">
-                @if (stage() === 'pair') { <figcaption><b>Deze foto</b><small>{{ words() }}</small></figcaption> }
-                <span class="ps-fig__img"><img [appAuthSrc]="photo.mediumUrl || photo.largeUrl" appAuthSize="medium" appAuthKeepSize draggable="false" [alt]="alt()" /></span>
+                @if (!large() && stage() === 'pair') { <figcaption><b>Deze foto</b><small>{{ words() }}</small></figcaption> }
+                <span class="ps-fig__img">
+                  <img [appAuthSrc]="large() ? photo.largeUrl : photo.mediumUrl || photo.largeUrl"
+                       [appAuthSize]="large() ? 'original' : 'medium'" appAuthKeepSize draggable="false" [alt]="alt()" />
+                  <button class="ps-zoom" type="button" [attr.aria-pressed]="large()" [attr.aria-label]="large() ? 'Terug naar fotokeuzes' : 'Foto vergroten'"
+                          (click)="large.set(!large())"><app-icon [name]="large() ? 'close' : 'expand'" [size]="18" /></button>
+                </span>
               </figure>
             </div>
             <div class="ps-nav">
@@ -106,9 +111,9 @@ const EXTRA_SWITCHES: ReadonlyArray<{ channel: CatalogChannel; label: string; he
             </div>
           </div>
 
-          <div class="ps-side">
+          <div class="ps-side" [hidden]="large()">
             <div>
-              <h3>Gebruik deze foto voor</h3>
+              <h3>Waar verschijnt deze foto?</h3>
               <p class="ps-seen"><app-icon name="eye" [size]="16" /><span>{{ seen() }}</span></p>
             </div>
             <ul class="ps-rows" [attr.aria-label]="'Voor ' + colour()">
@@ -131,7 +136,7 @@ const EXTRA_SWITCHES: ReadonlyArray<{ channel: CatalogChannel; label: string; he
             }
 
             <details class="ps-fold" [open]="moreOpen()" (toggle)="moreOpen.set($any($event.target).open)">
-              <summary><b>Meer instellingen</b><small>kleuren, extra tonen, bestand, verwijderen</small><app-icon name="chevron-down" [size]="18" /></summary>
+              <summary><b>Foto beheren</b><small>Kleuren, zichtbaarheid, downloaden of verwijderen</small><app-icon name="chevron-down" [size]="18" /></summary>
               <div class="ps-more">
                 @if (photo.kind === 'SERIES') {
                   <section data-ps="scope">
@@ -195,12 +200,12 @@ const EXTRA_SWITCHES: ReadonlyArray<{ channel: CatalogChannel; label: string; he
           <p class="sr-only" role="status" aria-live="polite">{{ title() }}</p>
         </div>
         <div foot class="ps-foot">
-          <span class="ps-foot__note">Elke keuze wordt meteen bewaard.</span>
+          <span class="ps-foot__note">{{ large() ? (photos().length > 1 ? 'Blader met de pijlen.' : '') : 'Elke keuze wordt meteen bewaard.' }}</span>
           @if (canShare) {
             <button class="btn ps-desk" type="button" [disabled]="busy()" (click)="shareRequested.emit(photo)"><app-icon name="share" [size]="17" /> Delen</button>
           }
           <button class="btn ps-desk" type="button" [disabled]="busy()" (click)="downloadRequested.emit(photo)"><app-icon name="download" [size]="17" /> Download origineel</button>
-          <button class="btn btn--primary" type="button" (click)="closed.emit()">Klaar</button>
+          <button class="btn btn--primary" type="button" (click)="large() ? large.set(false) : closed.emit()">{{ large() ? 'Terug naar keuzes' : 'Klaar' }}</button>
         </div>
       </app-sheet>
     }
@@ -211,7 +216,7 @@ const EXTRA_SWITCHES: ReadonlyArray<{ channel: CatalogChannel; label: string; he
       @switch (row.state) {
         @case ('use') {
           <button class="btn btn--sm ps-use" type="button" [disabled]="busy()" [attr.data-initial-focus]="focus ? '' : null"
-                  [attr.aria-label]="row.label" (click)="use(row, true)">Gebruik hier</button>
+                  [attr.aria-label]="row.label" (click)="use(row, true)">Deze kiezen</button>
         }
         @case ('chosen') {
           <span class="ps-row__on"><span><i aria-hidden="true"><app-icon name="tick" [size]="11" /></i>In gebruik</span>
@@ -256,6 +261,15 @@ const EXTRA_SWITCHES: ReadonlyArray<{ channel: CatalogChannel; label: string; he
     .ps-fig figcaption small { color: var(--ink-2); font-size: 12.5px; }
     .ps-fig__img { position: relative; flex: 1 0 auto; height: var(--ps-h); }
     .ps-fig__img img { position: absolute; inset: 5px; width: calc(100% - 10px); height: calc(100% - 10px); object-fit: contain; }
+    .ps-side[hidden] { display: none; }
+    .ps.ps--large { grid-template-columns: minmax(0, 1fr); }
+    .ps--large .ps-view { --ps-h: clamp(220px, calc(90dvh - 248px), 810px); }
+    .ps-zoom {
+      position: absolute; top: 5px; right: 5px; display: grid; place-items: center;
+      width: 44px; height: 44px; background: rgb(25 16 22 / 74%); color: white; border: 0;
+      border-radius: 12px; cursor: zoom-in;
+    }
+    .ps-zoom[aria-pressed=true] { cursor: zoom-out; }
     .ps-nav { display: flex; align-items: center; gap: 6px; min-width: 0; }
     .ps-step { display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%;
       background: var(--surface); color: var(--ink); cursor: pointer; }
@@ -342,6 +356,7 @@ const EXTRA_SWITCHES: ReadonlyArray<{ channel: CatalogChannel; label: string; he
   `,
 })
 export class ProductPhotoSheet {
+  readonly large = signal(false);
   /** The list the arrows walk through: the grid the sheet was opened from. */
   readonly photos = input.required<ProductPhotoOverviewPhoto[]>();
   readonly key = model.required<string>();
@@ -468,7 +483,7 @@ export class ProductPhotoSheet {
     });
     /* A save disables every control for a moment, which drops keyboard focus.
        Hand it back to the control that started the save, or to what took its
-       place ("Gebruik hier" becomes "Terug naar automatisch"). */
+       place ("Deze kiezen" becomes "Terug naar automatisch"). */
     let wasBusy = false;
     effect(() => {
       const busy = this.busy();

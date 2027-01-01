@@ -898,11 +898,11 @@ export class ProductView {
     return this.money.transform(row.exwPrice, row.exwCurrency ?? row.supplierCurrency ?? 'USD');
   }
 
-  /** Phone, under the price: the extra cost and the incoterm ("+ $ 0,15 · FOB"). */
+  /** The supplier's shipping terms never describe this stored factory price. */
   supplierTrail(row: ProductSupplierRow): string {
     const currency = row.exwCurrency ?? row.supplierCurrency ?? 'USD';
     const extra = row.exwPrice !== null && row.extraUnitCost && row.extraUnitCost > 0 ? `+ ${this.money.transform(row.extraUnitCost, currency)}` : null;
-    return [extra, row.supplierIncoterm].filter(Boolean).join(' · ');
+    return row.exwPrice == null ? '' : extra ? 'EXW · ' + extra : 'EXW';
   }
 
   /** Phone, under the name: version, reference, MOQ, lead time and the last order ("… · laatst PO-2026-005"). */

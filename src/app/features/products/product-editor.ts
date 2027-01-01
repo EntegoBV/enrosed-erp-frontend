@@ -78,6 +78,7 @@ import { productEditorReady, visibleProductEditorTab } from './product-editor-st
 import { effectiveOrderStep, orderStepOf } from './product-order-step';
 import { SkuSuggester } from './product-sku-suggester';
 import { SkuConflict, skuConflictOf } from './product-sku-conflict';
+import { ProductSkuInspector } from './product-sku-inspector';
 
 function blankProduct(supplierId: number | null, currency: Currency): Product {
   return {
@@ -111,7 +112,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
   host: { id: 'product-editor-workspace' },
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [KgPipe, 
-    FormsModule, PageHeader, PhotoManager, ProductPhotosPanel, ProductPublicationEditor, ProductSupplierAgreementEditor,
+    FormsModule, PageHeader, PhotoManager, ProductPhotosPanel, ProductSkuInspector, ProductPublicationEditor, ProductSupplierAgreementEditor,
     ProductVariantGroup, ProductFamilySharedFieldsSheet, WebsiteStockAction, WebsiteStockSheet, Sheet, AmountPipe, EurPipe, NumPipe, CbmPipe,
     DateTimeNlPipe, DecimalInput, RouterLink, AuthImage, Icon, ContextMenu, HybridActions, Segmented, NgTemplateOutlet, ProductSalesSetup, ProductCostHistorySheet,
     Skeleton, StockBookingSheet, ProductChannelPrice, ProductCustomerPrices, StockMovementSource, ProductSupplierList, HostPage, HostStickyBand],
@@ -199,7 +200,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
         </span>
       }
       <button class="btn btn--primary btn--sm" type="button"
-              [disabled]="saveBusy()"
+              [disabled]="saveBusy() || dockPhotoNote()"
               (click)="save()">{{ saveActionLabel() }}</button>
     </app-page-header>
     }
@@ -245,7 +246,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
             Acties <span aria-hidden="true">⌄</span>
           </button>
         }
-        <button class="btn btn--sm btn--primary" type="button" [disabled]="saveBusy()" (click)="save()">{{ saveActionLabel() }}</button>
+        <button class="btn btn--sm btn--primary" type="button" [disabled]="saveBusy() || dockPhotoNote()" (click)="save()">{{ saveActionLabel() }}</button>
       </div>
     </header>
 
@@ -453,12 +454,12 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
         <div class="sku-conflict" role="alert">
           <strong>{{ conflict.message }}</strong>
           @if (conflict.productId) {
-            <a [routerLink]="['/products', conflict.productId]" target="_blank" rel="noopener">
-              Artikel openen <span aria-hidden="true">↗</span><span class="sr-only"> in nieuw tabblad</span>
+            <a [href]="'/products/' + conflict.productId" aria-haspopup="dialog" (click)="inspectSku($event, conflict)">
+              Artikel openen <span aria-hidden="true">›</span>
             </a>
           } @else if (conflict.deletedProductId) {
-            <a routerLink="/activity" [queryParams]="{ type: 'PRODUCT', id: conflict.deletedProductId }" target="_blank" rel="noopener">
-              Logboek openen <span aria-hidden="true">↗</span><span class="sr-only"> in nieuw tabblad</span>
+            <a [href]="'/activity?type=PRODUCT&id=' + conflict.deletedProductId" aria-haspopup="dialog" (click)="inspectSku($event, conflict)">
+              Logboek openen <span aria-hidden="true">›</span>
             </a>
           }
         </div>
@@ -940,7 +941,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
     <section class="card editor-section erp-workspace__section" id="purchasing" aria-labelledby="purchasing-title">
       <div class="card__head section-head erp-workspace__section-head">
         <span class="section-head__number erp-workspace__section-index" aria-hidden="true">04</span>
-        <div><h2 id="purchasing-title">Inkoop</h2><p>Leveranciers, fabrieksprijs en kostprijsopbouw</p></div>
+        <div><h2 id="purchasing-title">Inkoop</h2><p>Leveranciers, EXW-prijs en kostprijsopbouw</p></div>
       </div>
       <div class="card__body">
         @if (purchaseMode() === 'rows') {
@@ -955,7 +956,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
         <div class="form-grid">
           @if (purchaseMode() === 'new' || purchaseMode() === 'legacy') {
           <div class="field">
-            <label class="req" for="p-exw">EXW prijs</label>
+            <label class="req" for="p-exw">EXW-prijs per {{ salesUnit(draft()).singular }}</label>
             <input class="input num right" id="p-exw" appDecimal cents
                    inputmode="decimal" [ngModel]="draft().exwPrice"
                    (ngModelChange)="patch({ exwPrice: +$event })" />
@@ -1536,7 +1537,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
         <section class="editor-rail__card">
           <h3>Kostprijs &amp; marge</h3>
           <div class="desk-chain">
-            <div class="desk-chain__row"><i></i><span>Fabrieksprijs <small>{{ draft().exwCurrency || 'USD' }}@if (draft().extraUnitCost) { · + {{ draft().extraUnitCost | amount }} extra per {{ salesUnit(draft()).singular }} }</small></span><b>{{ draft().exwPrice !== null && draft().exwPrice !== undefined ? (draft().exwPrice | amount) : '—' }}</b></div>
+            <div class="desk-chain__row"><i></i><span>EXW-prijs <small>{{ draft().exwCurrency || 'USD' }}@if (draft().extraUnitCost) { · + {{ draft().extraUnitCost | amount }} extra per {{ salesUnit(draft()).singular }} }</small></span><b>{{ draft().exwPrice !== null && draft().exwPrice !== undefined ? (draft().exwPrice | amount) : '—' }}</b></div>
             <div class="desk-chain__row desk-chain__row--sub"><i>=</i><span>Kostprijs <small>@if (draft().landedCostSource) {geland · uit <span class="pe-nowrap">{{ draft().landedCostSource }}</span>} @else {nog geen calculatie}</small></span><b>{{ draft().landedCostEur !== null && draft().landedCostEur !== undefined ? (draft().landedCostEur | eur: 2) : '—' }}</b></div>
             <div class="desk-chain__row"><i>+</i><span>{{ priceStrategy() === 'FIXED' ? 'Vaste verkoopprijs' : 'Opslag' }} <small>{{ priceStrategy() === 'FIXED' ? 'los van de kost' : (draft().markupPct ?? 0) + ' % op de kostprijs' }}</small></span><b>{{ priceStrategy() === 'FIXED' ? '' : (unitMargin() | eur) }}</b></div>
             <div class="desk-chain__row desk-chain__row--total"><i>=</i><span>Verkoopprijs per {{ salesUnit(draft()).singular }} <small>marge {{ unitMargin() | eur: 2 }} · {{ marginPercent() | num: 0 }} %</small></span><b>{{ salesPrice() > 0 ? (salesPrice() | eur: 2) : '—' }}</b></div>
@@ -1636,6 +1637,10 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
     @if (websiteStockOpen() && savedFamily(); as saved) {
       <app-website-stock-sheet [family]="saved" [productId]="draft().id"
                                (saved)="onWebsiteStockSaved($event)" (closed)="websiteStockOpen.set(false)" />
+    }
+
+    @if (inspectingSku(); as conflict) {
+      <app-product-sku-inspector [conflict]="conflict" (closed)="inspectingSku.set(null)" />
     }
 
     <!-- Voorraad boeken: the one sheet for every booking (the tiles keep their guarded on-blur recount). -->
@@ -2586,6 +2591,12 @@ export class ProductEditor implements OnDestroy {
   readonly savedHere = signal(history.state?.savedHere === true);
   readonly saveError = signal<string | null>(null);
   readonly skuConflict = signal<SkuConflict | null>(null);
+  readonly inspectingSku = signal<SkuConflict | null>(null);
+  inspectSku(event: MouseEvent, conflict: SkuConflict): void {
+    if (event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    this.inspectingSku.set(conflict);
+  }
   private readonly refusedCopySku = signal<SkuConflict | null>(null);
   readonly productLoadError = signal<string | null>(null);
   readonly productLoading = signal(false);

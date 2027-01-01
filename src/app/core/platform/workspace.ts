@@ -4,6 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
 import { FINANCE_NAV } from '../../features/finance/finance-sections';
 import { WorkspaceTabs } from './workspace-tabs';
+import { tabPosition } from './workspace-tab-choice';
 import { Auth } from '../api/auth';
 import { NAV_DEVICE, NAV_GROUPS, NAV_HOME, NAV_MORE, NAV_WORKSPACES, navItemVisible, navItemUrl, type NavItem } from './nav-items';
 
@@ -32,8 +33,6 @@ const recordLabels: Record<string, string> = { sales: 'Verkooporder', purchasing
 
 /** A tab of the strip. `kept`: opened on purpose, it stays until he closes it. `used` grows with every visit. */
 type Tab = { item: NavItem; kept: boolean; used: number };
-/** Pages that got a tab by themselves: with one more, the one he has not seen for the longest gives way. */
-const PASSING_TABS = 6;
 const MOST_TABS = 24;
 
 /** Keep only validated staff destinations. No tokens, personal names, searches or form contents in storage. */
@@ -48,6 +47,9 @@ export class Workspace {
   readonly pins = computed(() => this.preferences().pins.map(id => this.targets().find(t => t.id === id)).filter((t): t is NavItem => !!t));
   /** The open tabs, each in its own place in the row; the names of records live in memory only. */
   private readonly opened = signal<readonly Tab[]>([]);
+  private front: string | null = null;
+  private readonly visited = signal<NavItem[]>([]);
+  readonly history = computed(() => this.visited().filter(item => item.id !== this.current()?.id).slice(0, 4));
   private readonly names = signal<ReadonlyMap<string, string>>(new Map());
   readonly tabs = inject(WorkspaceTabs);
   readonly current = computed(() => this.itemFor(this.url()));
@@ -139,24 +141,38 @@ export class Workspace {
     const tabs = this.opened(), closed = tabs.filter(gone);
     if (!closed.length) return;
     this.opened.set(tabs.filter(tab => !closed.includes(tab)));
+    this.visited.update(items => items.filter(item => !closed.some(tab => tab.item.id === item.id)));
+    if (closed.some(tab => tab.item.id === this.front)) this.front = null;
     for (const { item } of closed) this.tabs.dismiss(navItemUrl(item));
     this.names.update(names => new Map([...names].filter(([id]) => !closed.some(tab => tab.item.id === id))));
   }
   private place(item: NavItem, kept: boolean): void {
     const current = this.current()?.id;
-    this.opened.update(tabs => {
-      const used = Math.max(0, ...tabs.map(t => t.used)) + 1;
-      // One opened behind this page counts as seen before it, so closing this page still goes back to where he was.
-      const next = tabs.some(t => t.item.id === item.id)
-        ? tabs.map(t => t.item.id === item.id ? { item, kept: kept || t.kept, used: kept ? t.used : used } : t)
-        : [...tabs, { item, kept, used: kept ? 0 : used }];
-      for (;;) {
-        const passing = next.filter(t => !t.kept);
-        const from = passing.length > PASSING_TABS ? passing : next.length > MOST_TABS ? next : [];
-        const oldest = from.filter(t => t.item.id !== item.id && t.item.id !== current).sort((a, b) => a.used - b.used)[0];
-        if (!oldest) return next;
-        next.splice(next.indexOf(oldest), 1);
+    const tabs = this.opened();
+    const index = tabPosition(tabs, this.front, item.id, kept);
+    const slot = tabs[index];
+    if (!kept) {
+      const previous = tabs.find(tab => tab.item.id === this.front)?.item;
+      if (previous && previous.id !== item.id) {
+        const named = { ...previous, label: this.nameOf(previous).full };
+        this.visited.update(items => [named, ...items.filter(old => old.id !== named.id)].slice(0, 5));
       }
+      this.front = item.id;
+    }
+    const next = [...tabs];
+    const tab = { item, kept: kept || !!slot?.kept, used: kept ? slot?.used ?? 0 : Math.max(0, ...tabs.map(t => t.used)) + 1 };
+    if (index < 0) next.push(tab);
+    else next[index] = tab;
+    if (next.length > MOST_TABS) {
+      const oldest = next.filter(t => t.item.id !== item.id && t.item.id !== current).sort((a, b) => a.used - b.used)[0];
+      next.splice(next.indexOf(oldest), 1);
+    }
+    // Keep the router's own short-lived scroll and filter history available for Back.
+    this.opened.set(next);
+    if (slot && slot.item.id !== item.id) this.names.update(names => {
+      const copy = new Map(names);
+      copy.delete(slot.item.id);
+      return copy;
     });
   }
   readonly open = signal(false);
@@ -169,6 +185,8 @@ export class Workspace {
       const user = this.user();
       this.open.set(false);
       this.opened.set([]);
+      this.front = null;
+      this.visited.set([]);
       this.names.set(new Map());
       this.preferences.set(defaults);
       if (!user) {
@@ -182,11 +200,14 @@ export class Workspace {
         if (recent?.user === user && Array.isArray(recent.ids)) {
           const targets = this.targets();
           const [kept, seen] = [recent.kept, recent.seen].map(ids => Array.isArray(ids) ? ids : []);
+          // Migrate old sessions with six automatically opened pages, preserving every deliberate tab.
+          const regular = [...seen].reverse().find(id => !kept.includes(id) && recent.ids.includes(id));
           this.opened.set(recent.ids.slice(0, MOST_TABS).flatMap((id: unknown) => {
-            if (typeof id !== 'string') return [];
+            if (typeof id !== 'string' || (id !== regular && !kept.includes(id))) return [];
             const known = targets.find(t => t.id === id), item = this.itemFor(known ? navItemUrl(known) : id);
             return item && item.id === id ? [{ item, kept: kept.includes(id), used: seen.indexOf(id) }] : [];
           }));
+          this.front = untracked(this.opened).find(tab => tab.item.id === recent.active)?.item.id ?? null;
         }
       } catch { /* private window */ }
       try {
@@ -201,7 +222,7 @@ export class Workspace {
       if (!user) return;
       const tabs = this.opened(), idsOf = (some: readonly Tab[]) => some.map(t => t.item.id);
       // `ids` in the order of the row, `seen` in the order he last saw them.
-      const recent = { user, ids: idsOf(tabs), kept: idsOf(tabs.filter(t => t.kept)), seen: idsOf([...tabs].sort((a, b) => a.used - b.used)) };
+      const recent = { user, active: this.front, ids: idsOf(tabs), kept: idsOf(tabs.filter(t => t.kept)), seen: idsOf([...tabs].sort((a, b) => a.used - b.used)) };
       try { sessionStorage.setItem('erp.workspace.recent', JSON.stringify(recent)); } catch { /* memory only */ }
     });
     effect(() => {

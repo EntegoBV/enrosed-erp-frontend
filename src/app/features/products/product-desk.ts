@@ -424,7 +424,7 @@ interface IssueGroup { key: string; label: string; action: string; link: unknown
             <span class="pdk-supplier__line"><b class="pdk-supplier__name" [title]="row.supplierName">{{ row.supplierName }}</b>@if (row.preferred) {<i class="wk-pill tone-accent">Voorkeur</i>} @else if (!row.active) {<i class="wk-pill">Inactief</i>}</span>
             <small class="pdk-supplier__sub" [title]="supplierLine(row)">{{ supplierLine(row) }}</small>
           </span>
-          <span class="pdk-supplier__price">{{ supplierPrice(row) }}@if (row.supplierIncoterm) {<small>{{ row.supplierIncoterm }}</small>}</span>
+          <span class="pdk-supplier__price">{{ supplierPrice(row) }}@if (row.exwPrice != null) {<small>EXW</small>}</span>
         </div>
       </ng-template>
 

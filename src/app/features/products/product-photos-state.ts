@@ -1150,13 +1150,26 @@ export interface TileFoot {
   words: string;
 }
 
-const SERIES_PLUS: Readonly<Record<SeriesRowKey, string>> = {
-  opening: '+ eerste foto op de productpagina', quote: '+ de bestelpagina',
-  detail: '+ de grote catalogusfoto', overview: '+ de kleine catalogusfoto',
-};
-const SERIES_ONLY: Readonly<Record<SeriesRowKey, string>> = {
-  opening: 'eerste foto op de productpagina', quote: 'bestelpagina',
-  detail: 'grote catalogusfoto', overview: 'kleine catalogusfoto',
+/** Only the gallery is grouped by use. Never change the website's saved order or a photo's assignments. */
+export function galleryRank(photo: ProductPhotoOverviewPhoto, places: ResolvedPlaces | null): number {
+  const uses = tileUses(photo, places);
+  if (uses.website) return 0;
+  if (uses.catalogue) return 1;
+  if (uses.onDocuments) return 2;
+  if (uses.series.length) return 3;
+  if (photo.visibility.website || photo.visibility.catalogue || photo.visibility.orderApp) return 4;
+  return 5;
+}
+
+export function galleryByUse(photos: readonly ProductPhotoOverviewPhoto[], places: ResolvedPlaces | null): ProductPhotoOverviewPhoto[] {
+  return photos.map(photo => ({ photo, rank: galleryRank(photo, places) }))
+    .sort((left, right) => left.rank - right.rank)
+    .map(item => item.photo);
+}
+
+const SERIES_SHORT: Readonly<Record<SeriesRowKey, string>> = {
+  opening: 'Startfoto website', quote: 'Bestelpagina',
+  detail: 'Catalogus groot', overview: 'Catalogus klein',
 };
 const SERIES_SPOKEN: Readonly<Record<SeriesRowKey, string>> = {
   opening: 'als eerste foto op de productpagina', quote: 'op de bestelpagina',
@@ -1170,11 +1183,10 @@ export function tileFoot(
   colour: string,
   view: 'colour' | 'series' = 'colour',
 ): TileFoot {
-  const seriesOnly = uses.series.length > 1
-    ? `Voor de hele reeks: ${uses.series.length} plekken`
-    : uses.series.length === 1 ? `Voor de hele reeks: ${SERIES_ONLY[uses.series[0]]}` : '';
+  const seriesOnly = uses.series.map(key => SERIES_SHORT[key]).join(' · ');
   if (photo.kind === 'SERIES' && photo.scope === 'OTHER_VARIANT') {
-    const text = seriesOnly || (photo.visibility.website ? 'Extra foto op de website' : 'Niet op de website');
+    const text = seriesOnly || (photo.visibility.website ? 'Extra foto op de website'
+      : photo.visibility.catalogue ? 'Beschikbaar voor de catalogus' : photo.visibility.orderApp ? 'In de orderapp' : 'Niet in gebruik');
     return { chips: [], text, quiet: false, words: text };
   }
   const lead: TileFoot['chips'] = [
@@ -1186,19 +1198,17 @@ export function tileFoot(
     const chips = [
       ...(uses.website ? ['Website'] : []),
       ...(uses.catalogue ? ['Catalogus'] : []),
-      ...(uses.documents ? ['Offertes'] : []),
+      ...(uses.onDocuments ? ['Offertes'] : []),
     ];
     if (chips.length === 1 && uses.documents && !uses.series.length) {
       return { chips: lead, text: 'Alleen op offertes en facturen', quiet: false, words: 'Alleen op offertes en facturen' };
     }
-    const text = uses.series.length > 1 ? `+ ${uses.series.length} plekken van de reeks`
-      : uses.series.length === 1 ? SERIES_PLUS[uses.series[0]] : '';
+    const text = seriesOnly;
     const nouns = [...(uses.website ? ['websitefoto'] : []), ...(uses.catalogue ? ['catalogusfoto'] : [])];
     const spoken = [
       nouns.length ? `${capitalised(listNl(nouns))} van ${colour}` : '',
-      uses.documents ? (nouns.length ? 'ook op offertes en facturen' : 'Op offertes en facturen') : '',
-      uses.series.length > 1 ? `en op ${uses.series.length} plekken van de reeks`
-        : uses.series.length === 1 ? `en ${SERIES_SPOKEN[uses.series[0]]}` : '',
+      uses.onDocuments ? (nouns.length ? 'ook op offertes en facturen' : 'Op offertes en facturen') : '',
+      uses.series.length ? `en ${listNl(uses.series.map(key => SERIES_SPOKEN[key]))}` : '',
     ].filter(Boolean);
     return {
       chips: [...lead, ...chips.map((label) => ({ label, tone: 'accent' as PhotoTone }))],
@@ -1207,7 +1217,7 @@ export function tileFoot(
   }
   if (seriesOnly) return { chips: lead, text: seriesOnly, quiet: false, words: seriesOnly };
   const text = photo.visibility.website ? 'Extra foto op de website'
-    : photo.visibility.catalogue ? 'Mag in de catalogus' : 'Niet in gebruik';
+    : photo.visibility.catalogue ? 'Beschikbaar voor de catalogus' : photo.visibility.orderApp ? 'In de orderapp' : 'Niet in gebruik';
   return { chips: lead, text, quiet: text === 'Niet in gebruik', words: text };
 }
 
@@ -1615,8 +1625,8 @@ export function scopeSavedMessage(allColours: boolean, colour: string): string {
 /** Fixed toasts and fallbacks of the section; the server's own sentence wins for a failure. */
 export const PHOTO_MESSAGES = {
   documentsUseWebsite: 'Offertes en facturen tonen nu de websitefoto.',
-  undoLeftOnWebsite: 'De keuze is teruggezet, maar de foto staat nog als extra foto op de website. Zet dat uit bij de foto, onder ‘Meer instellingen’.',
-  undoLeftInCatalogue: 'De keuze is teruggezet, maar de foto mag nog in de catalogus. Zet dat uit bij de foto, onder ‘Meer instellingen’.',
+  undoLeftOnWebsite: 'De keuze is teruggezet, maar de foto staat nog als extra foto op de website. Zet dat uit bij de foto, onder ‘Foto beheren’.',
+  undoLeftInCatalogue: 'De keuze is teruggezet, maar de foto mag nog in de catalogus. Zet dat uit bij de foto, onder ‘Foto beheren’.',
   undoRefused: 'De wijziging is niet teruggezet.',
   sizeLarge: 'Grote catalogusfoto: groot en breed',
   sizeStandard: 'Grote catalogusfoto: standaard formaat',
@@ -1888,7 +1898,7 @@ export interface SheetRow {
   name: string;
   sub: string;
   /**
-   * use = "Gebruik hier"; chosen = in use, "Terug naar automatisch";
+   * use = "Deze foto kiezen"; chosen = in use, "Terug naar automatisch";
    * automatic = in use, "Zelf vastzetten"; hidden = the stored choice of a
    * place that does not show it, "Terug naar automatisch"; on = in use,
    * nothing to tap; plain = "Geen eigen keuze"; order = "Volgorde wijzigen";
@@ -1939,7 +1949,7 @@ function sheetChoiceRow(
       ? row('automatic', 'Automatisch gekozen', `${name}: in gebruik, automatisch gekozen. Zelf vastzetten.`)
       : row('on', 'Automatisch gekozen');
   }
-  // Sending the stored key again would change nothing: the way out is back to automatic, or the switch under "Meer instellingen".
+  // Sending the stored key again would change nothing: the way out is back to automatic, or the switch under "Foto beheren".
   if (target.chosenKey === photo.key) {
     const why = kind === 'website' ? websiteNotShown(target.place).reason
       : kind === 'catalogue' ? catalogueNotShown(target.place, colour).reason : null;
@@ -1962,7 +1972,7 @@ function sheetChoiceRow(
   return row('use', kind === 'website' ? `Als een klant ${colour} kiest`
     : kind === 'catalogue' ? (target.allowAllColours ? 'In de pdf-catalogus' : `Bij ${colour} in de pdf-catalogus`)
       : kind === 'documents' ? `Bij ${colour} op de pdf`
-        : 'Voor alle kleuren', `${name}: niet in gebruik. Gebruik hier.`);
+        : 'Voor alle kleuren', `${name}: niet in gebruik. Deze foto kiezen.`);
 }
 
 function sheetDocumentsRow(overview: ProductPhotoOverview, places: ResolvedPlaces, photo: ProductPhotoOverviewPhoto, colour: string): SheetRow {
@@ -2065,21 +2075,21 @@ export function addSheetTexts(count: number, colour: string, scope: 'THIS_VARIAN
 } {
   return {
     title: count === 1 ? 'Foto toevoegen' : `${count} foto’s toevoegen`,
-    scopeLabel: 'Bij welke kleuren hoort deze foto?',
+    scopeLabel: count === 1 ? 'Bij welke kleuren hoort deze foto?' : 'Bij welke kleuren horen deze foto’s?',
     onlyThis: `Alleen ${colour}`,
     all: 'Alle kleuren',
     scopeHelp: scope === 'THIS_VARIANT'
-      ? `De foto hoort alleen bij ${colour}. Alleen zo’n foto kan de catalogusfoto van ${colour} worden.`
-      : 'De foto hoort bij elke kleur van deze reeks.',
+      ? `Alleen een foto van ${colour} zelf kan de catalogusfoto van die kleur worden.`
+      : 'De foto hoort bij alle kleuren van deze reeks.',
     extraLabel: 'Ook tonen als extra foto',
     website: { label: 'In de fotogalerij op de website', help: 'Op de productpagina, tussen de andere foto’s.' },
     catalogue: { label: 'Mag in de catalogus', help: 'Een pdf met meer foto’s per reeks kan hem gebruiken.' },
-    extraHelp: 'Allebei uit? Dan staat de foto klaar bij ‘Alle foto’s’ en kies je later waar hij komt.',
+    extraHelp: 'Je kunt dit later wijzigen via Galerij → Foto beheren.',
     // "Wijzig" is bold: rest + strong + tail.
     tip: {
-      rest: 'Moet dit meteen de website- of catalogusfoto worden? Dat gaat sneller via',
-      strong: 'Wijzig',
-      tail: 'bij Website of Catalogus: daar upload en kies je in één keer.',
+      rest: 'Om de hoofdfoto te vervangen, kies je',
+      strong: 'Hoofdfoto’s → Wijzig',
+      tail: 'bij de juiste bestemming.',
     },
   };
 }

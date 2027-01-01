@@ -2,8 +2,8 @@ import { Icon } from '../../shared/icon';
 import { CompanyResearchCard } from '../company-research/company-research-card';
 import { VatPreviewCard } from '../company-research/vat-preview';
 import { CompanyPatch } from '../company-research/company-suggestion';
-import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { SalesApi } from '../../core/api/sales-api';
 import { PartnerSalesApi } from '../../core/api/partner-sales-api';
@@ -99,15 +99,14 @@ import {
             @if (countryOutsideFreight(); as land) {
               <span class="hint hint--warn">{{ land }} staat niet bij Landen &amp; vracht:
                 offertes naar dit land lukken pas als je het daar toevoegt.
-                <!-- In a new tab: routing away would destroy this sheet and the half-typed customer with it. -->
-                <a routerLink="/countries" target="_blank" rel="noopener">Landen &amp; vracht openen ›</a></span>
+                <a routerLink="/countries">Landen &amp; vracht openen ›</a></span>
             }</div>
               </div>
               @if (duplicate(); as match) {
                 <div class="duplicate">
                   <app-icon name="info" [size]="17"/>
                   <div><b>Dit btw-nummer staat al op de fiche van {{ match.company }}.</b>
-                    <a routerLink="/customers" [queryParams]="{bedrijfscheck: match.id}" target="_blank" rel="noopener">Bestaande bedrijfscheck openen ↗</a>
+                    <a routerLink="/customers" [queryParams]="{bedrijfscheck: match.id}">Bestaande bedrijfscheck openen ›</a>
                   </div>
                 </div>
               }
@@ -388,6 +387,9 @@ export class CustomerSheet implements OnInit {
   private readonly partnerSales = inject(PartnerSalesApi);
   private readonly work = inject(WorkQueue);
   private readonly ui = inject(Ui);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly router = inject(Router);
+  private readonly destroy = inject(DestroyRef);
   readonly desktop = inject(DesktopViewport);
 
   readonly paymentTerms = STANDARD_PAYMENT_TERMS;
@@ -435,6 +437,25 @@ export class CustomerSheet implements OnInit {
       : { ...blankCustomer(defaultCustomerCountry(this.countries().map((country) => country.code))), ...(this.prefill() ?? {}) });
     /* Terms outside the list open as "Anders…" with their field, or nobody could read or change them. */
     this.customPaymentTerms.set(this.paymentChoice() === '__other__');
+    // Route links in this sheet, including the mail history, now stay in this tab.
+    const initial = JSON.stringify(this.draft());
+    const leave = (event: MouseEvent) => {
+      if (event.ctrlKey || event.metaKey || event.button !== 0 || !(event.target instanceof Element)) return;
+      const link = event.target.closest('a[href]');
+      if (!(link instanceof HTMLAnchorElement) || link.origin !== location.origin || link.target || link.hasAttribute('download')) return;
+      if (!this.saving() && JSON.stringify(this.draft()) === initial) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (this.saving()) return;
+      const destination = link.pathname + link.search + link.hash;
+      this.ui.confirm({ title: 'Klantfiche verlaten?', message: 'Je hebt onbewaarde wijzigingen. Als je doorgaat, gaan ze verloren.',
+        confirmLabel: 'Zonder opslaan verder', danger: true }, () => {
+          this.closed.emit();
+          void this.router.navigateByUrl(destination);
+        });
+    };
+    this.host.nativeElement.addEventListener('click', leave, true);
+    this.destroy.onDestroy(() => this.host.nativeElement.removeEventListener('click', leave, true));
   }
 
   paymentChoice(): string {

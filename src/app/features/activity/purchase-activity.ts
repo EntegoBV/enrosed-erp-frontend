@@ -101,6 +101,7 @@ export class PurchaseActivity {
   private readonly api = inject(ActivityApi);
   protected readonly summaryText = activitySummaryText;
   readonly orderId = input.required<number>();
+  readonly entityType = input<'PURCHASE_ORDER' | 'PRODUCT'>('PURCHASE_ORDER');
   readonly collapsible = input(false);
   readonly open = signal(false);
   readonly items = signal<ActivityEvent[]>([]);
@@ -155,7 +156,7 @@ export class PurchaseActivity {
     if (before === null || this.loadingMore()) return;
     this.loadingMore.set(true);
     try {
-      const page = await this.api.list({ entityType: 'PURCHASE_ORDER',
+      const page = await this.api.list({ entityType: this.entityType(),
         entityId: this.orderId(), before, limit: 50 });
       this.items.update((current) => [...current, ...page.items]);
       this.nextBefore.set(page.nextBefore);
@@ -171,7 +172,7 @@ export class PurchaseActivity {
     this.loading.set(true);
     this.error.set('');
     try {
-      const page = await this.api.list({ entityType: 'PURCHASE_ORDER', entityId: orderId, limit: 50 });
+      const page = await this.api.list({ entityType: this.entityType(), entityId: orderId, limit: 50 });
       if (requestId !== this.requestId) return;
       this.items.set(page.items);
       this.nextBefore.set(page.nextBefore);

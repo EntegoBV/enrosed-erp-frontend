@@ -123,8 +123,7 @@
   }
 }
 
-/* Destinations and the colour's library are both actionable at first paint.
-   The same uploader, picker and reordering controls stay mounted. */
+/* Let the gallery occupy the full sheet on the open Duo. */
 @media screen {
   #{duo.$side}:not([data-host]) #product-editor-workspace {
     #media .section-head { min-height: 45px; padding-block: 8px; }
@@ -133,58 +132,8 @@
     .photo-manager .photo-add-group > * { min-height: 44px; }
     .photo-manager .photo-strip { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
     .photo-toolbar__copy small { font-size: 12px; }
-    .pp:has(> .pp-channels) {
-      display: grid; grid-template-columns: minmax(0, 51fr) minmax(0, 49fr);
-      gap: 16px; align-items: start;
-      .pp-channels { display: grid; min-width: 0; gap: 12px; }
-      .pp-channels > * { min-width: 0; }
-      .pl-head { display: grid; align-content: center; min-height: 44px; }
-      .pl-head p { font-size: 12px; }
-      .places { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-      .place {
-        grid-template-columns: 80px minmax(0, 1fr) auto;
-        grid-template-rows: auto auto; align-items: start; gap: 5px 10px;
-        padding: 10px; border-radius: 15px; border-color: var(--line);
-      }
-      .place .place__pic {
-        grid-area: 1 / 1 / 3; align-self: center; height: 80px; min-height: 0;
-        border-radius: 11px; padding: 2px; border: 1px solid var(--line);
-        &.place__pic--none { border-style: dashed; font-size: 11px; }
-        img { max-height: 74px; }
-        .place__zoom { width: 19px; height: 19px; right: 3px; bottom: 3px; border-radius: 6px; }
-      }
-      .place .place__name { grid-area: 1 / 2; padding: 0; font-size: 14px; }
-      .place .place__meta { grid-area: 2 / 2; padding: 0; gap: 4px; }
-      .place__meta .pp-chip { font-size: 11px; padding: 1px 6px; }
-      .place .place__act { grid-area: 1 / 3 / 3; align-self: center; padding: 0; max-width: 105px; }
-      .place .place__act .btn { min-height: 44px; padding-inline: 10px; font-size: 13px; }
-      .place__cap, .place__same, .place__why { font-size: 12px; line-height: 1.32; }
-      .place__same app-icon { flex: none; }
-      .place__why { grid-template-columns: 32px minmax(0, 1fr); gap: 6px; }
-      .place__why img { width: 32px; height: 32px; }
-      .place__act:has(.place__same) { max-width: 95px; }
-      .gl { border-left: 1px solid var(--line); padding-left: 15px; gap: 10px; }
-      .gl__head { grid-template-columns: minmax(0, 1fr) auto; gap: 9px; }
-      .gl__head h3 { font-size: 16px; }
-      .gl__actions { justify-content: flex-end; }
-      .gl__actions .btn { min-height: 44px; font-size: 13px; padding-inline: 12px; }
-      .gl__actions:has(.pp-order) { grid-column: 1 / -1; justify-content: flex-start; }
-      .gl__head .pp-seg::before { background: var(--surface); }
-      .gl__head .pp-seg { grid-area: 2 / 1 / 3 / -1; width: auto; background: var(--surface-2); }
-      .gl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
-      .gl-tile__pic { height: 125px; }
-      .gl-tile__pic img { max-height: 113px; }
-      .gl-grid > li:only-child:not(.gl-tile--order) {
-        grid-column: 1 / -1;
-        .gl-tile__pic { height: 190px; }
-        .gl-tile__pic img { max-height: 178px; }
-      }
-      .gl-tile__foot { padding: 7px; }
-      .gl-dup, .sr-row { grid-template-columns: 44px minmax(0, 1fr); }
-      .gl-dup .btn, .sr-row .btn { grid-column: 2; min-height: 44px; }
-      .sr__rows { grid-template-columns: minmax(0, 1fr); }
-      .sr-row > img, .sr-row__none { height: 44px; width: 44px; }
-    }
+    .pp-actions .btn { min-height: 44px; }
+    .pp .gl-grid { gap: 12px; }
   }
 }
 

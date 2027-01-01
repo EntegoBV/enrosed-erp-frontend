@@ -107,7 +107,7 @@ export class WorkspaceSearch {
     if (scope === 'Onderdelen') return modules.filter(matches);
     const records = q.length < 2 ? [] : this.records().filter(e => (scope === 'Alles' || scope === e.group) && matches(e));
     if (scope !== 'Alles') return records.slice(0, 60);
-    const recent = q ? [] : this.space.previous().map(t => itemEntry(t, 'Onlangs geopend'));
+    const recent = q ? [] : this.space.history().map(t => itemEntry(t, 'Onlangs geopend'));
     const pins = q ? [] : this.space.pins().map(t => itemEntry(t, 'Vastgemaakt'));
     const seen = new Set<string>();
     return [...recent, ...pins, ...actions.filter(matches), ...modules.filter(matches), ...records].filter(e => {

@@ -18,7 +18,7 @@ const CTRL_IS_RIGHT_CLICK = /^Mac/.test(navigator.platform);
 /**
  * The tabs above the page (app.ts, .workspace-strip): Home, and every open page in its own place.
  * - A click goes there, × or the middle mouse button closes, a right-click has the rest, a drag moves the tab.
- * - Ctrl- or Cmd-click, or a middle click, on any link of the ERP opens it here, behind the page he is on; with Shift
+ * - Ctrl- or Cmd-click on a link of the ERP opens it here, behind the page he is on; with Shift
  *   it comes forward at once. A row that is no link says where it goes with `data-tab-url`; `data-tab-name` is what its
  *   tab is called until the page is there. Links with their own window, a download or another site stay the browser's.
  *   An address without a tab of its own (Home, 'Nieuw product' from the list) opens as with a plain click.
@@ -88,8 +88,9 @@ export class WorkspaceStrip {
   constructor() {
     const doc = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement.ownerDocument, destroyed = inject(DestroyRef);
     const follow = (event: MouseEvent): void => {
+      const middle = event.type === 'auxclick' && event.button === 1;
       const asked = event.type === 'click' ? event.button === 0 && (event.metaKey || event.ctrlKey)
-        : event.type === 'auxclick' ? event.button === 1 : CTRL_IS_RIGHT_CLICK && event.ctrlKey;
+        : middle || (event.type === 'contextmenu' && CTRL_IS_RIGHT_CLICK && event.ctrlKey);
       if (!asked || event.altKey || !(event.target instanceof Element)) return;
       const from = event.target.closest<HTMLElement>('a[href], button, [data-tab-url]');
       let url = from?.dataset['tabUrl'];
@@ -102,6 +103,7 @@ export class WorkspaceStrip {
       // Before the browser opens a window of its own, and before the row's own handlers.
       event.preventDefault();
       event.stopImmediatePropagation();
+      if (middle && !event.ctrlKey && !event.metaKey) return;
       if (!this.space.openTab(url, from!.dataset['tabName'] ?? null, event.shiftKey)) void this.router.navigateByUrl(url);
       this.space.open.set(false);
     };

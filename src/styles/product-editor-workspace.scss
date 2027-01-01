@@ -272,6 +272,10 @@
   @media (min-width: 1400px) {
     .product-editor-hero.erp-workspace__hero { grid-template-columns: 56px minmax(220px, 300px) minmax(0, 1fr); grid-template-areas: 'media identity strip'; }
     .content.product-editor-page { grid-template-columns: 192px minmax(0, 1fr) 252px; }
+    .content.product-editor-page:has(> .editor-canvas[data-tab='media']) {
+      grid-template-columns: 192px minmax(0, 1fr);
+      > .editor-rail { display: none; }
+    }
     .product-editor-page > .editor-rail { display: grid; grid-column: 3; grid-row: 1; top: calc(var(--appbar-h) + 16px); max-height: calc(100dvh - var(--appbar-h) - 32px); }
     .editor-rail__card { border-radius: 12px; box-shadow: none; }
   }
@@ -318,7 +322,9 @@
     /* The foundation's glass detail bar: '‹ Product' and Acties as glass capsules, the name over "Bewerken". The shell
        pads the side insets already (a sideways iPhone Duo), so the bar counts them once. */
     .product-mobile-header { position: sticky; top: 0; z-index: 42; isolation: isolate; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px; min-height: var(--product-header-h); padding: var(--safe-t) 8px 0; }
-    .product-mobile-header::before { content: ''; position: absolute; inset: 0; z-index: -1; border-bottom: .5px solid var(--ios-sep); background: var(--glass-bg-strong); backdrop-filter: var(--glass-filter); -webkit-backdrop-filter: var(--glass-filter); }
+    .product-mobile-header::before { content: ''; position: absolute; inset: 0; z-index: -1; border-bottom: .5px solid var(--ios-sep); background: var(--surface); }
+    .product-editor-dock:has(.product-editor-dock__photos) { display: none; }
+    &:has(.product-editor-dock__photos) .content.product-editor-page { padding-bottom: calc(var(--safe-b) + 18px); }
     .product-mobile-back { gap: 2px; text-decoration: none; }
     .product-mobile-title { display: grid; justify-items: center; min-width: 0; line-height: 1.15; text-align: center; }
     .product-mobile-title h1 { max-width: 100%; margin: 0; overflow: hidden; font-size: 15px; font-weight: 650; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; }

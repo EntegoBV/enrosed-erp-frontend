@@ -30,8 +30,8 @@ import { dayMonthYear } from './finance-format';
           @for (mail of matches(); track mail.id) {
             <article class="bank-mail-result">
               <small>{{ mail.party }} · {{ day(mail.day) }}</small>
-              <a routerLink="/mail" [queryParams]="{ chat: mail.chatKey, m: mail.id }" target="_blank" rel="noopener"
-                 [attr.aria-label]="'Open mail ' + (mail.subject || 'zonder onderwerp') + ' in een nieuw tabblad'">
+              <a routerLink="/mail" [queryParams]="{ chat: mail.chatKey, m: mail.id }"
+                 [attr.aria-label]="'Open mail ' + (mail.subject || 'zonder onderwerp')">
                 <b>{{ mail.subject || 'Geen onderwerp' }}</b><app-icon name="mail" [size]="16" />
               </a>
               @if (mail.files.length) { <small>{{ mail.files.slice(0, 2).join(' · ') }}</small> }
