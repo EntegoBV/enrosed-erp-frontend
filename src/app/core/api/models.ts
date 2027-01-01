@@ -3337,7 +3337,15 @@ export interface CompanyCost {
   supplierId?: number | null;
   /** The reference to put on the transfer (+++…+++), as the invoice prints it. Absent in a PUT keeps it; '' takes it off. */
   paymentReference?: string | null;
+  /**
+   * A receipt in another currency (2027-01-01): its own total and the units of it for one euro. The euro amounts stay the
+   * cost. Absent = euro; absent in a PUT keeps the stored one, currency 'EUR' takes it off.
+   */
+  foreign?: ForeignAmount | null;
 }
+
+/** What a receipt prints in its own currency; `rate` null lets the server work it out from the euro total. */
+export interface ForeignAmount { currency: string; amount: number | null; rate: number | null }
 
 /** A name in the "Aan wie" list: whom the company pays, with the defaults a new cost to that name takes. */
 export interface CostParty {

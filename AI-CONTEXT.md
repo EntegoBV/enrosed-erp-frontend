@@ -9030,3 +9030,14 @@ an optional copyable question in the local language plus its Dutch translation. 
 The registration panel handles multiple establishments and UK filings. A Companies House number
 does not confirm VAT. Charts require like currencies. Average staff counts are distinct from VTE.
 Opening a dossier never starts paid enrichment. The Uitbreiden met AI action upgrades older reports.
+
+## A receipt in another currency (2027-01-01)
+
+- `cost-currency.ts` has the choices of Munt and `ecbRate` (Frankfurter, only currency and day are sent). Factuur boeken shows
+  "Bedrag op de bon", Munt and "Koers" only in another currency; in euro Munt is the small select beside "Totaal".
+- **One source**: `own` is still the euro the invoice, the bank or his hand gave. Without one, `rated` gives it from `cTyped` and
+  `rateBase` (his rate, else the one on the receipt near the ECB's, else the ECB's); `base = rated ?? own` is what role and
+  money read. Never write `rated` into `own`: another amount, rate or date has to move it.
+- **Who wins**: a linked transaction, then a typed euro, then the rate. In the first two cases the rate shown is the quotient
+  (`rateFollows`) and is sent as null; the server works it out.
+- A container invoice keeps its own rule: only EUR, USD and CNY (`cCurrency`), its euro from "In euro" or the order's rate.

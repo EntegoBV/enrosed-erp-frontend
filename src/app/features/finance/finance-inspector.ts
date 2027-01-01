@@ -5,6 +5,7 @@ import { MediaAssetSummary } from '../../core/api/media-models';
 import { CompanyCost, Payee, PurchaseOrderView, RecurringCost } from '../../core/api/models';
 import { formatBytes } from '../../shared/format-bytes';
 import { Icon } from '../../shared/icon';
+import { formatAmount } from '../../shared/money';
 import { EurPipe } from '../../shared/pipes';
 import { Skeleton } from '../../shared/skeleton';
 import { categoryLabel } from './cost-categories';
@@ -91,6 +92,7 @@ const DAY = 86_400_000;
                 @if (cost.vatRegime !== 'IMPORT_VAT_PAID') { <div><dt>Excl. btw</dt><dd>{{ cost.amountExclEur | eur }}</dd></div> }
                 <div><dt>{{ vatLabel(cost) }}</dt><dd>{{ vat(cost) | eur }}</dd></div>
                 <div><dt>{{ totalLabel(cost) }}</dt><dd>{{ incl(cost) | eur }}</dd></div>
+                @if (foreign(cost); as text) { <div><dt>Op de bon</dt><dd>{{ text }}</dd></div> }
                 <div><dt>Btw-regeling</dt><dd>{{ regime(cost) }}
                   @if (!cost.vatRegime) { <button class="wk-link fin-insp-link" type="button" (click)="state.openCost(cost, [], { regime: true })">Kiezen ›</button> }
                   @else if (!cost.vatRegimeConfirmed) { <span class="wk-pill wk-pill--outline">te bevestigen</span>
@@ -341,6 +343,11 @@ export class FinanceInspector {
   readonly abs = Math.abs;
   incl(row: { amountExclEur: number; vatPct: number | null; amountInclEur?: number | null }): number { return cashTotalOf(row); }
   vat(row: { amountExclEur: number; vatPct: number | null; amountInclEur?: number | null }): number { return vatOf(row); }
+  /** "CNY 1.234,00 · koers 7,0598" of a receipt in another currency. */
+  foreign(cost: CompanyCost): string | null {
+    const own = cost.foreign;
+    return own?.amount ? `${own.currency} ${formatAmount(own.amount)}${own.rate ? ` · koers ${own.rate.toFixed(4).replace('.', ',')}` : ''}` : null;
+  }
   open(cost: CompanyCost): number { return openOf(cost); }
   /** Something was paid, but not everything. */
   partial(cost: CompanyCost): boolean { const open = openOf(cost); return open !== 0 && Math.abs(Math.round(open * 100)) < Math.abs(Math.round(cashTotalOf(cost) * 100)); }

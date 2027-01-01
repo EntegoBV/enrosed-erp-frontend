@@ -82,14 +82,16 @@ export function knownParties(memory: ReadonlyMap<string, PartyDefaults>): string
  * day, or within six weeks of each other while one of the two has no number. Two other numbers on two other days are
  * two invoices (a subscription bills the same amount every month).
  */
-export function duplicateCandidates(draft: Pick<CompanyCost, 'id' | 'party' | 'amountExclEur' | 'reference' | 'date'>,
+export function duplicateCandidates(draft: Pick<CompanyCost, 'id' | 'party' | 'amountExclEur' | 'reference' | 'date' | 'foreign'>,
                                     costs: readonly CompanyCost[]): CompanyCost[] {
   const key = partyKey(draft.party);
   const amount = cents(draft.amountExclEur);
   if (!key || amount <= 0 || !draft.date) return [];
   const numbered = looksLikeNumber(draft.reference);
+  /* The same receipt in yuan may be booked at another rate. */
+  const same = (cost: CompanyCost): boolean => cents(cost.amountExclEur) === amount || (!!draft.foreign?.amount && cost.foreign?.currency === draft.foreign.currency && cents(cost.foreign.amount ?? 0) === cents(draft.foreign.amount));
   const repeats = (other: string | null, days: number): boolean => sameInvoiceNumber(draft.reference, other) || days === 0 || (days <= 45 && (!numbered || !looksLikeNumber(other)));
-  return costs.filter((cost) => cost.id !== draft.id && partyKey(cost.party) === key && cents(cost.amountExclEur) === amount
+  return costs.filter((cost) => cost.id !== draft.id && partyKey(cost.party) === key && same(cost)
     && repeats(cost.reference, dayDistance(cost.date, draft.date)))
     .sort((left, right) => dayDistance(left.date, draft.date) - dayDistance(right.date, draft.date));
 }

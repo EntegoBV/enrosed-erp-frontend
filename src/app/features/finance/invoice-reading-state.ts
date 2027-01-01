@@ -449,7 +449,7 @@ export class InvoiceReadingState {
       const reading = result.reading, own = cost.vatRegime && (reading.currency ?? 'EUR').toUpperCase() === 'EUR'
         ? invoiceAmounts(cost.vatRegime, { incl: reading.totalIncl, excl: reading.totalExcl, vat: reading.vatAmount, pct: reading.vatPct }, cost.vatPct) : null;
       if (own) Object.assign(draft, { amountExclEur: own.amountExclEur, amountInclEur: own.amountInclEur ?? undefined, vatPct: own.vatPct ?? undefined });
-      take('amountExclEur', true); take('amountInclEur', true); take('vatPct', true);
+      take('amountExclEur', true); take('amountInclEur', true); take('vatPct', true); take('foreign', true);
     }
     if (!filled.size) return;
     this.ui.toast('Factuur gelezen', 'ok', { label: 'Gegevens uit factuur invullen', run: () => {

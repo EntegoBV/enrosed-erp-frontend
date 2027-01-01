@@ -377,7 +377,9 @@ export function proposeInvoice(reading: InvoiceReading, input: InvoiceMatchInput
     }
     if (reading.vatPct === null && positive(reading.vatAmount) && regime !== 'IMPORT_VAT_PAID' && !(regime && (REVERSE.has(regime) || NO_VAT.has(regime)))) warnings.push('Meerdere btw-tarieven: controleer het percentage');
   } else {
-    warnings.push(`Factuur in ${currency}${positive(reading.totalIncl) ? ` (${reading.totalIncl!.toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})` : ''}: vul het bedrag in euro in`);
+    warnings.push(`Factuur in ${currency}${positive(reading.totalIncl) ? ` (${reading.totalIncl!.toLocaleString('nl-BE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})` : ''}: kijk de koers en het eurobedrag na`);
+    const amount = positive(reading.totalIncl) ? reading.totalIncl : positive(reading.totalExcl) ? reading.totalExcl : null;
+    if (amount) put('foreign', { currency, amount, rate: null });
   }
   if (picked) draft.paidOn = picked.day;
   else if (reading.kind === 'RECEIPT' && reading.paid && invoiceDay) put('paidOn', invoiceDay);

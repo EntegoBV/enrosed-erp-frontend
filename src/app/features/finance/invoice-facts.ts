@@ -74,14 +74,14 @@ export function factsOf(reading: InvoiceReading): FactGroup[] {
 }
 
 const DOUBT_NAMES: Record<string, string> = {
-  totalincl: 'totaal', totalexcl: 'excl. btw', vatamount: 'btw', invoicedate: 'factuurdatum', duedate: 'vervaldag', invoicenumber: 'factuurnummer',
+  currency: 'munt', totalincl: 'totaal', totalexcl: 'excl. btw', vatamount: 'btw', invoicedate: 'factuurdatum', duedate: 'vervaldag', invoicenumber: 'factuurnummer',
   iban: 'IBAN', 'supplier.iban': 'IBAN', paymentreference: 'mededeling', vatnumber: 'btw-nummer', 'supplier.vatnumber': 'btw-nummer', name: 'naam',
   'supplier.name': 'naam', vatregime: 'btw-regeling', description: 'omschrijving',
 };
 
 /** The field of the popup a doubtful one fills; the others (IBAN, btw-nummer) cannot be corrected there. */
 const DOUBT_FIELD: Record<string, string> = {
-  totalincl: 'amount', totalexcl: 'amount', vatamount: 'amount', invoicedate: 'date', duedate: 'dueDate', invoicenumber: 'reference', paymentreference: 'paymentReference',
+  currency: 'amount', totalincl: 'amount', totalexcl: 'amount', vatamount: 'amount', invoicedate: 'date', duedate: 'dueDate', invoicenumber: 'reference', paymentreference: 'paymentReference',
   name: 'party', 'supplier.name': 'party', vatregime: 'vatRegime', description: 'description',
 };
 

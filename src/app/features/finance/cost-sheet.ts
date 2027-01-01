@@ -6,7 +6,7 @@ import type { BankStatementLine } from '../../core/api/banking-api';
 import { FinanceApi, type CostOdooSource } from '../../core/api/finance-api';
 import { messageOf } from '../../core/api/errors';
 import type { InvoicePurpose, InvoiceReading } from '../../core/api/invoice-reading-api';
-import type { CompanyCost, Currency, Payee, PurchaseInvoice, Supplier, VatRegime } from '../../core/api/models';
+import type { CompanyCost, Currency, ForeignAmount, Payee, PurchaseInvoice, Supplier, VatRegime } from '../../core/api/models';
 import { SourcingApi } from '../../core/api/sourcing-api';
 import { isRest, openOfLine, openSeenEur } from '../../shared/bank-open';
 import { BankTransactionPicker } from '../../shared/bank-transaction-picker';
@@ -23,6 +23,7 @@ import { isCutName } from './bank-text';
 import { agreedByPayee, invoiceEurAt, saveContainerInvoice } from './container-invoice-save';
 import { categoryChoices } from './cost-categories';
 import { countryName, isEuMember, isFairCategory } from './cost-countries';
+import { COST_CURRENCIES, type EcbRate, ecbRate, euroAt, printedRate } from './cost-currency';
 import { paymentTotals } from './cost-payments';
 import { CostRegimeFields, NO_VAT_REGIMES, countryAllowed, countryProblem, depreciationYearsFor, partyRegimeOf, regimePrefill, regimeProblem } from './cost-regime-fields';
 import type { RegimeFields } from './cost-regime-fields';
@@ -64,7 +65,7 @@ const CHECK_FIELDS: readonly (readonly [RegExp, readonly string[]])[] = [
 ];
 /** The fields of the form a doubtful reading field touches. */
 const DOUBT_FIELDS: Record<string, string[]> = {
-  date: ['invoicedate'], dueDate: ['duedate'], reference: ['invoicenumber'], amount: ['totalincl', 'totalexcl', 'vatamount'], party: ['name', 'supplier.name'],
+  date: ['invoicedate'], dueDate: ['duedate'], reference: ['invoicenumber'], amount: ['totalincl', 'totalexcl', 'vatamount', 'currency'], party: ['name', 'supplier.name'],
   paymentReference: ['paymentreference'], vatRegime: ['vatregime'],
 };
 
@@ -87,7 +88,7 @@ const isCurrency = (code: string | null | undefined): code is Currency => CURREN
 const currencyOf = (reading: InvoiceReading | null): string => (reading?.currency || 'EUR').toUpperCase();
 const printedOf = (reading: InvoiceReading): PrintedTotals => ({ excl: reading.totalExcl, vat: reading.vatAmount, incl: reading.totalIncl, pct: reading.vatPct, lines: reading.vatLines ?? [] });
 /** The amount fields he types in. */
-type AmountField = 'excl' | 'total' | 'container' | 'euro';
+type AmountField = 'excl' | 'total' | 'container' | 'euro' | 'foreign' | 'rate';
 
 /**
  * "Factuur boeken" (2026-12-17): one popup for every invoice, from every entry. Desk: the form left, the document
@@ -158,7 +159,7 @@ type AmountField = 'excl' | 'total' | 'container' | 'euro';
                   <label class="ks__f ks__f--main"><span class="ks__lbl">Bedrag</span>
                     <span class="ks__affix"><input class="input" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" [class.is-ai]="ai('amount')" [class.is-doubt]="doubt('amount')" [ngModel]="shownContainer()"
                       (blur)="leaveAmount()" (ngModelChange)="setContainerAmount($event)" />
-                      <select class="ks__cur" aria-label="Munt" [ngModel]="cCurrency()" (ngModelChange)="setContainerCurrency($event)">@for (code of currencies; track code) { <option [value]="code">{{ code }}</option> }</select></span></label>
+                      <select class="select ks__cur" aria-label="Munt" [ngModel]="cCurrency()" (ngModelChange)="setContainerCurrency($event)">@for (code of currencies; track code) { <option [value]="code">{{ code }}</option> }</select></span></label>
                 </div>
                 @if (agreedLine(); as line) { <p class="ks__sub" [class.is-warn]="line.warn" [class.is-ok]="line.ok">{{ line.text }}</p> }
               } @else {
@@ -202,6 +203,17 @@ type AmountField = 'excl' | 'total' | 'container' | 'euro';
               }
 
               @if (!containerMode()) {
+                @if (foreignRow()) {
+                  <div class="ks__row ks__row--fx">
+                    <div class="ks__f ks__f--main"><label class="ks__lbl" for="k-foreign">Bedrag op de bon</label>
+                      <span class="ks__affix"><input id="k-foreign" class="input" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" [class.is-ai]="ai('amount')" [class.is-doubt]="doubt('amount')"
+                        [ngModel]="shownForeign()" (blur)="leaveAmount()" (ngModelChange)="setForeignAmount($event)" />
+                        <select class="select ks__cur" aria-label="Munt" [class.is-ai]="ai('amount')" [ngModel]="currency()" (ngModelChange)="setCurrency($event)">@for (code of currencyChoices(); track code) { <option [value]="code">{{ code }}</option> }</select></span></div>
+                    <div class="ks__f"><label class="ks__lbl" for="k-rate">Koers<small>{{ currency() }} voor € 1</small></label>
+                      <input id="k-rate" class="input" type="number" min="0" step="0.0001" inputmode="decimal" placeholder="0,0000" [ngModel]="shownRate()" (blur)="leaveAmount()" (ngModelChange)="setRateTyped($event)" /></div>
+                  </div>
+                  @if (rateLine(); as line) { <p class="ks__sub" [class.is-warn]="line.warn">{{ line.text }}</p> }
+                }
                 <div class="ks__row ks__row--money">
                   @if (kind() !== 'import') {
                     <label class="ks__f ks__f--main"><span class="ks__lbl">Excl. btw</span>
@@ -215,9 +227,12 @@ type AmountField = 'excl' | 'total' | 'container' | 'euro';
                       <option disabled>──────</option>
                       @for (option of regimeOptions; track option.id) { <option [value]="option.id">{{ option.label }}</option> }
                     </select></label>
-                  <label class="ks__f"><span class="ks__lbl">{{ kind() === 'import' ? 'Invoer-btw' : 'Totaal' }}</span>
-                    <span class="ks__affix ks__affix--eur"><i>€</i><input class="input" type="number" step="0.01" inputmode="decimal" placeholder="0,00" [class.is-ai]="ai('amount')" [class.is-doubt]="doubt('amount')"
-                      [readOnly]="totalLocked()" [ngModel]="shownTotal()" (blur)="leaveAmount()" (ngModelChange)="setTotal($event)" /></span></label>
+                  <div class="ks__f"><span class="ks__lbl"><label for="k-total">{{ kind() === 'import' ? 'Invoer-btw' : 'Totaal' }}</label>
+                      @if (!foreignRow() && !sourceLocked() && kind() !== 'import') {
+                        <select class="ks__munt" aria-label="Munt" [ngModel]="currency()" (ngModelChange)="setCurrency($event)">@for (code of currencyChoices(); track code) { <option [value]="code">{{ code }}</option> }</select>
+                      }</span>
+                    <span class="ks__affix ks__affix--eur"><i>€</i><input id="k-total" class="input" type="number" step="0.01" inputmode="decimal" placeholder="0,00" [class.is-ai]="ai('amount')" [class.is-doubt]="doubt('amount')"
+                      [readOnly]="totalLocked()" [ngModel]="shownTotal()" (blur)="leaveAmount()" (ngModelChange)="setTotal($event)" /></span></div>
                 </div>
                 @if (moneyLine() ?? (vatChoice() === 'other' ? noLine : null); as line) { <p class="ks__sub" [class.is-ok]="line.ok" [class.is-warn]="line.warn">{{ line.text }}
                   @if (vatChoice() === 'other') { <span class="ks__rate"><input class="input" type="number" min="0" max="100" step="0.01" inputmode="decimal" aria-label="Ander btw-tarief" [ngModel]="money().pct" (ngModelChange)="setOtherRate($event)" /><i>%</i></span> }
@@ -371,6 +386,7 @@ type AmountField = 'excl' | 'total' | 'container' | 'euro';
     .ks__row--inv { grid-template-columns: minmax(0, 1fr) 104px minmax(0, 1fr); }
     .ks__row--money { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.15fr) minmax(0, 1fr); }
     .ks__row--box { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+    .ks__row--fx { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
     .ks .input, .ks .select, .ks .textarea { min-width: 0; width: 100%; }
     .ks__affix { position: relative; display: flex; align-items: center; min-width: 0; }
     .ks__affix--eur i { position: absolute; left: 10px; color: var(--muted); font-style: normal; pointer-events: none; }
@@ -378,7 +394,8 @@ type AmountField = 'excl' | 'total' | 'container' | 'euro';
     .ks__affix > i:last-child:not(:first-child) { margin-left: 6px; color: var(--muted); font-style: normal; }
     .ks .ks__f--main .input { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
     .ks__row--money .input { font-variant-numeric: tabular-nums; }
-    .ks__cur { flex: none; margin-left: 6px; height: 34px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
+    .ks .ks__cur { flex: none; align-self: stretch; width: auto; min-width: 70px; margin-left: 6px; padding-left: 10px; padding-right: 24px; background-position: right 8px center; }
+    .ks__munt { flex: none; height: 18px; margin: -2px 0; padding: 0; border: 0; background: transparent; color: var(--ink-2); font: inherit; cursor: pointer; }
     .ks__sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: -4px 0 0; font-size: 12.5px; color: var(--ink-2); }
     .ks__sub.is-ok { color: var(--ok); }
     .ks__sub.is-warn { color: var(--warn); }
@@ -445,6 +462,7 @@ type AmountField = 'excl' | 'total' | 'container' | 'euro';
       .ks__row > :first-child:nth-last-child(3) { grid-column: 1 / -1; }
       .ks__row--2, .ks__row--two, .ks__row--box { grid-template-columns: minmax(0, 1fr); }
       .ks__row--inv { grid-template-columns: 124px minmax(0, 1fr); }
+      .ks__row--fx { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
       .ks__row--money { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
       .ks__row--money > .ks__f--main { grid-column: 1 / -1; }
       .ks__lbl { font-size: 13px; }
@@ -513,7 +531,7 @@ export class CostSheet {
   private readTicket = 0;
   /** The form as it was before a reading filled it: another file starts from there, never from the last invoice. */
   private unread: { draft: CompanyCost; own: Money; touched: ReadonlySet<string>; marks: ReadonlySet<string>; purpose: InvoicePurpose; containerId: number | null; regimeUnsure: boolean;
-    typed: number | null; currency: Currency } | null = null;
+    typed: number | null; currency: string; rate: number | null } | null = null;
   /** What he edited since the first reading: it belongs to the invoice that stood there. */
   private since = new Set<string>();
   readonly factTotal = computed(() => (this.reading() ? factCount(this.reading()!) : 0));
@@ -526,11 +544,13 @@ export class CostSheet {
   readonly kind = computed(() => kindOf(this.draft().vatRegime));
   readonly importVat = computed(() => this.kind() === 'import');
   private readonly own = signal<Money>(emptyMoney());
-  private readonly ownTotal = computed(() => totalOfMoney(this.own(), this.kind()));
+  /** `own`, or while the invoice's euro is not known, what its currency comes to at the rate. */
+  private readonly base = computed<Money>(() => this.rated() ?? this.own());
+  private readonly ownTotal = computed(() => totalOfMoney(this.base(), this.kind()));
   /** The transaction on this cost, while it becomes paid. */
   private readonly line = computed(() => (this.selectedBank() && this.becomingPaid() ? this.selectedBank() : null));
   /** The invoice is in another currency: a transaction gives the euro. */
-  private readonly foreign = computed(() => currencyOf(this.reading()) !== 'EUR');
+  private readonly foreign = computed(() => this.currency() !== 'EUR');
   /** Such an invoice as it prints its amounts, for the proportion of excl. and the total; a rate of his own counts. */
   private readonly printed = computed<Money | null>(() => {
     const reading = this.reading(), kind = this.kind(), pct = this.own().pct;
@@ -539,13 +559,13 @@ export class CostSheet {
   });
   private roleFor(answer: GapAnswer | null): BankRole | null {
     const line = this.line();
-    return line ? bankRole(this.own(), line.amountEur, this.kind(), { stored: !!this.draft().id, foreign: this.foreign(), answer }) : null;
+    return line ? bankRole(this.base(), line.amountEur, this.kind(), { stored: !!this.draft().id, foreign: this.foreign(), answer }) : null;
   }
   /** What the transaction is for the amount; null without one. */
   private readonly role = computed(() => this.roleFor(this.gapChoice()));
   readonly money = computed<Money>(() => {
     const line = this.line(), role = this.role();
-    const money = line && role ? moneyOnBank(this.own(), line.amountEur, this.kind(), role, this.printed()) : this.own();
+    const money = line && role ? moneyOnBank(this.base(), line.amountEur, this.kind(), role, this.printed()) : this.base();
     /* Foreign VAT cannot be reclaimed: without a rate the whole amount is the cost, nothing to ask. */
     return this.draft().vatRegime === 'FOREIGN_VAT' && money.excl === null && money.incl !== null ? pickRate(money, 0, 'invoice') : money;
   });
@@ -580,12 +600,58 @@ export class CostSheet {
   readonly purpose = signal<InvoicePurpose>(purposeOfCost(this.draft()));
   /** null: not chosen yet; 0 (NO_CONTAINER): without; else the order id. */
   readonly containerId = signal<number | null>(null);
-  /** The container invoice is the whole invoice in its own currency; only another currency (or beside import VAT) keeps a figure apart. */
-  readonly cCurrency = signal<Currency>('EUR');
+  /** The currency of the paper, and its total in it while that is not the euro (or beside import VAT). One pair, for a cost and a container. */
+  readonly currency = signal<string>('EUR');
   private readonly cTyped = signal<number | null>(null);
+  /** A container takes euro, dollars and yuan; its invoice in anything else goes on it in euro. */
+  readonly cCurrency = computed<Currency>(() => { const code = this.currency(); return isCurrency(code) ? code : 'EUR'; });
   private readonly wholeTotal = computed(() => (this.kind() === 'import' ? this.reading()?.totalIncl ?? this.ownTotal() : this.ownTotal() ?? this.totalNow()));
-  readonly cAmount = computed(() => this.cTyped() ?? (this.cCurrency() === 'EUR' ? this.wholeTotal() : null));
+  readonly cAmount = computed(() => (this.currency() === this.cCurrency() ? this.cTyped() : null) ?? (this.cCurrency() === 'EUR' ? this.wholeTotal() : null));
   readonly cEur = computed(() => (this.cCurrency() === 'EUR' || this.kind() === 'import' ? null : this.ownTotal()));
+
+  /* ---- another currency on a cost (2027-01-01): what the receipt prints and the rate give the euro, until a transaction or he says what it was */
+  /** The stored rate, or the one he typed. */
+  private readonly rateTyped = signal<number | null>(null);
+  private readonly rateDay = computed(() => this.draft().date);
+  private readonly ecb = signal<EcbRate | null>(null);
+  private readonly rateState = signal<'idle' | 'busy' | 'none'>('idle');
+  private readonly ratePrinted = computed(() => (currencyOf(this.reading()) === this.currency() ? printedRate(this.reading()?.exchangeRate, this.ecb()?.rate) : null));
+  private readonly rateBase = computed(() => this.rateTyped() ?? this.ratePrinted() ?? this.ecb()?.rate ?? null);
+  private readonly rated = computed<Money | null>(() => {
+    const kind = this.kind(), own = this.own();
+    if (!this.foreign() || kind === 'import' || this.sourceLocked() || (this.containerMode() && this.cCurrency() !== 'EUR') || totalOfMoney(own, kind)) return null;
+    const amount = this.cTyped(), euro = euroAt(amount, this.rateBase());
+    if (!euro) return null;
+    const printed = this.printed(), whole = printed && kind === 'invoice' && cents(totalOfMoney(printed, kind)) === cents(amount);
+    return { ...(whole ? inProportion(printed, euro, kind) : typeTotal({ ...emptyMoney(), pct: own.pct }, euro, kind)), totalFixed: false };
+  });
+  readonly foreignRow = computed(() => this.foreign() && !this.containerMode() && this.kind() !== 'import' && !this.sourceLocked());
+  readonly currencyChoices = computed(() => (COST_CURRENCIES.includes(this.currency()) ? COST_CURRENCIES : [...COST_CURRENCIES, this.currency()]));
+  readonly shownForeign = computed(() => this.shown(this.cTyped(), 'foreign'));
+  /** The euro came from the bank, the invoice or his hand: the rate is what the two amounts come to. */
+  private readonly rateFollows = computed(() => {
+    const amount = this.cTyped(), total = this.totalNow();
+    if (!amount || !total) return false;
+    const euro = euroAt(amount, this.rateBase());
+    return this.role() === 'total' || (!this.rated() && (!euro || cents(euro) !== cents(total)));
+  });
+  readonly shownRate = computed(() => {
+    const typing = this.typing();
+    if (typing?.field === 'rate') return typing.value;
+    const rate = this.rateFollows() ? this.cTyped()! / this.totalNow()! : this.rateBase();
+    return rate ? rate.toFixed(4) : null;
+  });
+  readonly rateLine = computed<{ text: string; warn: boolean } | null>(() => {
+    const ecb = this.ecb(), code = this.currency();
+    if (this.rateFollows()) return { text: this.role() === 'total' ? 'Euro volgens de banktransactie' : 'Koers volgens het eurobedrag', warn: false };
+    const typed = this.rateTyped();
+    if (typed && typed.toFixed(4) !== ecb?.rate.toFixed(4)) return ecb ? { text: `Eigen koers · ECB ${ddmm(ecb.day)}: ${ecb.rate.toFixed(4).replace('.', ',')}`, warn: false } : null;
+    if (!typed && this.ratePrinted()) return { text: 'Koers van de bon', warn: false };
+    if (ecb) return { text: `ECB-koers van ${ddmm(ecb.day)}`, warn: false };
+    if (this.rateState() === 'busy') return { text: 'Koers ophalen…', warn: false };
+    return this.rateState() === 'none' ? { text: `Geen ECB-koers gevonden voor ${code}: vul de koers of het eurobedrag in`, warn: true } : null;
+  });
+
   private containerDocument: { id: number; file: File; orderId: number; refused: boolean } | null = null;
   readonly busy = signal(false);
 
@@ -637,8 +703,20 @@ export class CostSheet {
       const held = total !== null && (draft.payments?.length ? Math.abs(Math.abs(linked) - Math.abs(cents(total))) <= 2 : draft.bankStatementLineId != null);
       this.own.set(held ? { ...money, incl: money.incl ?? total, totalFixed: true } : money);
     }
+    if (draft.foreign && draft.foreign.currency !== 'EUR') {
+      this.currency.set(draft.foreign.currency); this.cTyped.set(draft.foreign.amount); this.rateTyped.set(draft.foreign.rate);
+    }
+    /* The rate of the day of the receipt, looked up again for another day or currency. */
+    effect((onCleanup) => {
+      const code = this.currency(), day = this.rateDay();
+      if (code === 'EUR' || !day) { untracked(() => { this.ecb.set(null); this.rateState.set('idle'); }); return; }
+      let gone = false;
+      onCleanup(() => { gone = true; });
+      untracked(() => { this.ecb.set(null); this.rateState.set('busy'); });
+      void ecbRate(code, day, this.state.today()).then((rate) => { if (!gone) { this.ecb.set(rate); this.rateState.set(rate ? 'idle' : 'none'); } });
+    });
     this.start = this.draft();
-    if (this.entry?.filled.size) this.aiMarks.set(new Set([...this.entry.filled].map((field) => (field === 'amountExclEur' || field === 'amountInclEur' ? 'amount' : field))));
+    if (this.entry?.filled.size) this.aiMarks.set(new Set([...this.entry.filled].map((field) => (field === 'amountExclEur' || field === 'amountInclEur' || field === 'foreign' ? 'amount' : field))));
     if (this.entry?.failed) { this.readState.set('failed'); this.failedText.set(this.entry.failed); }
     if (!draft.vatRegimeConfirmed && draft.vatRegime) this.regimeUnsure.set(true);
     if (draft.vatRegime === 'NO_INVOICE' && draft.id) this.noInvoiceHand.set(true);
@@ -825,7 +903,7 @@ export class CostSheet {
     if (this.free('amount') || paper('amount')) {
       /* A rate he picked himself stays his. */
       this.own.set(this.free('vatPct') || paper('vatPct') ? unread.own : { ...unread.own, pct: this.own().pct });
-      this.cTyped.set(unread.typed); this.cCurrency.set(unread.currency);
+      this.cTyped.set(unread.typed); this.currency.set(unread.currency); this.rateTyped.set(unread.rate);
     }
     else if (this.kind() !== kind) this.keep(refitMoney(this.own(), this.kind(), kind));
     this.had = {};
@@ -840,7 +918,7 @@ export class CostSheet {
   private apply(proposal: InvoiceProposal, sameInvoice: boolean): void {
     if (this.unread) this.forgetReading(sameInvoice);
     else this.unread = { draft: this.draft(), own: this.own(), touched: this.touched(), marks: this.aiMarks(), purpose: this.purpose(), containerId: this.containerId(),
-      regimeUnsure: this.regimeUnsure(), typed: this.cTyped(), currency: this.cCurrency() };
+      regimeUnsure: this.regimeUnsure(), typed: this.cTyped(), currency: this.currency(), rate: this.rateTyped() };
     const unread = this.unread;
     this.gapChoice.set(null);
     this.had = {};
@@ -924,11 +1002,12 @@ export class CostSheet {
     return printed ? { ...inProportion(printed, reading.totalEur, kind), totalFixed: false } : typeTotal(blank, reading.totalEur, kind);
   }
 
-  /** Dollars and yuan stay what they are on a container; every other invoice is its own total. */
+  /** The currency as read, with the invoice's total in it; an invoice in euro is its own total. */
   private readContainerAmount(reading: InvoiceReading): void {
-    const currency = currencyOf(reading), amount = reading.totalIncl ?? reading.totalExcl, apart = currency !== 'EUR' && isCurrency(currency) && !!amount;
-    this.cCurrency.set(apart ? currency as Currency : 'EUR');
-    this.cTyped.set(apart ? amount : null);
+    const currency = currencyOf(reading);
+    this.currency.set(currency);
+    this.cTyped.set(currency === 'EUR' ? null : reading.totalIncl ?? reading.totalExcl);
+    this.rateTyped.set(null);
   }
 
   /* ------------------------------------------------------------------ amount */
@@ -940,6 +1019,8 @@ export class CostSheet {
 
   /** The same with its total given: what a transaction or a payment settled does not move with a rate or a regime. */
   private settled(): Money {
+    /* A total the rate gives is never kept as his: it follows the currency amount and the rate. */
+    if (this.rated()) return this.own();
     const own = this.own(), total = this.ownTotal(), payments = this.payments();
     const paid = this.role() === 'total' || (!!this.draft().id && total !== null && (payments.length ? paymentTotals(total, payments).paid : !!this.before()?.paidOn));
     return paid && total !== null ? { ...own, incl: total, totalGiven: true } : own;
@@ -1078,8 +1159,6 @@ export class CostSheet {
     const kind = this.kind(), money = this.money(), regime = this.draft().vatRegime;
     const stored = this.stored(), vat = !this.sourceLocked() ? vatOfMoney(money, kind) : kind === 'reverse' ? vatOfMoney({ ...money, excl: stored.amountExclEur, pct: stored.vatPct }, kind) : null;
     const parts: string[] = [];
-    const reading = this.reading();
-    if (this.foreign() && reading?.totalIncl) parts.push(`Factuur: ${moneyText(reading.totalIncl, currencyOf(reading))}`);
     if (kind === 'reverse') parts.push(vat !== null ? `${formatEuro(vat)} btw via de aangifte` : 'Btw via de aangifte');
     else if (kind === 'none') parts.push(regime === 'NO_INVOICE' ? 'Btw niet aftrekbaar' : 'Geen btw');
     else if (kind === 'import') parts.push('Betaald op het douanedocument');
@@ -1355,15 +1434,60 @@ export class CostSheet {
 
   /** Another currency: the figure stays, what it is in euro is not known any more. */
   setContainerCurrency(code: Currency): void {
-    const amount = this.cAmount(), before = this.cCurrency();
+    const amount = this.currency() === this.cCurrency() ? this.cAmount() : this.cTyped(), before = this.cCurrency();
     if (code === before) return;
     this.typing.set(null);
-    this.cCurrency.set(code);
+    this.currency.set(code);
+    this.rateTyped.set(null);
     this.unmark('amount');
     if (this.kind() === 'import') { this.cTyped.set(amount); return; }
     this.cTyped.set(code === 'EUR' ? null : amount);
     const blank: Money = { ...emptyMoney(), pct: this.own().pct };
     this.keep(code === 'EUR' ? typeTotal(blank, amount, this.kind()) : blank);
+  }
+
+  /** Munt on a cost: the figure he sees stays and is now in this currency; its euro follows from the rate (or is that figure, back in euro). */
+  setCurrency(code: string): void {
+    const before = this.currency();
+    if (code === before || this.sourceLocked()) return;
+    const amount = before === 'EUR' ? this.totalNow() : this.cTyped();
+    /* What the bank took stays what it took: then only the other currency's figure is his to give. A figure of the paper beside it moves. */
+    const line = this.line(), paper = totalOfMoney(this.own(), this.kind());
+    const held = this.own().totalFixed || (!!line && before === 'EUR' && (!paper || Math.abs(cents(paper) - cents(Math.abs(line.amountEur))) <= 2));
+    this.typing.set(null);
+    this.currency.set(code);
+    this.rateTyped.set(null);
+    this.cTyped.set(code === 'EUR' || (held && before === 'EUR') ? null : amount);
+    /* The invoice's own total keeps its own VAT, two rates included. */
+    const reading = this.reading(), read = code === 'EUR' && reading && this.kind() === 'invoice' && this.free('vatPct') ? moneyOfInvoice(printedOf(reading), 'invoice') : null;
+    const whole = read && cents(totalOfMoney(read, 'invoice')) === cents(amount) ? read : null;
+    if (!held) this.own.set(whole ?? (code === 'EUR' ? typeTotal({ ...emptyMoney(), pct: this.own().pct }, amount, this.kind()) : { ...emptyMoney(), pct: this.own().pct }));
+    this.unmark('amount');
+  }
+
+  setForeignAmount(value: unknown): void {
+    this.cTyped.set(this.typed('foreign', value).amount);
+    this.followRate();
+  }
+
+  setRateTyped(value: unknown): void {
+    const { amount } = this.typed('rate', value);
+    this.rateTyped.set(amount && amount > 0 ? amount : null);
+    this.followRate();
+  }
+
+  /** Another amount or rate: the euro follows, unless the bank holds it. */
+  private followRate(): void {
+    if (!this.own().totalFixed) this.own.set({ ...emptyMoney(), pct: this.own().pct });
+    this.unmark('amount');
+  }
+
+  /** The receipt's own currency as it is stored beside the euro; undefined leaves the cost as it is. */
+  private foreignOf(): ForeignAmount | undefined {
+    if (this.sourceLocked()) return undefined;
+    const amount = this.cTyped();
+    if (this.foreignRow() && amount && amount > 0) return { currency: this.currency(), amount: Math.round(amount * 100) / 100, rate: this.rateFollows() ? null : this.rateBase() };
+    return this.draft().id && this.draft().foreign ? { currency: 'EUR', amount: null, rate: null } : undefined;
   }
 
   /** "In euro" beside dollars or yuan. */
@@ -1625,7 +1749,7 @@ export class CostSheet {
   }
 
   /** The same supplier and amount, booked before (the amount as it stands in the form, not the draft's). */
-  readonly duplicates = computed(() => (this.draft().id || this.containerMode() ? [] : duplicateCandidates({ ...this.draft(), amountExclEur: this.stored().amountExclEur }, this.state.costs())));
+  readonly duplicates = computed(() => (this.draft().id || this.containerMode() ? [] : duplicateCandidates({ ...this.draft(), amountExclEur: this.stored().amountExclEur, foreign: this.foreignOf() ?? null }, this.state.costs())));
 
   /** The amber lines, at most three: the server's checks, doubtful fields, the invoice against the transaction, what the document is. */
   readonly ambers = computed(() => {
@@ -1700,13 +1824,17 @@ export class CostSheet {
     return draft.dueDate && draft.date && draft.dueDate < draft.date ? 'De vervaldag ligt vóór de factuurdatum' : null;
   });
 
+  private foreignMissing(): string {
+    return !this.cTyped() ? `Vul het bedrag in ${this.currency()} in` : this.rateState() === 'busy' ? 'Koers ophalen…' : 'Vul de koers of het bedrag in euro in';
+  }
+
   private readonly moneyProblem = computed(() => {
     if (this.sourceLocked()) return null;
     const kind = this.kind(), money = this.money();
     if (kind === 'import' && !(money.incl && money.incl > 0)) return 'Vul de betaalde invoer-btw in';
-    if (kind === 'invoice' && money.excl === null) return money.incl !== null && money.pct === null ? 'Kies het btw-tarief' : this.foreign() ? 'Vul het bedrag in euro in' : 'Vul het bedrag excl. btw in';
+    if (kind === 'invoice' && money.excl === null) return money.incl !== null && money.pct === null ? 'Kies het btw-tarief' : this.foreign() ? this.foreignMissing() : 'Vul het bedrag excl. btw in';
     if (kind === 'invoice' && money.pct === null && !this.draft().id && this.draft().vatRegime !== 'FOREIGN_VAT') return 'Kies het btw-tarief';
-    if (kind !== 'import' && money.excl === null) return this.foreign() ? 'Vul het bedrag in euro in' : 'Vul het bedrag in';
+    if (kind !== 'import' && money.excl === null) return this.foreign() ? this.foreignMissing() : 'Vul het bedrag in';
     if (kind === 'invoice' && money.incl !== null && cents(money.excl) > cents(money.incl)) return 'Excl. btw is hoger dan het totaal';
     const total = this.totalNow();
     if (!(total && total > 0)) return 'Vul een bedrag groter dan 0 in';
@@ -1904,6 +2032,8 @@ export class CostSheet {
       ...(draft.id ? { supplierId: supplierId ?? (this.before()?.supplierId ? 0 : undefined), paymentReference: reference || (this.before()?.paymentReference ? '' : undefined) }
         : { supplierId: supplierId ?? undefined, paymentReference: reference || undefined }),
     };
+    const foreign = this.foreignOf();
+    if (foreign) cost.foreign = foreign; else delete cost.foreign;
     if (cost.supplierId === undefined) delete cost.supplierId;
     if (cost.paymentReference === undefined) delete cost.paymentReference;
     this.state.costFiles.set([...files]);
