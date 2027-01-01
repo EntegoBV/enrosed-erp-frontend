@@ -1,3 +1,5 @@
+import { PurchaseDocumentPicker } from './purchase-document-picker';
+import { BILL_ACCEPT, batchIssue, type DossierFile } from './purchase-document-queue';
 import { displayDay } from '../../shared/display-date';
 import { PurchaseSalesLinks } from './purchase-sales-links';
 import { PurchaseTracking } from './purchase-tracking';
@@ -33,7 +35,6 @@ import { PurchaseBillSheet } from './purchase-bill-sheet';
 import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { keyContext } from '../../shared/key-context';
 import { PurchasePaymentPlanSheet } from './purchase-payment-plan-sheet';
-import { PaymentProofPicker } from '../../shared/payment-proof-picker';
 import { Diary } from './diary';
 import { ProductPicker } from '../../shared/product-picker';
 import { DateField } from '../../shared/date-field';
@@ -52,7 +53,6 @@ import { PurchaseApplyCostsSheet } from './purchase-apply-costs-sheet';
 import { PurchaseBatchesCard } from './purchase-batches-card';
 import { PurchasePdfSheet } from './purchase-pdf-sheet';
 import { PurchaseActivity } from '../activity/purchase-activity';
-import { FilePicker } from '../../shared/file-picker';
 import { PurchaseEditor } from './purchase-editor';
 import { PurchaseDeskPicker } from './purchase-desk-picker';
 import { stripColour } from './purchase-desk-format';
@@ -118,9 +118,9 @@ export class PurchaseDeskStyles {}
 @Component({
   selector: 'app-purchase-desk',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PurchaseRoundingNote, PurchaseTracking, TrackingReferenceHint, PurchaseSalesLinks, Skeleton, LoadError, PurchaseDeskStyles, PurchaseQuoteSheet, PurchasePartnerSheet, AuctionSettlementSheet, SalesCreditNoteSheet, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentWorkbench, PurchaseNacalcWorkbench, PurchaseNacalcSummaryCard, PurchasePaymentSheet, PurchaseBankLinkSheet, PurchaseInvoiceSheet, PurchaseSettleSheet, PurchaseSupplierCreditSheet, PurchaseFirstInstalmentSheet, PurchaseArrivalSheet, PurchaseBillSheet, Segmented, PurchasePaymentPlanSheet, PaymentProofPicker, PurchaseExtraSplit, FormsModule, RouterLink, PageHeader, Diary, ProductPicker, DateField, Sheet, AuthImage,
+  imports: [PurchaseDocumentPicker, PurchaseRoundingNote, PurchaseTracking, TrackingReferenceHint, PurchaseSalesLinks, Skeleton, LoadError, PurchaseDeskStyles, PurchaseQuoteSheet, PurchasePartnerSheet, AuctionSettlementSheet, SalesCreditNoteSheet, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentWorkbench, PurchaseNacalcWorkbench, PurchaseNacalcSummaryCard, PurchasePaymentSheet, PurchaseBankLinkSheet, PurchaseInvoiceSheet, PurchaseSettleSheet, PurchaseSupplierCreditSheet, PurchaseFirstInstalmentSheet, PurchaseArrivalSheet, PurchaseBillSheet, Segmented, PurchasePaymentPlanSheet, PurchaseExtraSplit, FormsModule, RouterLink, PageHeader, Diary, ProductPicker, DateField, Sheet, AuthImage,
             SupplierAddress, PurchaseOrderedSuccess, PurchaseStatusSuccess, PurchaseStatusBackSheet, PurchaseApplyCostsSheet, PurchaseBatchesCard,
-            PurchasePdfSheet, PurchaseActivity, PurchaseDeskPicker, Icon, NgTemplateOutlet, AmountPipe, EurPipe, CurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, FilePicker],
+            PurchasePdfSheet, PurchaseActivity, PurchaseDeskPicker, Icon, NgTemplateOutlet, AmountPipe, EurPipe, CurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe],
   template: `
     <app-purchase-desk-styles />
     @if (view(); as data) {
@@ -928,6 +928,53 @@ export class PurchaseDeskStyles {}
                 @case ('files') {
                   <div class="desk-dossier pdk-sec">
                     <section>
+                      <header class="desk-dossier__head"><strong>Documenten @if (!documentsFailed()) { <small>{{ (documents() ?? []).length }}</small> }</strong>
+                        <span class="desk-dossier__head-actions"><a class="linklike" routerLink="/costs" [queryParams]="{ view: 'invoices', po: data.order.id }">Facturen ›</a>
+                        <a class="linklike" routerLink="/files" [queryParams]="{ view: 'purchase', doel: data.order.id }">In Documenten &amp; media ›</a>
+                        </span></header>
+                      <div class="desk-docs-buttons">
+                        @if (documents()?.length) { <button type="button" class="btn btn--sm" (click)="selectFiles.emit()">Selecteer</button> }
+                        @if (!data.order.archivedAt) {
+                          <button class="btn btn--sm" type="button" (click)="openDocument('BILL_OF_LADING')" aria-label="Bill of lading toevoegen">+ B/L</button>
+                          <button class="btn btn--sm btn--primary" type="button" (click)="openDocument()">+ Documenten</button>
+                        }
+                      </div>
+                      @if (!data.order.archivedAt) {
+                        <button class="desk-drop" type="button" (click)="openDocument()" (dragover)="$event.preventDefault()" (drop)="dropDocument($event)">
+                          <b>Sleep hier één of meer bestanden</b><small>PDF, foto, Office, TXT of CSV · max. 25 MB per bestand</small>
+                        </button>
+                      }
+                      @if (documentsFailed()) {
+                        <p class="desk-dossier__empty" role="alert">Bestanden laden mislukt. <button class="linklike" type="button" (click)="loadDocuments(data.order.id)">Opnieuw</button></p>
+                      }
+                      @if (documents(); as docs) {
+                        @if (docs.length) {
+                          <ul class="desk-docs">
+                            @for (doc of docs; track doc.id) {
+                              <li>
+                                <span class="desk-docs__kind">{{ doc.kindLabel }}</span>
+                                @if (renamingDoc()?.id === doc.id) {
+                                  <input class="input input--sm" type="text" enterkeyhint="done" placeholder="Titel, bijv. KBC mei"
+                                         [ngModel]="renamingDoc()!.label" (ngModelChange)="renamingDoc.set({ id: doc.id, label: $event })"
+                                         (keydown.enter)="commitDocRename(doc)" (keydown.escape)="$event.preventDefault(); renamingDoc.set(null)" (blur)="commitDocRename(doc)" />
+                                } @else {
+                                  <span class="desk-docs__copy">
+                                    <b>{{ doc.label || doc.originalFilename }}</b>
+                                    <small>{{ doc.label ? doc.originalFilename + ' · ' : '' }}{{ sizeLabel(doc.sizeBytes) }} · {{ doc.addedAt | dateNl }}@if (doc.actor) { · {{ actorLabel(doc.actor) }} }</small>
+                                  </span>
+                                }
+                                <span class="desk-docs__actions">
+                                  <button class="desk-docs__icon" type="button" title="Titel aanpassen" [attr.aria-label]="'Titel aanpassen van ' + doc.originalFilename" (click)="renamingDoc.set({ id: doc.id, label: doc.label ?? '' })">✎</button>
+                                  <button class="btn btn--sm" type="button" [attr.aria-label]="'Open ' + doc.originalFilename" (click)="downloadDocument(doc)">Openen</button>
+                                  <button class="desk-docs__icon" type="button" title="Verwijderen" [attr.aria-label]="'Verwijder ' + doc.originalFilename" (click)="removeDocument(doc)">×</button>
+                                </span>
+                              </li>
+                            }
+                          </ul>
+                        }
+                      }
+                    </section>
+                    <section>
                       <header class="desk-dossier__head"><strong>Dagboek</strong>
                         <button class="linklike" type="button" (click)="noteEditing() ? finishNotes() : noteEditing.set(true)">{{ noteEditing() ? 'Klaar' : 'Bewerken' }}</button></header>
                       @if (noteEditing()) {
@@ -955,44 +1002,6 @@ export class PurchaseDeskStyles {}
                         <p class="desk-dossier__hint">Staat als waarschuwing op de volgende leveranciersorder van deze producten.</p>
                       } @else {
                         <p class="desk-dossier__empty">Niets gemeld: ontvangen zoals besteld. Schade of tekort meld je op de productpagina, gekoppeld aan deze container.</p>
-                      }
-                    </section>
-                    <section>
-                      <header class="desk-dossier__head"><strong>Documenten @if (!documentsFailed()) { <small>{{ (documents() ?? []).length }}</small> }</strong>
-                        <span class="desk-dossier__head-actions"><a class="linklike" routerLink="/costs" [queryParams]="{ view: 'invoices', po: data.order.id }">Facturen ›</a>
-                        <a class="linklike" routerLink="/files" [queryParams]="{ view: 'purchase', doel: data.order.id }">In Documenten &amp; media ›</a>
-                        <button class="btn btn--sm" type="button" (click)="openDocument()">+ Document</button></span></header>
-                      <button class="desk-drop" type="button" (click)="openDocument()" (dragover)="$event.preventDefault()" (drop)="dropDocument($event)">
-                        <b>Sleep een bestand hierheen</b><small>of klik om te kiezen · PDF, foto of Office, tot 25 MB</small>
-                      </button>
-                      @if (documentsFailed()) {
-                        <p class="desk-dossier__empty" role="alert">Bestanden laden mislukt. <button class="linklike" type="button" (click)="loadDocuments(data.order.id)">Opnieuw</button></p>
-                      }
-                      @if (documents(); as docs) {
-                        @if (docs.length) {
-                          <ul class="desk-docs">
-                            @for (doc of docs; track doc.id) {
-                              <li>
-                                <span class="desk-docs__kind">{{ doc.kindLabel }}</span>
-                                @if (renamingDoc()?.id === doc.id) {
-                                  <input class="input input--sm" type="text" enterkeyhint="done" placeholder="Titel, bijv. KBC mei"
-                                         [ngModel]="renamingDoc()!.label" (ngModelChange)="renamingDoc.set({ id: doc.id, label: $event })"
-                                         (keydown.enter)="commitDocRename(doc)" (keydown.escape)="$event.preventDefault(); renamingDoc.set(null)" (blur)="commitDocRename(doc)" />
-                                } @else {
-                                  <span class="desk-docs__copy">
-                                    <b>{{ doc.label || doc.originalFilename }}</b>
-                                    <small>{{ doc.label ? doc.originalFilename + ' · ' : '' }}{{ sizeLabel(doc.sizeBytes) }} · {{ doc.addedAt | dateNl }}@if (doc.actor) { · {{ actorLabel(doc.actor) }} }</small>
-                                  </span>
-                                }
-                                <span class="desk-docs__actions">
-                                  <button class="desk-docs__icon" type="button" title="Titel aanpassen" (click)="renamingDoc.set({ id: doc.id, label: doc.label ?? '' })">✎</button>
-                                  <button class="btn btn--sm" type="button" (click)="downloadDocument(doc)">Openen</button>
-                                  <button class="desk-docs__icon" type="button" title="Verwijderen" aria-label="Document verwijderen" (click)="removeDocument(doc)">×</button>
-                                </span>
-                              </li>
-                            }
-                          </ul>
-                        }
                       }
                     </section>
                     <app-purchase-sales-links [documents]="relatedSalesDocs()" [excludePartner]="data.order.partnerCustomerId != null" />
@@ -1130,13 +1139,14 @@ export class PurchaseDeskStyles {}
                   <input class="input" id="step-bl" placeholder="B/L-nummer van de rederij"
                          [ngModel]="prompt.billOfLading" (ngModelChange)="patchDraft(stepPrompt, { billOfLading: $event })" />
                 </div>
-                <div class="field">
-                  <label for="step-bl-file">B/L-document <span class="opt"></span></label>
-                  <input class="input" id="step-bl-file" type="file" accept=".pdf,.jpg,.jpeg,.png"
-                         (change)="patchDraft(stepPrompt, { billFile: $any($event.target).files?.[0] ?? null })" />
+                <div class="field span-2">
+                  <b>B/L-documenten (optioneel)</b>
+                  <app-purchase-document-picker [rows]="prompt.bills" kind="BILL_OF_LADING" [accept]="billAccept"
+                    hint="PDF, JPG of PNG" [disabled]="saving()" (rowsChange)="patchDraft(stepPrompt, { bills: $event })" />
+                  @if (billIssue(); as issue) { <span role="alert" class="danger-text">{{ issue }}</span> }
                 </div>
                 <div class="span-2 pdk-step-ref"><app-tracking-reference-hint [value]="stepReference(prompt)" [offerBill]="!prompt.billOfLading.trim()" (rewrite)="patchDraft(stepPrompt, { tracking: $event })" /></div>
-                <span class="hint span-2">Het document komt bij de documenten van dit dossier.</span>
+                <span class="hint span-2">De bestanden komen na het bewaren in Dossier bij Bill of lading.</span>
               </div>
             } @else {
               <p>Hiermee leg je de bestelling bij <b>{{ supplierName() }}</b> vast: de aantallen en prijzen van dit moment gelden als besteld.</p>
@@ -1152,7 +1162,7 @@ export class PurchaseDeskStyles {}
           <div foot style="display:contents">
             <button class="btn" type="button" (click)="stepPrompt.set(null)">Annuleren</button>
             <span class="spacer"></span>
-            <button class="btn btn--primary" type="button" [disabled]="saving()" (click)="confirmAdvance()">
+            <button class="btn btn--primary" type="button" [disabled]="saving() || !!billIssue()" (click)="confirmAdvance()">
               {{ saving() ? 'Bezig…' : (prompt.to === 'ONDERWEG' ? 'Bewaren' : 'Bestelling vastleggen') }}
             </button>
           </div>
@@ -1165,60 +1175,6 @@ export class PurchaseDeskStyles {}
                                         (confirm)="confirmStepBack($event)" (cancel)="closeStepBack()" />
       }
 
-      @if (libraryOpen()) {
-        <app-file-picker title="Document uit de bibliotheek" (picked)="pickLibraryDocument($event)" (closed)="libraryOpen.set(false)" />
-      }
-      @if (addingDocument(); as doc) {
-        <app-sheet title="Document toevoegen" (closed)="closeDocument()">
-          <div body [attr.inert]="uploadingDocument() ? '' : null">
-            <div class="form-grid">
-              <div class="field">
-                <label for="dk-doc-kind">Soort</label>
-                <select class="select" id="dk-doc-kind" [ngModel]="doc.kind" (ngModelChange)="patchDraft(addingDocument, { kind: $event })">
-                  @for (kind of documentKindOptions(); track kind.value) { <option [value]="kind.value">{{ kind.label }}</option> }
-                </select>
-                @if (roundOnServer()) { <span class="hint">Een betaalbewijs voeg je toe bij de betaling zelf (Aanpassen).</span> }
-              </div>
-              <div class="field">
-                <label for="dk-doc-label">Omschrijving <span class="opt"></span></label>
-                <input class="input" id="dk-doc-label" placeholder="bijv. KBC 23/08, factuur 2e helft"
-                       [ngModel]="doc.label" (ngModelChange)="patchDraft(addingDocument, { label: $event })" />
-              </div>
-              @if (doc.kind === 'PAYMENT_PROOF' && (payments() ?? []).length) {
-                <div class="field span-2">
-                  <label for="dk-doc-payment">Hoort bij betaling <span class="opt"></span></label>
-                  <select class="select" id="dk-doc-payment" [ngModel]="doc.paymentId ?? ''" (ngModelChange)="patchDraft(addingDocument, { paymentId: $event ? +$event : null })">
-                    <option value="">— geen —</option>
-                    @for (payment of payments() ?? []; track payment.id) {
-                      <option [value]="payment.id">{{ paymentOptionLabel(payment) }}</option>
-                    }
-                  </select>
-                </div>
-              }
-              <div class="field span-2">
-                @if (doc.kind === 'PAYMENT_PROOF') {
-                  <app-payment-proof-picker [files]="doc.files ?? []" [maxFiles]="proofSlots(doc.paymentId)" [disabled]="uploadingDocument()"
-                    (filesChange)="patchDraft(addingDocument, { files: $event, file: null })" />
-                } @else {
-                  <label for="dk-doc-file">Bestand</label>
-                <div class="doc-source">
-                  <input class="input" id="dk-doc-file" type="file" accept=".pdf,.jpg,.jpeg,.png,.xlsx,.xls,.doc,.docx,.csv"
-                         (change)="patchDraft(addingDocument, { file: $any($event.target).files?.[0] ?? null })" />
-                  <button class="btn" type="button" (click)="libraryOpen.set(true)">Uit bibliotheek</button>
-                </div>
-                <span class="hint">{{ doc.file ? doc.file.name + ' · ' : '' }}PDF, foto of Office-bestand, tot 25 MB.</span>
-                }
-              </div>
-            </div>
-          </div>
-          <div foot style="display:contents">
-            <button class="btn" type="button" (click)="closeDocument()">Annuleren</button>
-            <button class="btn btn--primary" type="button" [disabled]="uploadingDocument() || !(doc.file || doc.files?.length)" (click)="confirmDocument()">
-              {{ uploadingDocument() ? 'Bezig…' : 'Bewaren' }}
-            </button>
-          </div>
-        </app-sheet>
-      }
       @if (issue(); as report) {
         <app-sheet [title]="'Schade of tekort · ' + (issueLine()?.productName ?? '')" (closed)="issue.set(null)">
           <div body [attr.inert]="issueBusy() ? '' : null">
@@ -1436,7 +1392,6 @@ export class PurchaseDeskStyles {}
     .pdk-step__moved.pdk-moved--later,.desk-facts dd small.pdk-moved--later{color:var(--warn)}.pdk-step__moved.pdk-moved--earlier,.desk-facts dd small.pdk-moved--earlier{color:var(--ok)}
     .pdk-step__tracking:has(.pdk-moved--later) .pdk-step__date{color:var(--warn)}.pdk-step__tracking:has(.pdk-moved--earlier) .pdk-step__date{color:var(--ok)}
     .pdk-step-ref{display:flex;flex-direction:column;gap:6px;min-width:0}.pdk-step-ref:not(:has(.tt-hint)){display:none}
-    .doc-source{display:flex;gap:8px}.doc-source .input{flex:1;min-width:0}
 
     .desk-table-bar{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
     .desk-table-bar>div{flex:1;min-width:0}.desk-table-bar h2{font-size:15px}.desk-table-bar p{color:var(--muted);font-size:11.5px}
@@ -1546,7 +1501,14 @@ export class PurchaseDeskStyles {}
     .desk-partner__lead{margin:0 0 8px;color:var(--ink-2);font-size:12.5px;line-height:1.45}.desk-partner-docs{display:grid;gap:6px;margin:0;padding:0;list-style:none}.desk-partner-docs li{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.desk-partner-docs__what{display:grid;min-width:0;flex:1;color:inherit;text-decoration:none}.desk-partner-docs__what b{font-size:13px}.desk-partner-docs__what small{color:var(--muted);font-size:11px}.desk-partner-docs__amount{font-variant-numeric:tabular-nums;font-weight:650;white-space:nowrap}.desk-partner-docs__unlink{flex:none;width:26px;height:26px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--muted);font-size:15px;line-height:1;cursor:pointer}.desk-partner-docs__unlink:hover{border-color:var(--danger);color:var(--danger)}
     .desk-dossier__diary{padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}.desk-dossier__empty{margin:0;padding:12px;border:1px dashed var(--line-strong);border-radius:12px;color:var(--muted);font-size:12px}
     .desk-drop{display:grid;width:100%;gap:2px;margin-bottom:8px;padding:12px;border:1px dashed var(--line-strong);border-radius:12px;background:var(--surface-2);color:var(--ink-2);font:inherit;text-align:center;cursor:pointer}.desk-drop b{font-size:12.5px}.desk-drop small{color:var(--muted);font-size:11px}.desk-drop:hover{border-color:var(--rose);background:var(--rose-soft)}
-    .desk-docs{margin:0;padding:0;list-style:none}.desk-docs li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+    .desk-docs-buttons{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+    .desk-docs-buttons .btn{flex:auto;min-height:34px}.desk-docs-buttons:empty{display:none}
+    .desk-docs{margin:0;padding:0;list-style:none;container-type:inline-size}
+    .desk-docs li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 10px;padding:10px 0;border-top:1px solid var(--line)}
+    .desk-docs li .desk-docs__kind{grid-area:1/1;justify-self:start;white-space:normal;overflow-wrap:anywhere}
+    .desk-docs li .desk-docs__actions{grid-area:1/2}
+    .desk-docs li .desk-docs__copy,.desk-docs li input{grid-column:1/-1;gap:4px;line-height:1.4}
+    @container (max-width:260px){.desk-docs li .desk-docs__kind,.desk-docs li .desk-docs__actions{grid-area:auto/1/auto/-1}}
     .desk-docs__kind{padding:3px 7px;border-radius:999px;background:var(--rose-soft);color:var(--rose-dark);font-size:10px;font-weight:750;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
     .desk-docs__copy{display:grid;min-width:0}
     .desk-docs__actions{display:flex;align-items:center;gap:4px}.desk-docs__icon{width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:15px;cursor:pointer}.desk-docs__icon:hover{background:var(--surface-2);color:var(--ink)}
@@ -2004,13 +1966,10 @@ export class PurchaseDesk extends PurchaseEditor {
     return steps.map((step) => ({ ...step, now: step === firstOpen }));
   });
 
-  /** A file dropped on the dossier goes straight into the document sheet. */
   dropDocument(event: DragEvent): void {
     event.preventDefault();
-    const file = event.dataTransfer?.files?.[0] ?? null;
-    if (!file) return;
-    this.openDocument();
-    this.addingDocument.update((draft) => draft ? { ...draft, file } : draft);
+    const files = Array.from(event.dataTransfer?.files ?? []);
+    if (files.length) this.openDocument('OTHER', files);
   }
 
   /** Lines whose cost build-up is unfolded under the row. */
@@ -2042,7 +2001,9 @@ export class PurchaseDesk extends PurchaseEditor {
   }
 
   /** The next step waits for a word: nothing changes status from one click. */
-  readonly stepPrompt = signal<{ to: 'BESTELD' | 'ONDERWEG'; tracking: string; billOfLading: string; billFile: File | null } | null>(null);
+  readonly stepPrompt = signal<{ to: 'BESTELD' | 'ONDERWEG'; tracking: string; billOfLading: string; bills: DossierFile[] } | null>(null);
+  readonly billAccept = BILL_ACCEPT;
+  readonly billIssue = computed(() => batchIssue(this.documents() ?? [], this.stepPrompt()?.bills ?? [], null));
 
   override advanceStatus(): void {
     const step = this.nextStep();
@@ -2052,7 +2013,7 @@ export class PurchaseDesk extends PurchaseEditor {
       super.advanceStatus();
       return;
     }
-    this.stepPrompt.set({ to: step.to as 'BESTELD' | 'ONDERWEG', tracking: data.order.trackingReference ?? '', billOfLading: '', billFile: null });
+    this.stepPrompt.set({ to: step.to as 'BESTELD' | 'ONDERWEG', tracking: data.order.trackingReference ?? '', billOfLading: '', bills: [] });
   }
 
   /** What "Container vertrokken" saves as track & trace, from its two fields (also the line under them). */
@@ -2076,7 +2037,8 @@ export class PurchaseDesk extends PurchaseEditor {
     if (!prompt || !data) return;
     if (prompt.to === 'ONDERWEG') {
       const bill = prompt.billOfLading.trim();
-      const file = prompt.billFile;
+      if (this.billIssue()) return;
+      const files = prompt.bills.map(row => row.file);
       /* A number from the B/L field is saved as "BL: number": bare, it read as an unrecognised reference. */
       const tracking = this.stepReference(prompt);
       /* One save: the tracking with the status. The B/L goes to the dossier only once that save went through (F9), and
@@ -2096,23 +2058,14 @@ export class PurchaseDesk extends PurchaseEditor {
           panel?.reloadNow(patched);
         }
         this.statusCelebration.set('SHIPPED');
-        if (file) void this.attachBillOfLading(data.order.id, file, bill);
+        if (files.length) this.addFiles.emit({
+          orderId: saved.order.id, number: saved.order.number, kind: 'BILL_OF_LADING', initial: files, departure: bill,
+        });
       });
       return;
     }
     this.stepPrompt.set(null);
     super.advanceStatus();
-  }
-
-  /** The B/L handed over at departure lands in the dossier's documents, numbered. */
-  private async attachBillOfLading(orderId: number, file: File, number: string): Promise<void> {
-    try {
-      await this.sourcing.addDocument(orderId, file, 'BILL_OF_LADING', number ? `B/L ${number}` : null, null);
-      await this.loadDocuments(orderId);
-      this.ui.toast('Bill of lading bij de documenten gezet');
-    } catch (failure: unknown) {
-      this.ui.toast(messageOf(failure, 'Bill of lading opslaan mislukt'), 'err');
-    }
   }
 
   /** The celebration's follow-up, landing where the desk keeps it. */

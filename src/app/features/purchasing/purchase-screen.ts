@@ -1,3 +1,7 @@
+import { PurchaseDocumentExport } from './purchase-document-export';
+import type { PurchaseDocument } from '../../core/api/models';
+import { PurchaseDocumentSheet } from './purchase-document-sheet';
+import type { DocumentBatch } from './purchase-document-queue';
 import { ChangeDetectionStrategy, Component, DestroyRef, ViewEncapsulation, afterEveryRender, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { Ui } from '../../shared/ui';
@@ -37,14 +41,24 @@ import type { PhoneTab } from './purchase-phone-model';
   encapsulation: ViewEncapsulation.None,
   styleUrls: ['../../../styles/_purchase-navigation.scss', '../../../styles/_purchase-closed.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PurchaseDesk, PurchaseEditor, PurchaseView],
+  imports: [PurchaseDocumentExport, PurchaseDocumentSheet, PurchaseDesk, PurchaseEditor, PurchaseView],
   template: `
     @if (desktop.active()) {
-      <app-purchase-desk [id]="id()" [mode]="mode()" />
+      <app-purchase-desk [id]="id()" (addFiles)="openBatch($event)" (selectFiles)="selectFiles()" [mode]="mode()" />
     } @else if (mode() === 'edit') {
-      <app-purchase-editor [id]="id()" [tab]="tab()" />
+      <app-purchase-editor [id]="id()" (addFiles)="openBatch($event)" (selectFiles)="selectFiles()" [tab]="tab()" />
     } @else {
-      <app-purchase-view [id]="id()" [tab]="tab()" [section]="section()" />
+      <app-purchase-view [id]="id()" (addFiles)="openBatch($event)" (selectFiles)="selectFiles()" [tab]="tab()" [section]="section()" />
+    }
+    @if (selection(); as exportFiles) {
+      @if (exportFiles.orderId === +id()) {
+        <app-purchase-document-export [documents]="exportFiles.docs" [number]="exportFiles.number" (closed)="selection.set(null)" />
+      }
+    }
+    @if (batch(); as request) {
+      @if (request.orderId === +id()) {
+        <app-purchase-document-sheet [batch]="request" (closed)="batch.set(null)" (changed)="filesChanged($event)" />
+      }
     }
   `,
 })
@@ -65,6 +79,26 @@ export class PurchaseScreen {
   readonly apply = input<string>();
   /** Notification links open this order's tracking after the saved order and panel are mounted. */
   readonly tracking = input<string>();
+
+  // Owned by the route so folding the phone or resizing the desk keeps every pending document.
+  readonly selection = signal<{orderId: number; number: string; docs: PurchaseDocument[]} | null>(null);
+
+  selectFiles(): void {
+    const current = this.desk() ?? this.editor() ?? this.viewer();
+    const order = current?.view()?.order;
+    if (!order || order.id !== Number(this.id())) return;
+    const docs = (current?.documents() ?? []).filter(doc => doc.orderId === order.id);
+    if (docs.length) this.selection.set({orderId: order.id, number: order.number, docs});
+  }
+
+  readonly batch = signal<DocumentBatch | null>(null);
+  openBatch(request: DocumentBatch): void {
+    if (request.orderId === Number(this.id())) this.batch.set(request);
+  }
+
+  filesChanged(id: number): void {
+    if (id === Number(this.id())) (this.desk() ?? this.editor() ?? this.viewer())?.reloadDocuments(id);
+  }
 
   private readonly desk = viewChild(PurchaseDesk);
   private readonly editor = viewChild(PurchaseEditor);
@@ -94,6 +128,12 @@ export class PurchaseScreen {
   });
 
   constructor() {
+    effect(() => {
+      const selected = this.selection();
+      if (selected && selected.orderId !== Number(this.id())) this.selection.set(null);
+      const current = this.batch();
+      if (current && current.orderId !== Number(this.id())) this.batch.set(null);
+    });
     effect(() => this.openRequestedSection());
     effect(() => this.openRequestedPayment());
     effect(() => this.openRequestedApply());
@@ -421,11 +461,13 @@ export class PurchaseScreen {
   }
   /** A step saves first and then asks on (the count, the first payment), and so does the PDF sheet: this layout stays until then. */
   unsaved(): boolean {
+    if (this.batch()) return true;
     const open = this.desk() ?? this.editor();
     return !!open && (open.dirty() || open.stepFlowBusy() || open.pdfOpen());
   }
 
   canDeactivate(): boolean | Promise<boolean> {
+    if (this.batch()) return false;
     const open = this.desk() ?? this.editor();
     return open ? open.canDeactivate() : true;
   }

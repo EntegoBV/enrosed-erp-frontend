@@ -1,7 +1,8 @@
+import type { DocumentBatch } from './purchase-document-queue';
 import { bankAmountsMatch } from '../../shared/bank-transaction-options';
 import { TEMPORARY_DELETION_NOTICE } from '../../shared/deleted-item-notice';
 import { PurchaseSalesLinks } from './purchase-sales-links';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, computed, effect, inject, input, linkedSignal, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, HostListener, computed, effect, inject, input, output, linkedSignal, signal, untracked, viewChild } from '@angular/core';
 import { Location, NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -65,7 +66,6 @@ import { HybridActions } from '../../shared/hybrid-actions';
 import { PurchaseEditTools } from './purchase-edit-tools';
 import { SwipeActions } from '../../shared/swipe-actions';
 import { PurchasePaymentPlanSheet } from './purchase-payment-plan-sheet';
-import { PaymentProofPicker } from '../../shared/payment-proof-picker';
 import { amountInputText, parsePurchasePaymentAmount, purchasePaymentOverage } from './purchase-payment-amount';
 import {
   PAYEE_LABEL, SUPPLIER_CREDIT_REASON_LABEL, creditOffsetTargets, paymentOptionParts, purchaseCif, purchasePaymentLedger, settleCarriers, type Due,
@@ -79,9 +79,6 @@ import {
   PurchaseOrderLine, PurchaseOrderView, PurchasePayment, PurchasePaymentRow, PurchasePaymentWrite, PurchaseSupplierCredit, ReceivedLine, Supplier, StockLocation, SalesOrderView, Customer,
 } from '../../core/api/models';
 import { PurchaseQuoteSheet, PurchaseQuoteLine } from './purchase-quote-sheet';
-import { FilePicker } from '../../shared/file-picker';
-import { MediaApi } from '../../core/api/media-api';
-import { MediaAssetSummary } from '../../core/api/media-models';
 import { Diary } from './diary';
 import { brusselsToday } from '../../shared/product-incoming';
 import { ProductDraft } from '../../shared/product-picker';
@@ -143,7 +140,7 @@ import { Segmented, type SegmentOption } from '../../shared/segmented';
 import { PurchaseNacalcGlance } from './purchase-nacalc-glance';
 import { PurchaseStepConfirmSheet } from './purchase-step-confirm-sheet';
 import { TrackingReferenceHint } from './tracking-reference-hint';
-import { imageAsPdf, isInvoiceKind } from '../../shared/image-to-pdf';
+import { imageAsPdf } from '../../shared/image-to-pdf';
 import { openSeenEur } from '../../shared/bank-open';
 import { patchDraft } from '../../shared/patch-draft';
 
@@ -199,9 +196,9 @@ function storedQuantityUnit(): 'piece' | 'carton' {
 @Component({
   selector: 'app-purchase-editor',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [PurchaseRoundingNote, PurchaseSalesLinks, Skeleton, LoadError, PurchaseQuoteSheet, PurchaseExtraSplit, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentOverview, PurchaseNacalcOverview, PurchasePaymentSheet, PurchaseBankLinkSheet, PurchaseInvoiceSheet, PurchaseSettleSheet, PurchaseSupplierCreditSheet, PurchaseFirstInstalmentSheet, PurchaseArrivalSheet, ContextMenu, PurchasePaymentPlanSheet, PaymentProofPicker, PurchasePartnerSheet, AuctionSettlementSheet, SalesCreditNoteSheet, FormsModule, RouterLink, Diary, ProductPicker, DateField, Sheet, AuthImage,
+  imports: [PurchaseRoundingNote, PurchaseSalesLinks, Skeleton, LoadError, PurchaseQuoteSheet, PurchaseExtraSplit, PurchasePartnerPanel, PurchasePartnerPayments, PurchasePaymentOverview, PurchaseNacalcOverview, PurchasePaymentSheet, PurchaseBankLinkSheet, PurchaseInvoiceSheet, PurchaseSettleSheet, PurchaseSupplierCreditSheet, PurchaseFirstInstalmentSheet, PurchaseArrivalSheet, ContextMenu, PurchasePaymentPlanSheet, PurchasePartnerSheet, AuctionSettlementSheet, SalesCreditNoteSheet, FormsModule, RouterLink, Diary, ProductPicker, DateField, Sheet, AuthImage,
             SupplierAddress, PurchaseOrderedSuccess, PurchaseStatusSuccess, PurchaseStatusBackSheet, PurchaseApplyCostsSheet,
-            PurchasePdfSheet, PurchaseActivity, AmountPipe, EurPipe, CurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe, FilePicker,
+            PurchasePdfSheet, PurchaseActivity, AmountPipe, EurPipe, CurPipe, NumPipe, PctPipe, CbmPipe, DateNlPipe,
             IosNav, Icon, Segmented, NgTemplateOutlet, PurchaseNavigation, HybridActions, PurchaseEditTools, SwipeActions, PurchaseNacalcGlance, PurchaseStepConfirmSheet, TrackingReferenceHint],
   template: `
     @if (view(); as data) {
@@ -899,27 +896,18 @@ function storedQuantityUnit(): 'piece' | 'carton' {
 
           <!-- ===== Dossier ===== -->
           <section class="mpo-pane" id="mpo-pane-dossier" role="tabpanel" aria-label="Dossier" [hidden]="phoneTab() !== 'dossier'">
-            <!-- The container's diary: agreements, then the receipt, the booking and every payment write themselves in here. -->
-            <section class="ios-section" id="purchase-notes-section" tabindex="-1" aria-labelledby="purchase-note-title">
-              <div class="ios-section__head"><h2 id="purchase-note-title">Dagboek</h2>
-                <button class="ios-section__link" type="button" (click)="noteEditing.set(!noteEditing())">{{ noteEditing() ? 'Klaar' : 'Bewerken' }}</button></div>
-              <div class="ios-card mpo-diary">
-                @if (noteEditing()) {
-                  <textarea class="mpo-notes" rows="8" maxlength="2000" aria-label="Dagboek van de container" [ngModel]="data.order.notes" (ngModelChange)="patch({ notes: $event })"
-                            placeholder="Afspraken, laadinstructies of aandachtspunten - ontvangst, bijboeken en betalingen schrijven zich hier vanzelf bij"></textarea>
-                } @else if (data.order.notes) {
-                  <app-diary [notes]="data.order.notes" />
-                } @else {
-                  <p class="ios-caption mpo-diary__empty">Nog leeg - ontvangst, bijboeken en betalingen schrijven zich hier vanzelf bij. Tik Bewerken voor eigen afspraken.</p>
-                }
-              </div>
-            </section>
-
             <!-- The paper trail of a container: only what was actually added. -->
             <section class="ios-section" id="purchase-files-section" tabindex="-1" aria-labelledby="purchase-files-title">
               @let docs = documents() ?? [];
               <div class="ios-section__head"><h2 id="purchase-files-title">Documenten</h2>
                 @if (!documentsFailed()) { <span class="ios-section__trail">{{ docs.length }} {{ docs.length === 1 ? 'bestand' : 'bestanden' }}</span> }</div>
+              <div class="mpo-file-actions">
+                @if (!data.order.archivedAt) {
+                  <button class="ios-capsule ios-capsule--tinted" type="button" (click)="openDocument()">+ Documenten</button>
+                  <button class="ios-capsule" type="button" (click)="openDocument('BILL_OF_LADING')" aria-label="Bill of lading toevoegen">+ B/L</button>
+                }
+                @if (docs.length) { <button class="ios-capsule" type="button" (click)="selectFiles.emit()">Selecteer</button> }
+              </div>
               <div class="ios-group">
                 @for (doc of docs; track doc.id) {
                   <div class="ios-cell mpo-doc">
@@ -941,7 +929,7 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                               (click)="renamingDoc.set({ id: doc.id, label: doc.label ?? '' })"><app-icon name="pencil" [size]="16" /></button>
                       <button class="ios-capsule ios-capsule--sm ios-capsule--tinted" type="button" (click)="downloadDocument(doc)">Openen</button>
                       @if (storedShare) { <button class="ios-capsule ios-capsule--sm" type="button" [attr.aria-label]="'Delen · ' + doc.originalFilename" (click)="shareDocument(doc)">Delen</button> }
-                      <button class="ios-circle" type="button" title="Verwijderen" aria-label="Document verwijderen" (click)="removeDocument(doc)"><app-icon name="close" [size]="16" /></button>
+                      <button class="ios-circle" type="button" title="Verwijderen" [attr.aria-label]="'Verwijder ' + doc.originalFilename" (click)="removeDocument(doc)"><app-icon name="close" [size]="16" /></button>
                     </span>
                   </div>
                 } @empty {
@@ -952,9 +940,24 @@ function storedQuantityUnit(): 'piece' | 'carton' {
                     <div class="ios-cell"><span class="ios-cell__body"><span class="ios-cell__sub mpo-wrap">Nog geen bestanden bij deze container.</span></span></div>
                   }
                 }
-                <button class="ios-cell ios-cell--action" type="button" (click)="openDocument()">Document toevoegen</button>
               </div>
             </section>
+            <!-- The container's diary: agreements, then the receipt, the booking and every payment write themselves in here. -->
+            <section class="ios-section" id="purchase-notes-section" tabindex="-1" aria-labelledby="purchase-note-title">
+              <div class="ios-section__head"><h2 id="purchase-note-title">Dagboek</h2>
+                <button class="ios-section__link" type="button" (click)="noteEditing.set(!noteEditing())">{{ noteEditing() ? 'Klaar' : 'Bewerken' }}</button></div>
+              <div class="ios-card mpo-diary">
+                @if (noteEditing()) {
+                  <textarea class="mpo-notes" rows="8" maxlength="2000" aria-label="Dagboek van de container" [ngModel]="data.order.notes" (ngModelChange)="patch({ notes: $event })"
+                            placeholder="Afspraken, laadinstructies of aandachtspunten - ontvangst, bijboeken en betalingen schrijven zich hier vanzelf bij"></textarea>
+                } @else if (data.order.notes) {
+                  <app-diary [notes]="data.order.notes" />
+                } @else {
+                  <p class="ios-caption mpo-diary__empty">Nog leeg - ontvangst, bijboeken en betalingen schrijven zich hier vanzelf bij. Tik Bewerken voor eigen afspraken.</p>
+                }
+              </div>
+            </section>
+
             <div class="mpo-host">
               <app-purchase-sales-links [documents]="relatedSalesDocs()" [excludePartner]="data.order.partnerCustomerId != null" />
               <app-purchase-activity [orderId]="data.order.id" [collapsible]="true" />
@@ -1280,65 +1283,6 @@ function storedQuantityUnit(): 'piece' | 'carton' {
           (pick)="payeeMenuOpen.set(false); requestPayment({ payee: $any($event.id) })" (closed)="payeeMenuOpen.set(false)" />
       }
 
-      @if (libraryOpen()) {
-        <app-file-picker variant="ios" title="Document uit de bibliotheek" (picked)="pickLibraryDocument($event)" (closed)="libraryOpen.set(false)" />
-      }
-      @if (addingDocument(); as doc) {
-        <app-sheet title="Document toevoegen" variant="ios" (closed)="closeDocument()">
-          <div body class="mpo-sheet" [attr.inert]="uploadingDocument() ? '' : null">
-            <section class="ios-section">
-              <div class="ios-group">
-                <label class="ios-cell mpo-field-row mpo-field-row--stack" for="doc-kind">
-                  <span class="ios-cell__body"><span class="ios-cell__title">Soort</span></span>
-                  <span class="mpo-pick mpo-pick--wide"><select class="mpo-select" id="doc-kind" [ngModel]="doc.kind" (ngModelChange)="patchDraft(addingDocument, { kind: $event })">
-                    @for (kind of documentKindOptions(); track kind.value) { <option [value]="kind.value">{{ kind.label }}</option> }
-                  </select><app-icon name="chevron-down" [size]="14" /></span>
-                </label>
-                <label class="ios-cell mpo-field-row mpo-field-row--stack" for="doc-label">
-                  <span class="ios-cell__body"><span class="ios-cell__title">Omschrijving</span></span>
-                  <input class="mpo-input mpo-input--wide" id="doc-label" placeholder="bijv. KBC 23/08, factuur 2e helft"
-                         [ngModel]="doc.label" (ngModelChange)="patchDraft(addingDocument, { label: $event })" />
-                </label>
-                @if (doc.kind === 'PAYMENT_PROOF' && (payments() ?? []).length) {
-                  <label class="ios-cell mpo-field-row mpo-field-row--stack" for="doc-payment">
-                    <span class="ios-cell__body"><span class="ios-cell__title">Hoort bij betaling</span></span>
-                    <span class="mpo-pick mpo-pick--wide"><select class="mpo-select" id="doc-payment" [ngModel]="doc.paymentId ?? ''" (ngModelChange)="patchDraft(addingDocument, { paymentId: $event ? +$event : null })">
-                      <option value="">— geen —</option>
-                      @for (payment of payments() ?? []; track payment.id) {
-                        <option [value]="payment.id">{{ paymentOptionLabel(payment) }}</option>
-                      }
-                    </select><app-icon name="chevron-down" [size]="14" /></span>
-                  </label>
-                }
-              </div>
-              @if (roundOnServer()) { <p class="ios-section__foot">Een betaalbewijs voeg je toe bij de betaling zelf (Aanpassen).</p> }
-            </section>
-            <section class="ios-section">
-              <div class="ios-section__head"><h2>@if (doc.kind === 'PAYMENT_PROOF') { Betaalbewijs } @else { <label for="doc-file">Bestand</label> }</h2></div>
-              @if (doc.kind === 'PAYMENT_PROOF') {
-                <div class="mpo-docpick"><app-payment-proof-picker [files]="doc.files ?? []" [maxFiles]="proofSlots(doc.paymentId)" [disabled]="uploadingDocument()"
-                  (filesChange)="patchDraft(addingDocument, { files: $event, file: null })" /></div>
-              } @else {
-                <div class="ios-group mpo-docpick">
-                  <div class="doc-source">
-                    <input class="input" id="doc-file" type="file" accept=".pdf,.jpg,.jpeg,.png,.xlsx,.xls,.doc,.docx,.csv"
-                           (change)="patchDraft(addingDocument, { file: $any($event.target).files?.[0] ?? null })" />
-                    <button class="btn" type="button" (click)="libraryOpen.set(true)">Uit bibliotheek</button>
-                  </div>
-                </div>
-                <p class="ios-section__foot">{{ doc.file ? doc.file.name + ' · ' : '' }}PDF, foto of Office-bestand, tot 25 MB.</p>
-              }
-            </section>
-          </div>
-          <div foot style="display:contents">
-            <button class="btn" type="button" (click)="closeDocument()">Annuleren</button>
-            <button class="btn btn--primary" type="button" [disabled]="uploadingDocument() || !(doc.file || doc.files?.length)" (click)="confirmDocument()">
-              {{ uploadingDocument() ? 'Bezig…' : 'Bewaren' }}
-            </button>
-          </div>
-        </app-sheet>
-      }
-
       @if (firstInstalmentPrompt(); as first) {
         <app-purchase-first-instalment-sheet [prompt]="first" [supplierName]="supplierName()" [busy]="payingBusy()" [eurOf]="invoiceEurOf"
           (patch)="patchDraft(firstInstalmentPrompt, $event)" (amountInput)="setFirstPaymentAmount($event)"
@@ -1500,7 +1444,6 @@ function storedQuantityUnit(): 'piece' | 'carton' {
   styles: [`
     /* The phone layout lives in styles/purchase-phone.scss; these are the receive, issue and document sheets. */
     :host{display:block;min-width:0}
-    .doc-source{display:flex;gap:8px}.doc-source .input{flex:1;min-width:0}
     .issue-kind{margin-top:2px}
     .receive-balance{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface-2)}.receive-balance b{font-size:13px}.receive-balance small{display:block;color:var(--muted);font-size:11.5px}.receive-balance__final{display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer}.receive-balance__final input{width:18px;height:18px;accent-color:var(--rose)}
     .receive-preview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;margin:10px 0;border:1px solid var(--line);border-radius:12px;background:var(--line);overflow:hidden}.receive-preview>span{display:grid;padding:9px 10px;background:var(--surface)}.receive-preview small{color:var(--muted);font-size:9px;text-transform:uppercase}.receive-preview b{font-size:12.5px}.receive-preview>p{grid-column:1/-1;padding:8px 10px;background:var(--warn-soft);color:var(--ink-2);font-size:10.5px}
@@ -3874,22 +3817,8 @@ export class PurchaseEditor {
   readonly documents = signal<PurchaseDocument[] | null>(null);
   /** The last document request failed: proof coverage is unknown, not missing. */
   readonly documentsFailed = signal(false);
-  readonly addingDocument = signal<{ kind: DocumentKind; label: string; paymentId: number | null; file: File | null; files?: File[] } | null>(null);
-  readonly uploadingDocument = signal(false);
-  readonly documentKinds: { value: DocumentKind; label: string }[] = [
-    { value: 'PAYMENT_PROOF', label: 'Betaalbewijs' }, { value: 'COMMERCIAL_INVOICE', label: 'Commercial invoice' },
-    { value: 'PROFORMA_INVOICE', label: 'Proforma (PI)' }, { value: 'INVOICE', label: 'Factuur' },
-    { value: 'PACKING_LIST', label: 'Packing list' }, { value: 'BILL_OF_LADING', label: 'Bill of lading' },
-    { value: 'CUSTOMS', label: 'Douanedocument' }, { value: 'OTHER', label: 'Andere' },
-  ];
-  /**
-   * The kinds the sheet offers: a server without invoices does not know the
-   * kinds INVOICE and PROFORMA_INVOICE yet. With it a betaalbewijs is added
-   * in the payment sheet only (one list there, Emre 2026-10-15), never as a
-   * loose dossier file.
-   */
-  readonly documentKindOptions = computed(() => this.roundOnServer() ? this.documentKinds.filter(kind => kind.value !== 'PAYMENT_PROOF')
-    : this.documentKinds.filter(kind => kind.value !== 'INVOICE' && kind.value !== 'PROFORMA_INVOICE'));
+  readonly addFiles = output<DocumentBatch>();
+  readonly selectFiles = output<void>();
 
   private documentLoadVersion = 0;
 
@@ -4139,54 +4068,18 @@ export class PurchaseEditor {
     return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
   }
 
-  /* ---- a document from the library becomes a purchase document */
-  readonly libraryOpen = signal(false);
-
-  async pickLibraryDocument(assets: MediaAssetSummary[]): Promise<void> {
-    const asset = assets[0];
-    this.libraryOpen.set(false);
-    if (!asset) return;
-    try {
-      const blob = await this.media.download(asset.id);
-      const file = new File([blob], asset.originalFilename || asset.name, { type: asset.contentType });
-      this.addingDocument.update((draft) => draft
-        ? { ...draft, file, label: draft.label || asset.name }
-        : { kind: 'OTHER' as DocumentKind, label: asset.name, paymentId: null, file });
-    } catch (failure) {
-      this.ui.toast(messageOf(failure, 'Het bestand kon niet uit de bibliotheek worden gehaald.'), 'err');
-    }
+  openDocument(kind: DocumentKind = 'OTHER', initial?: File[]): void {
+    const order = this.view()?.order;
+    if (!order || order.archivedAt) return;
+    this.addFiles.emit({
+      orderId: order.id, number: order.number, kind, initial,
+      legacyPayments: this.roundOnServer() ? undefined : (this.payments() ?? []).map(payment => ({
+        id: payment.id, label: this.paymentOptionLabel(payment),
+      })),
+    });
   }
 
-  openDocument(): void {
-    this.addingDocument.set({ kind: this.roundOnServer() ? 'OTHER' : 'PAYMENT_PROOF', label: '', paymentId: null, file: null, files: [] });
-  }
-
-  closeDocument(): void { if (!this.uploadingDocument()) this.addingDocument.set(null); }
-
-  async confirmDocument(): Promise<void> {
-    const data = this.view();
-    const doc = this.addingDocument();
-    const files = doc?.kind === 'PAYMENT_PROOF' && doc.files?.length ? doc.files.slice(0, 5) : doc?.file ? [doc.file] : [];
-    if (!data || !doc || !files.length || this.uploadingDocument()) return;
-    if (doc.kind === 'PAYMENT_PROOF' && files.length > this.proofSlots(doc.paymentId)) { this.ui.toast('Er passen maximaal vijf bewijzen bij één betaling.', 'err'); return; }
-    this.uploadingDocument.set(true);
-    try {
-      for (const file of files) {
-        const document = await this.sourcing.addDocument(data.order.id, isInvoiceKind(doc.kind) ? await imageAsPdf(file) : file, doc.kind, doc.label || null, doc.paymentId);
-        if (this.view()?.order.id === data.order.id) this.documents.update(current => [...(current ?? []), document]);
-        this.addingDocument.update(current => current ? { ...current, file: current.file === file ? null : current.file,
-          files: current.files?.filter(item => item !== file) } : current);
-      }
-      await this.loadDocuments(data.order.id);
-      if (this.view()?.order.id !== data.order.id) return;
-      this.addingDocument.set(null);
-      this.ui.toast('Document bewaard', 'ok');
-    } catch (failure: unknown) {
-      this.ui.toast(messageOf(failure, 'Document bewaren mislukt'), 'err');
-    } finally {
-      this.uploadingDocument.set(false);
-    }
-  }
+  reloadDocuments(orderId: number): void { void this.loadDocuments(orderId); }
 
   /** Delen beside Openen: the same document to the share sheet. */
   readonly storedShare = this.sharing.stored;
@@ -4548,7 +4441,6 @@ export class PurchaseEditor {
   }
   private readonly router = inject(Router);
   protected readonly ui = inject(Ui);
-  protected readonly media = inject(MediaApi);
 
   readonly id = input<string>('');
 
@@ -4988,7 +4880,7 @@ export class PurchaseEditor {
 
   /** Leaving with unsaved work asks first; saving in progress holds the door. */
   canDeactivate(): boolean | Promise<boolean> {
-    if (this.saving() || this.deletingOrder() || this.payingBusy() || this.paymentPlanBusy() || this.uploadingDocument()) return false;
+    if (this.saving() || this.deletingOrder() || this.payingBusy() || this.paymentPlanBusy()) return false;
     if (!this.dirty()) return true;
     return new Promise<boolean>((resolve) => {
       this.ui.confirm(
@@ -5008,7 +4900,7 @@ export class PurchaseEditor {
 
   @HostListener('window:beforeunload', ['$event'])
   warnBeforeUnload(event: BeforeUnloadEvent): void {
-    if (this.dirty() || this.payingBusy() || this.paymentPlanBusy() || this.uploadingDocument()) event.preventDefault();
+    if (this.dirty() || this.payingBusy() || this.paymentPlanBusy()) event.preventDefault();
   }
 
   /** Familiar desktop shortcut; the mobile dock keeps the same action within thumb reach. */

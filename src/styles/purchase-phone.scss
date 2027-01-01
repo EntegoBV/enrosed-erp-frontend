@@ -198,8 +198,14 @@ app-purchase-view .mpo-costs__foot{display:block;margin-top:24px}
 .mpo-receive .mpo-field-row>app-date-field{width:170px}
 .mpo-sheet__lead{margin:0 calc(var(--ios-inset) + 16px) -4px;color:var(--ink-2);font-size:15px;font-weight:650;line-height:1.35;overflow-wrap:anywhere}
 app-purchase-editor .receive-line__field--note{grid-column:1/-1}
-.mpo-docpick{margin:0 var(--ios-inset);padding:12px 16px}
-.mpo-docpick .doc-source{display:flex;gap:8px}.mpo-docpick .doc-source .input{flex:1;min-width:0}
+.mpo-file-actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 var(--ios-inset) 10px}
+.mpo-file-actions:empty{display:none}
+#purchase-files-section .mpo-file-actions .ios-capsule{min-height:44px;flex:auto;justify-content:center;padding-inline:12px}
+#purchase-files-section :is(.mpo-document,.mpo-doc__actions) button{min-width:44px;min-height:44px}
+#purchase-files-section .mpo-document{flex-wrap:wrap;row-gap:6px;padding-block:10px}
+#purchase-files-section .mpo-document>.ios-cell__body{flex:1 1 152px}
+#purchase-files-section .mpo-document>.ios-cell__body+button{margin-left:auto}
+#purchase-files-section .mpo-doc__actions{flex-wrap:wrap;max-width:100%;gap:6px}
 
 /* ---- read view: the dock above the ERP tab bar */
 .mpo-dock .mpo-dock__edit{display:inline-flex;flex:none;align-items:center;gap:6px;padding-inline:16px}

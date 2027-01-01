@@ -174,7 +174,8 @@ export class FilePicker implements OnInit {
   }
 
   pickNow(asset: MediaAssetSummary): void {
-    this.picked.emit([asset]);
+    // Both click events already toggled this item. A double click must not discard the other choices.
+    this.picked.emit(this.multiple() ? [...this.chosen().filter(item => item.id !== asset.id), asset] : [asset]);
   }
 
   confirm(): void {

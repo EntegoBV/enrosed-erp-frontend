@@ -77,6 +77,7 @@ import {
 import { productEditorReady, visibleProductEditorTab } from './product-editor-state';
 import { effectiveOrderStep, orderStepOf } from './product-order-step';
 import { SkuSuggester } from './product-sku-suggester';
+import { SkuConflict, skuConflictOf } from './product-sku-conflict';
 
 function blankProduct(supplierId: number | null, currency: Currency): Product {
   return {
@@ -214,7 +215,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
         <div class="editor-toolbar__titles">
           <h1>{{ id() && id() !== 'new' ? 'Bewerken' : 'Nieuw product' }}</h1>
           <span class="editor-save-status" role="status" [class.is-dirty]="workspaceDirty()">
-            {{ !editorReady() ? (productLoadError() ? 'Niet geladen' : 'Laden…') : saveBusy() ? saveActionLabel() : workspaceDirty() ? 'Niet-opgeslagen wijzigingen' : channelPrices()?.dirty() ? 'TICA-prijs apart opslaan' : 'Geen openstaande wijzigingen' }}
+            {{ !editorReady() ? (productLoadError() ? 'Niet geladen' : 'Laden…') : saveBusy() ? saveActionLabel() : skuConflict() ? 'Kies een andere SKU' : workspaceDirty() ? 'Niet-opgeslagen wijzigingen' : channelPrices()?.dirty() ? 'TICA-prijs apart opslaan' : 'Geen openstaande wijzigingen' }}
           </span>
         </div>
       </div>
@@ -445,9 +446,23 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
           }
         }
       }
-      @if (saveError(); as error) {
-        <div class="editor-feedback editor-feedback--error" role="alert"><b>Opslaan niet voltooid</b><p>{{ error }}</p></div>
+      @if (saveError() && !skuConflict()) {
+        <div class="editor-feedback editor-feedback--error" role="alert"><b>Opslaan niet voltooid</b><p>{{ saveError() }}</p></div>
       }
+      <ng-template #skuWarning let-conflict>
+        <div class="sku-conflict" role="alert">
+          <strong>{{ conflict.message }}</strong>
+          @if (conflict.productId) {
+            <a [routerLink]="['/products', conflict.productId]" target="_blank" rel="noopener">
+              Artikel openen <span aria-hidden="true">↗</span><span class="sr-only"> in nieuw tabblad</span>
+            </a>
+          } @else if (conflict.deletedProductId) {
+            <a routerLink="/activity" [queryParams]="{ type: 'PRODUCT', id: conflict.deletedProductId }" target="_blank" rel="noopener">
+              Logboek openen <span aria-hidden="true">↗</span><span class="sr-only"> in nieuw tabblad</span>
+            </a>
+          }
+        </div>
+      </ng-template>
       @if (missingFields().length) {
         <details class="editor-feedback editor-required">
           <summary>{{ missingFields().length }} {{ missingFields().length === 1 ? 'verplicht gegeven ontbreekt' : 'verplichte gegevens ontbreken' }}</summary>
@@ -486,7 +501,8 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
                   <input class="input mono" id="p-sku" maxlength="255" spellcheck="false" autocomplete="off"
                          [ngModel]="draft().sku" [placeholder]="newSku.busy() ? '' : 'BOWL-M-RD'"
                          (ngModelChange)="patch({ sku: emptyToNull($event) }); newSku.type($event)"
-                         aria-describedby="p-sku-hint" />
+                         [attr.aria-invalid]="skuConflict() ? 'true' : null"
+                         [attr.aria-describedby]="skuConflict() ? 'p-sku-error' : 'p-sku-hint'" />
                   <button class="magic-field__btn" type="button" title="AI een code laten kiezen"
                           aria-label="AI een code laten kiezen" [disabled]="newSku.busy() || !draft().name.trim()"
                           (click)="newSku.again()">✦</button>
@@ -496,8 +512,12 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
               <input class="input mono" id="p-sku" maxlength="255" spellcheck="false"
                      [ngModel]="draft().sku" placeholder="BOWL-M-RD"
                      (ngModelChange)="patch({ sku: emptyToNull($event) })"
-                     aria-describedby="p-sku-hint" />
+                     [attr.aria-invalid]="skuConflict() ? 'true' : null"
+                     [attr.aria-describedby]="skuConflict() ? 'p-sku-error' : 'p-sku-hint'" />
               <span class="hint" id="p-sku-hint">Unieke code: model–maat–kleur, bijvoorbeeld DOM-12X25-RD of BOWL-M-RD.</span>
+              }
+              @if (skuConflict(); as conflict) {
+                <div id="p-sku-error"><ng-container *ngTemplateOutlet="skuWarning; context: { $implicit: conflict }" /></div>
               }
               <details class="hint">
                 <summary>Kleur- en formaatcodes</summary>
@@ -1487,7 +1507,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
                         (click)="copySkuSuggester.again()">✦</button>
               </span>
               @if (copySkuConflict(); as conflict) {
-                <span class="hint danger-text" id="copy-sku-hint" role="alert">{{ conflict }}</span>
+                <div id="copy-sku-hint"><ng-container *ngTemplateOutlet="skuWarning; context: { $implicit: conflict }" /></div>
               } @else {
                 <span class="hint" id="copy-sku-hint" role="status">{{ copySkuSuggester.note() || (copySku() ? 'Unieke code: model–maat–kleur.' : 'AI kiest een code zodra de kleur of maat anders is.') }}</span>
               }
@@ -1560,7 +1580,7 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
         <nav class="erp-workspace__mobile-actions product-editor-dock" aria-label="Product opslaan">
           <span class="product-editor-dock__context" [class.product-editor-dock__photos]="dockPhotoNote()" role="status">
             <strong>{{ mobileSaveStatus() }}</strong>
-            <small>{{ dockPhotoNote() ? 'Hier hoef je niet op te slaan' : saveBusy() ? 'Even geduld' : workspaceDirty() ? 'Bewaar deze productvariant' : channelPrices()?.dirty() ? 'Gebruik de knop bij de TICA-prijs' : 'Je kunt verder bewerken' }}</small>
+            <small>{{ dockPhotoNote() ? 'Hier hoef je niet op te slaan' : saveBusy() ? 'Even geduld' : skuConflict() ? 'Kies een andere SKU' : workspaceDirty() ? 'Bewaar deze productvariant' : channelPrices()?.dirty() ? 'Gebruik de knop bij de TICA-prijs' : 'Je kunt verder bewerken' }}</small>
           </span>
           <button class="btn product-editor-dock__save" type="button"
                   [class.btn--primary]="workspaceDirty()"
@@ -1629,6 +1649,12 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
 
   `,
   styles: `
+    .sku-conflict{display:grid;justify-items:start;gap:4px;padding:10px 12px;border-radius:12px;background:var(--danger-soft);color:var(--danger);font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+    .sku-conflict strong{font-weight:600}
+    .sku-conflict a{display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--ink);font-weight:650;text-underline-offset:3px}
+    .sku-conflict a:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+    .identity-sku:has(#p-sku-error) #p-sku-hint{display:none}
+    #p-sku[aria-invalid=true],#copy-sku[aria-invalid=true]{border-color:var(--danger)}
     :host#product-editor-workspace [data-section] { --section-tone: var(--rose-dark); }
     :host#product-editor-workspace [data-section='media'], :host#product-editor-workspace [data-section='agreements'] { --section-tone: color-mix(in srgb, #8859c5 85%, var(--ink)); }
     :host#product-editor-workspace [data-section='sales'], :host#product-editor-workspace [data-section='stock'] { --section-tone: color-mix(in srgb, #218363 85%, var(--ink)); }
@@ -2170,7 +2196,7 @@ export class ProductEditor implements OnDestroy {
     const toProduct = !isNew && ready;
     return {
       title: ready ? (draft.name || 'Nieuw product') : 'Product laden',
-      subtitle: this.dockPhotoNote() ? 'Foto’s worden meteen bewaard' : busy ? this.saveActionLabel() : dirty ? 'Wijzigingen klaar' : isNew ? (draft.name ? 'Nieuw product' : '') : 'Alles opgeslagen',
+      subtitle: this.dockPhotoNote() ? 'Foto’s worden meteen bewaard' : busy ? this.saveActionLabel() : this.skuConflict() ? 'Kies een andere SKU' : dirty ? 'Wijzigingen klaar' : isNew ? (draft.name ? 'Nieuw product' : '') : 'Alles opgeslagen',
       back: { label: toProduct ? 'Product' : 'Producten', url: toProduct ? `/products/${draft.id}` : '/products' },
       primary: { id: 'save', label: isNew ? 'Aanmaken' : 'Opslaan', symbol: isNew ? 'plus' : 'checkmark', disabled: busy || !dirty },
       actions: [],
@@ -2198,7 +2224,7 @@ export class ProductEditor implements OnDestroy {
   });
   readonly mobileBackRoute = computed(() => !this.isNew() && this.editorReady() ? ['/products', this.draft().id] : ['/products']);
   readonly mobileSaveStatus = computed(() => this.dockPhotoNote() ? 'Foto’s worden meteen bewaard'
-    : this.saveBusy() ? this.saveActionLabel() : this.workspaceDirty() ? 'Wijzigingen klaar'
+    : this.saveBusy() ? this.saveActionLabel() : this.skuConflict() ? 'Niet opgeslagen' : this.workspaceDirty() ? 'Wijzigingen klaar'
     : this.channelPrices()?.dirty() ? 'TICA-prijs apart opslaan' : 'Alles opgeslagen');
   readonly hybridStatus = computed(() => !this.saveBusy() && this.saveError() ? 'Opslaan niet voltooid'
     : this.isNew() && !this.workspaceDirty() && !this.saveBusy() ? 'Vul de gegevens in' : this.mobileSaveStatus());
@@ -2559,6 +2585,8 @@ export class ProductEditor implements OnDestroy {
   /** Saved at least once on this screen: the button then reads "Opnieuw opslaan". */
   readonly savedHere = signal(history.state?.savedHere === true);
   readonly saveError = signal<string | null>(null);
+  readonly skuConflict = signal<SkuConflict | null>(null);
+  private readonly refusedCopySku = signal<SkuConflict | null>(null);
   readonly productLoadError = signal<string | null>(null);
   readonly productLoading = signal(false);
   readonly editorReady = computed(() => productEditorReady(this.id(), this.draft().id,
@@ -2965,10 +2993,13 @@ export class ProductEditor implements OnDestroy {
     !this.copying() || this.copyVariantLoading() || this.copyVariantCheckFailed() || this.copyVariantConflict() ? null
       : JSON.stringify([this.copySource().id, this.normalizeColour(this.copyColour()), this.copySize().trim().toLowerCase()]));
 
-  readonly copySkuConflict = computed(() => {
+  readonly copySkuConflict = computed<SkuConflict | null>(() => {
     const sku = this.copySku().trim().toUpperCase();
+    const refused = this.refusedCopySku();
+    if (refused && refused.sku === this.copySku().trim()) return refused;
     const owner = sku ? this.copyProducts().find((product) => product.sku?.trim().toUpperCase() === sku) : undefined;
-    return owner ? `${owner.sku} is al van ${owner.name}${owner.colour ? ` · ${owner.colour}` : ''}.` : null;
+    return owner ? {sku, productId: owner.id, deletedProductId: null,
+      message: `SKU ${owner.sku} hoort al bij ${[owner.name, owner.colour, owner.variantSize].filter(Boolean).join(' · ')}. Kies een andere SKU.`} : null;
   });
 
   readonly canCopyVariant = computed(() =>
@@ -2983,6 +3014,22 @@ export class ProductEditor implements OnDestroy {
     && !this.copyVariantConflict());
 
   constructor() {
+    effect(() => {
+      if (!this.copying() || !this.copySkuConflict()) return;
+      requestAnimationFrame(() => {
+        const warning = document.querySelector('#copy-sku-hint .sku-conflict');
+        warning?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+      });
+    });
+    effect(() => {
+      const conflict = this.skuConflict();
+      const sku = this.draft().sku?.trim();
+      const id = this.id();
+      if (conflict && (sku !== conflict.sku || this.skuConflictEditor !== id)) {
+        this.skuConflict.set(null);
+        if (this.saveError() === conflict.message) this.saveError.set(null);
+      }
+    });
     effect(() => this.syncToolbarViewport());
     effect(() => {
       const key = this.copySkuKey();
@@ -3942,6 +3989,7 @@ export class ProductEditor implements OnDestroy {
     );
     this.copyProducts.set([]);
     this.copyVariantCheckFailed.set(false);
+    this.refusedCopySku.set(null);
     this.copySku.set('');
     this.copySkuSuggester.reset();
     this.copying.set(true);
@@ -3993,7 +4041,11 @@ export class ProductEditor implements OnDestroy {
       this.saving.set(false);
       await this.router.navigate(['/products', copy.id, 'edit']);
     } catch (failure: unknown) {
-      this.ui.toast(messageOf(failure, 'Kopiëren mislukt'), 'err');
+      const conflict = skuConflictOf(failure);
+      if (conflict) {
+        this.refusedCopySku.set(conflict);
+        requestAnimationFrame(() => document.getElementById('copy-sku')?.focus({preventScroll: true}));
+      } else this.ui.toast(messageOf(failure, 'Kopiëren mislukt'), 'err');
     } finally {
       this.saving.set(false);
     }
@@ -4065,6 +4117,8 @@ export class ProductEditor implements OnDestroy {
     return ProductEditor.CHECKED_TABS.has(tab) ? 'compleet' : '';
   }
 
+  private skuConflictEditor: string | undefined;
+
   async save(): Promise<void> {
     if (!this.editorReady()) return;
     if (this.channelPrices?.()?.saving()) return;
@@ -4133,6 +4187,7 @@ export class ProductEditor implements OnDestroy {
     const wasNew = this.isNew();
     const queuedPhotoCount = this.photoManager()?.pendingCount() ?? 0;
     this.saveError.set(null);
+    this.skuConflict.set(null);
     this.identityError = null;
     this.saving.set(true);
     try {
@@ -4202,6 +4257,14 @@ export class ProductEditor implements OnDestroy {
           { replaceUrl: true, state: { savedHere: true } });
       }
     } catch (failure: unknown) {
+      const conflict = skuConflictOf(failure);
+      if (conflict && conflict.sku === this.draft().sku?.trim()) {
+        this.skuConflictEditor = this.id();
+        this.skuConflict.set(conflict);
+        this.saveError.set(conflict.message);
+        this.focusField('identity', 'p-sku');
+        return;
+      }
       const fallback = wasNew && this.draft().id !== null
         ? 'Product is aangemaakt, maar kon nog niet volledig worden afgewerkt'
         : 'Opslaan mislukt';

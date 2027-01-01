@@ -1,10 +1,11 @@
+import type { DocumentBatch } from './purchase-document-queue';
 import { PurchaseSalesLinks } from './purchase-sales-links';
 import { PurchaseTracking } from './purchase-tracking';
 import { arrivalSavedRow, billAppliedRow, purchaseTrackedOrder } from './purchase-tracking-model';
 import { billOffered, trackingMove } from './container-tracking-model';
 import { PurchaseArrivalSheet, arrivalText, orderArrival, orderDepartureDay, orderShipArrivedOn, shipArrivedText, shipIsIn } from './purchase-arrival-sheet';
 import { PurchaseBillSheet } from './purchase-bill-sheet';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { Location, NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { SourcingApi } from '../../core/api/sourcing-api';
@@ -677,7 +678,6 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
           <!-- ===== Dossier ===== -->
           <section class="mpo-pane" id="mpo-pane-dossier" role="tabpanel" aria-label="Dossier" [hidden]="activeTab() !== 'dossier'">
             <div id="purchase-files-section" tabindex="-1">
-              @if (!navigation.split()) { <ng-container [ngTemplateOutlet]="journal" /> }
               @if (data.receiptReports?.length) {
                 <section class="ios-section" id="purchase-reports-section" tabindex="-1" aria-labelledby="mpo-reports-title">
                   <div class="ios-section__head"><h2 id="mpo-reports-title">Schade en tekorten</h2>
@@ -701,6 +701,13 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                 @let docs = documents() ?? [];
                 <div class="ios-section__head"><h2 id="mpo-docs-title">Documenten</h2>
                   @if (!documentsFailed()) { <span class="ios-section__trail">{{ docs.length }} {{ docs.length === 1 ? 'bestand' : 'bestanden' }}</span> }</div>
+                <div class="mpo-file-actions">
+                  @if (!data.order.archivedAt) {
+                    <button class="ios-capsule ios-capsule--tinted" type="button" (click)="openDocument()">+ Documenten</button>
+                    <button class="ios-capsule" type="button" (click)="openDocument('BILL_OF_LADING')" aria-label="Bill of lading toevoegen">+ B/L</button>
+                  }
+                  @if (docs.length) { <button class="ios-capsule" type="button" (click)="selectFiles.emit()">Selecteer</button> }
+                </div>
                 <div class="ios-group">
                   @for (doc of docs; track doc.id) {
                     <div class="ios-cell mpo-document">
@@ -714,7 +721,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                       </button>
                       @if (storedShare) {
                         <button class="ios-capsule ios-capsule--sm" type="button" (click)="shareDocument(doc)"
-                                [attr.aria-label]="'Delen · ' + doc.originalFilename"><span>Delen</span></button>
+                                [attr.aria-label]="'Delen · ' + doc.originalFilename"><app-icon name="share" [size]="18" /><span>Delen</span></button>
                       }
                     </div>
                   } @empty {
@@ -735,6 +742,7 @@ import { keepPhoneTabFocusInPlace, keepPhoneTabsStuck, phoneStickPoint, phoneTab
                   </a>
                 </div>
               </section>
+              @if (!navigation.split()) { <ng-container [ngTemplateOutlet]="journal" /> }
               <div class="mpo-host">
                 <app-purchase-sales-links [documents]="relatedSalesDocs()" [excludePartner]="data.order.partnerCustomerId != null" />
                 <app-purchase-activity [orderId]="data.order.id" [collapsible]="true" />
@@ -1143,6 +1151,13 @@ export class PurchaseView {
   readonly payments = signal<PurchasePayment[] | null>(null);
   readonly paymentsError = signal<string | null>(null);
   readonly documents = signal<PurchaseDocument[] | null>(null);
+  readonly addFiles = output<DocumentBatch>();
+  readonly selectFiles = output<void>();
+
+  openDocument(kind: DocumentBatch['kind'] = 'OTHER'): void {
+    const order = this.view()?.order;
+    if (order && !order.archivedAt) this.addFiles.emit({ orderId: order.id, number: order.number, kind });
+  }
   /** The document request failed: proof coverage is unknown, not missing. */
   readonly documentsFailed = signal(false);
   /** Sales documents of a partner who co-orders this container at our landed cost. */
@@ -1301,13 +1316,22 @@ export class PurchaseView {
     panel?.reloadNow(row ? billAppliedRow(row, fresh) : undefined);
   }
 
-  /** The dossier read again, without emptying the list first (a file was added from the bill sheet). */
+  /** Ignore a slow initial response arriving after a batch upload or a change of order. */
+  private documentVersion = 0;
+
   reloadDocuments(id: number): void {
+    if (Number(this.id()) !== id) return;
+    const version = ++this.documentVersion;
+    const current = () => this.documentVersion === version && Number(this.id()) === id;
     void this.sourcing.documents(id).then((list) => {
-      if (Number(this.id()) !== id) return;
+      if (!current()) return;
       this.documents.set(list);
       this.documentsFailed.set(false);
-    }).catch(() => undefined);
+    }).catch(() => {
+      if (!current()) return;
+      this.documents.set([]);
+      this.documentsFailed.set(true);
+    });
   }
 
   /** The panel saved the partner: the fresh view replaces the old one, the documents and the financing follow. */
@@ -1632,13 +1656,7 @@ export class PurchaseView {
     // Unknown until they arrive, so the ledger never warns about proofs of the previous order.
     this.documents.set(null);
     this.documentsFailed.set(false);
-    void this.sourcing.documents(id).then((list) => {
-      if (Number(this.id()) === id) this.documents.set(list);
-    }).catch(() => {
-      if (Number(this.id()) !== id) return;
-      this.documents.set([]);
-      this.documentsFailed.set(true);
-    });
+    this.reloadDocuments(id);
     void this.loadPartnerDocs(id);
     /* The families decide how the product list groups and sorts, so they arrive
        with the order: the list must not paint and then jump into its groups. A

@@ -1,3 +1,5 @@
+import { PurchaseDocumentSheet } from './purchase-document-sheet';
+import type { DocumentBatch } from './purchase-document-queue';
 import { ChangeDetectionStrategy, Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import type { BillDocumentReading, BillOverview, BillProposal, PurchaseOrderView } from '../../core/api/models';
 import { SourcingApi } from '../../core/api/sourcing-api';
@@ -23,7 +25,7 @@ import { normalizedVesselImo } from './container-tracking-model';
 @Component({
   selector: 'app-purchase-bill-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Sheet, Skeleton, LoadError, DateNlPipe],
+  imports: [PurchaseDocumentSheet, Sheet, Skeleton, LoadError, DateNlPipe],
   template: `
     <app-sheet title="Bill of lading" variant="ios" (closed)="close()">
       <div body class="bl" [attr.inert]="busy() ? '' : null">
@@ -104,12 +106,9 @@ import { normalizedVesselImo } from './container-tracking-model';
             </ul>
           }
 
-          <input #file type="file" hidden accept=".pdf,application/pdf" (change)="upload($event)" />
-          @if (doc) {
-            <button class="linklike bl__add" type="button" (click)="file.click()">Andere B/L toevoegen</button>
-          } @else {
-            <button class="btn bl__upload" type="button" (click)="file.click()">{{ busy() === 'upload' ? 'Bezig…' : 'B/L of telex release toevoegen' }}</button>
-          }
+          <button type="button" class="btn bl__upload" (click)="addBills()">
+            {{ doc ? 'Meer B/L’s toevoegen' : 'B/L of telex release toevoegen' }}
+          </button>
         }
       </div>
       <div foot style="display:contents">
@@ -119,6 +118,11 @@ import { normalizedVesselImo } from './container-tracking-model';
         }
       </div>
     </app-sheet>
+    @if (batch(); as request) {
+      @if (request.orderId === orderId()) {
+        <app-purchase-document-sheet [batch]="request" (changed)="filesChanged()" (closed)="batch.set(null)" />
+      }
+    }
   `,
   styles: `
     .bl{display:grid;gap:16px;min-width:0}
@@ -173,14 +177,15 @@ export class PurchaseBillSheet {
   readonly orderId = input.required<number>();
   /** The bill was taken over: the order as it stands after the tracking check that follows it. */
   readonly applied = output<PurchaseOrderView>();
-  /** After each file this sheet put in the dossier, so the page can read its documents again. */
+  /** Refresh the dossier once for each upload attempt, including a partial success. */
   readonly uploaded = output<void>();
   readonly closed = output<void>();
 
   readonly overview = signal<BillOverview | null>(null);
   readonly loading = signal(false);
   readonly failure = signal<string | null>(null);
-  readonly busy = signal<'apply' | 'upload' | null>(null);
+  readonly busy = signal<'apply' | null>(null);
+  readonly batch = signal<DocumentBatch | null>(null);
   /** The bill the user chose; null: the one the server names as best. */
   private readonly picked = signal<number | null>(null);
   readonly imoText = signal('');
@@ -238,6 +243,7 @@ export class PurchaseBillSheet {
   constructor() {
     effect(() => {
       this.orderId();
+      this.batch.set(null);
       untracked(() => void this.load());
     });
   }
@@ -281,7 +287,7 @@ export class PurchaseBillSheet {
 
   /** No closing while it saves or adds a file: the answer must still reach the page. */
   close(): void {
-    if (!this.busy()) this.closed.emit();
+    if (!this.busy() && !this.batch()) this.closed.emit();
   }
 
   async load(): Promise<void> {
@@ -325,28 +331,12 @@ export class PurchaseBillSheet {
     }
   }
 
-  /** A B/L or telex release added from the sheet lands in the dossier as a bill of lading and is read at once. */
-  async upload(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0] ?? null;
-    /* The same file can be chosen again after a failed attempt. */
-    input.value = '';
-    if (!file || this.busy()) return;
-    if (file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name)) {
-      this.ui.toast('Kies een PDF: alleen die kan gelezen worden.', 'err');
-      return;
-    }
-    this.busy.set('upload');
-    try {
-      await this.sourcing.addDocument(this.orderId(), file, 'BILL_OF_LADING', null, null);
-      this.ui.toast('Bill of lading bij de documenten gezet');
-      if (this.destroyRef.destroyed) return;
-      this.uploaded.emit();
-      await this.load();
-    } catch (failure: unknown) {
-      this.ui.toast(messageOf(failure, 'Het document toevoegen is niet gelukt'), 'err');
-    } finally {
-      this.busy.set(null);
-    }
+  addBills(): void {
+    if (!this.busy()) this.batch.set({orderId: this.orderId(), kind: 'BILL_OF_LADING', reader: true});
+  }
+
+  filesChanged(): void {
+    this.uploaded.emit();
+    void this.load();
   }
 }
