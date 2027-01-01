@@ -143,6 +143,26 @@ function supplierQuery(supplierId: number | null | undefined): string {
 
 export type CartonLabelFormat = 'SHEET' | 'LABEL' | 'ZIP';
 
+export interface SkuSuggestionRequest {
+  /** The product being copied, or null. */
+  sourceProductId: number | null;
+  /** The product a new one will be linked to, or null. */
+  siblingProductId: number | null;
+  name: string;
+  colour: string | null;
+  variantSize: string | null;
+  /** "12 x 12 x 25", or null. */
+  dimensions: string | null;
+  packaging: string | null;
+}
+
+/** `byAi` is false when the server's own rules made the code; `reason` is one short Dutch sentence. */
+export interface SkuSuggestion {
+  sku: string;
+  byAi: boolean;
+  reason: string | null;
+}
+
 @Injectable({ providedIn: 'root' })
 export class CatalogApi {
   private readonly http = inject(HttpClient);
@@ -272,15 +292,22 @@ export class CatalogApi {
   /** Copies a product into another colour/size combination. */
   duplicateProduct(
     id: number,
-    variant: { colour: string | null; colourHex: string | null; variantSize: string | null },
+    variant: { colour: string | null; colourHex: string | null; variantSize: string | null; sku?: string | null },
   ): Promise<Product> {
     const body = {
       colour: variant.colour ?? '',
       colourHex: variant.colourHex ?? '',
       variantSize: variant.variantSize ?? '',
+      /* Empty lets the server choose one. */
+      sku: variant.sku?.trim() ?? '',
     };
     return firstValueFrom(
       this.http.post<Product>(api(`/api/products/${id}/duplicate`), body));
+  }
+
+  /** A free SKU for a copy or a new product, chosen by AI from the catalogue's own codes; nothing is saved. */
+  suggestSku(request: SkuSuggestionRequest): Promise<SkuSuggestion> {
+    return firstValueFrom(this.http.post<SkuSuggestion>(api('/api/products/sku-suggestion'), request));
   }
 
   deleteProduct(id: number): Promise<void> {

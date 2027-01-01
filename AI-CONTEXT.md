@@ -12,6 +12,10 @@ The shared mail comparison shows the outgoing message with a Dutch reading. A li
 
 The Mail service worker shows a visible banner for every accepted web push. A visible tab updates its lists and only shows a toast if the banner failed. Use Mail settings on the installed home-screen app to register, change previews, or request a test on this device. Production iOS users can open the selected thread in Mail · Live from the conversation menu.
 
+## SKU of a copied or new product (2027-01-01)
+
+`SkuSuggester` (`features/products/product-sku-suggester.ts`) fills the SKU in the copy sheet and in a new product's form through POST /api/products/sku-suggestion. It asks 700 ms after the last change of name, colour, size or linked product, and the ✦ button asks again. A code typed by hand is never overwritten. Saving waits for a running request (`settle`); when it fails the field stays empty and the backend chooses. An existing product never gets a proposal.
+
 ## What this is
 
 Angular 22 front end of the internal sales & sourcing ERP for **Enrosed

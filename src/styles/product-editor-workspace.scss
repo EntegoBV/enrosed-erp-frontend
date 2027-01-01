@@ -373,7 +373,7 @@
     .card__body { padding: 4px 16px 18px; }
     .identity-layout { gap: 10px; }
     .identity-layout__main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
-    .identity-name, .identity-colour, .identity-extra { grid-column: 1 / -1; }
+    .identity-name, .identity-sku, .identity-colour, .identity-extra { grid-column: 1 / -1; }
     .identity-layout__main > .field { margin-bottom: 0; }
     .field > label, .measure-field > span { font-size: 12px; font-weight: 600; }
     .input, .select, .textarea { border-radius: 13px; background-color: var(--surface-2); min-height: 48px; font-size: 16px; }

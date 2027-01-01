@@ -76,6 +76,7 @@ import {
 } from './product-variant-navigation';
 import { productEditorReady, visibleProductEditorTab } from './product-editor-state';
 import { effectiveOrderStep, orderStepOf } from './product-order-step';
+import { SkuSuggester } from './product-sku-suggester';
 
 function blankProduct(supplierId: number | null, currency: Currency): Product {
   return {
@@ -478,13 +479,26 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
               <input class="input" id="p-name" [ngModel]="draft().name"
                      (ngModelChange)="patch({ name: $event })" />
             </div>
-            <div class="field span-2">
+            <div class="field span-2 identity-sku">
               <label for="p-sku">Artikelcode (SKU)</label>
+              @if (isNew()) {
+                <span class="magic-field">
+                  <input class="input mono" id="p-sku" maxlength="255" spellcheck="false" autocomplete="off"
+                         [ngModel]="draft().sku" [placeholder]="newSku.busy() ? '' : 'BOWL-M-RD'"
+                         (ngModelChange)="patch({ sku: emptyToNull($event) }); newSku.type($event)"
+                         aria-describedby="p-sku-hint" />
+                  <button class="magic-field__btn" type="button" title="AI een code laten kiezen"
+                          aria-label="AI een code laten kiezen" [disabled]="newSku.busy() || !draft().name.trim()"
+                          (click)="newSku.again()">✦</button>
+                </span>
+                <span class="hint" id="p-sku-hint" role="status">{{ newSku.note() || (draft().sku ? 'Unieke code: model–maat–kleur.' : 'AI kiest een code zodra naam en kleur ingevuld zijn.') }}</span>
+              } @else {
               <input class="input mono" id="p-sku" maxlength="255" spellcheck="false"
                      [ngModel]="draft().sku" placeholder="BOWL-M-RD"
                      (ngModelChange)="patch({ sku: emptyToNull($event) })"
                      aria-describedby="p-sku-hint" />
               <span class="hint" id="p-sku-hint">Unieke code: model–maat–kleur, bijvoorbeeld DOM-12X25-RD of BOWL-M-RD.</span>
+              }
               <details class="hint">
                 <summary>Kleur- en formaatcodes</summary>
                 <p>RD rood · PK roze · CP kersenroze · WH wit · BL blauw · NV marineblauw · LB lichtblauw · MX gemengd · PD panda.</p>
@@ -1460,6 +1474,25 @@ function blankProduct(supplierId: number | null, currency: Currency): Product {
               </span>
             }
 
+            <div class="field">
+              <label for="copy-sku">Artikelcode (SKU)</label>
+              <span class="magic-field">
+                <input class="input mono" id="copy-sku" maxlength="255" spellcheck="false" autocomplete="off"
+                       [ngModel]="copySku()" (ngModelChange)="copySku.set($event); copySkuSuggester.type($event)"
+                       [attr.aria-invalid]="copySkuConflict() ? 'true' : null"
+                       aria-describedby="copy-sku-hint" />
+                <button class="magic-field__btn" type="button" title="AI een code laten kiezen"
+                        aria-label="AI een code laten kiezen"
+                        [disabled]="copySkuSuggester.busy() || !copySkuKey()"
+                        (click)="copySkuSuggester.again()">✦</button>
+              </span>
+              @if (copySkuConflict(); as conflict) {
+                <span class="hint danger-text" id="copy-sku-hint" role="alert">{{ conflict }}</span>
+              } @else {
+                <span class="hint" id="copy-sku-hint" role="status">{{ copySkuSuggester.note() || (copySku() ? 'Unieke code: model–maat–kleur.' : 'AI kiest een code zodra de kleur of maat anders is.') }}</span>
+              }
+            </div>
+
             @if (!copySource().familyId) {
               <p class="hint">De kopie wordt meteen als variant aan dit product gekoppeld.</p>
             }
@@ -2027,6 +2060,8 @@ export class ProductEditor implements OnDestroy {
     if (this.tabScrollFrame) cancelAnimationFrame(this.tabScrollFrame);
     ++this.productLoadVersion;
     ++this.familyLoadVersion;
+    this.copySkuSuggester.reset();
+    this.newSku.reset();
   }
 
   readonly tabs = computed(() => {
@@ -2541,6 +2576,33 @@ export class ProductEditor implements OnDestroy {
   readonly copyProducts = signal<Product[]>([]);
   readonly copyVariantLoading = signal(false);
   readonly copyVariantCheckFailed = signal(false);
+  readonly copySku = signal('');
+  readonly copySkuSuggester = new SkuSuggester(
+    (request) => this.catalog.suggestSku(request),
+    () => this.copySkuKey() === null ? null : {
+      sourceProductId: this.copySource().id, siblingProductId: null,
+      name: this.copySource().name, colour: this.copyColour().trim(), variantSize: this.copySize().trim(),
+      dimensions: this.skuDimensions(this.copySource()), packaging: packagingSummary(this.copySource()),
+    },
+    (sku) => this.copySku.set(sku));
+  /** A new product's code: from its name and colour on, and from the product it will be linked to. */
+  readonly newSku = new SkuSuggester(
+    (request) => this.catalog.suggestSku(request),
+    () => {
+      const draft = this.draft();
+      return !this.isNew() || !draft.name.trim() ? null : {
+        sourceProductId: null, siblingProductId: this.pendingVariant()?.id ?? null,
+        name: draft.name.trim(), colour: draft.colour?.trim() || null, variantSize: draft.variantSize?.trim() || null,
+        dimensions: this.skuDimensions(draft), packaging: packagingSummary(draft),
+      };
+    },
+    (sku) => this.patch({ sku: sku || null }));
+
+  private skuDimensions(product: Product): string | null {
+    const { lengthCm, widthCm, heightCm } = product.dimensions ?? {};
+    return [lengthCm, widthCm, heightCm].some((value) => !!value)
+      ? [lengthCm, widthCm, heightCm].map((value) => value || '?').join(' x ') : null;
+  }
   readonly stockHistory = signal<StockMovement[] | null>(null);
 
   private async loadStockHistory(productId: number): Promise<void> {
@@ -2898,8 +2960,20 @@ export class ProductEditor implements OnDestroy {
     return null;
   });
 
+  /** What the copy's code depends on; null while there is nothing new to name yet. */
+  readonly copySkuKey = computed<string | null>(() =>
+    !this.copying() || this.copyVariantLoading() || this.copyVariantCheckFailed() || this.copyVariantConflict() ? null
+      : JSON.stringify([this.copySource().id, this.normalizeColour(this.copyColour()), this.copySize().trim().toLowerCase()]));
+
+  readonly copySkuConflict = computed(() => {
+    const sku = this.copySku().trim().toUpperCase();
+    const owner = sku ? this.copyProducts().find((product) => product.sku?.trim().toUpperCase() === sku) : undefined;
+    return owner ? `${owner.sku} is al van ${owner.name}${owner.colour ? ` · ${owner.colour}` : ''}.` : null;
+  });
+
   readonly canCopyVariant = computed(() =>
     !this.saving()
+    && !this.copySkuConflict()
     && !this.photoUploading()
     && !this.agreementBusy()
     && !this.translationSaving()
@@ -2910,6 +2984,20 @@ export class ProductEditor implements OnDestroy {
 
   constructor() {
     effect(() => this.syncToolbarViewport());
+    effect(() => {
+      const key = this.copySkuKey();
+      untracked(() => this.copySkuSuggester.follow(key));
+    });
+    effect(() => {
+      const { name, colour, variantSize } = this.draft();
+      const isNew = this.isNew();
+      const key = name.trim().length > 2 && colour?.trim()
+        ? JSON.stringify([name.trim(), this.normalizeColour(colour), variantSize?.trim().toLowerCase() ?? '', this.pendingVariant()?.id ?? null])
+        : null;
+      if (this.saving()) return;
+      /* Once it exists its code is its own: forget the proposal, never clear the field. */
+      untracked(() => isNew ? this.newSku.follow(key) : this.newSku.reset());
+    });
     effect(() => {
       const current = this.activeTab();
       const valid = visibleProductEditorTab(current, this.visibleTabs().map(tab => tab.id));
@@ -3854,6 +3942,8 @@ export class ProductEditor implements OnDestroy {
     );
     this.copyProducts.set([]);
     this.copyVariantCheckFailed.set(false);
+    this.copySku.set('');
+    this.copySkuSuggester.reset();
     this.copying.set(true);
     void this.loadCopyVariants();
   }
@@ -3886,10 +3976,12 @@ export class ProductEditor implements OnDestroy {
     }
     this.saving.set(true);
     try {
+      await this.copySkuSuggester.settle();
       const copy = await this.catalog.duplicateProduct(source.id!, {
         colour: this.copyColour().trim(),
         colourHex: this.copyColourHex() ?? '',
         variantSize: this.copySize().trim(),
+        sku: this.copySku().trim(),
       });
       this.copying.set(false);
       /* The copy is a new member of the series, and the list this editor keeps is from before it:
@@ -4044,6 +4136,7 @@ export class ProductEditor implements OnDestroy {
     this.identityError = null;
     this.saving.set(true);
     try {
+      if (wasNew) await this.newSku.settle();
       await this.persistFamilyDraft();
       const product = this.draft();
       const photoManager = this.photoManager();
