@@ -130,8 +130,8 @@ app-mail-app[data-layout=duo-side]:not(.mail--desk,[data-hosted]) app-chat-compo
 /* WebKit can skip backdrop sampling through a composited split pane.
    Dim the two underlying surfaces too, especially behind the original. */
 :root app-mail-app[data-layout=duo-side]:not(.mail--desk,[data-hosted]):has(.mc.is-writer) {
-  .mf-list,app-inbox-chat .mt > :is(.mt-head,.mt-scroll,.mt-quiet) {
-    opacity:.40;filter:blur(8px);pointer-events:none;
+  &:has(.mc-tall) :is(.mf-list,app-inbox-chat .mt > :is(.mt-head,.mt-scroll,.mt-quiet)) {
+    opacity:.4; pointer-events:none;
   }
   app-chat-composer.mc.is-writer:not(:has(> app-writer-sheet)) {
     background:color-mix(in srgb,var(--em-c-surface) 94%,transparent);

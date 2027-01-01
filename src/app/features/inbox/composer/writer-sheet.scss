@@ -51,9 +51,9 @@ app-chat-composer.is-sheet .ws__close { position: relative; flex: none; display:
 app-chat-composer.is-sheet .ws__close::after { content: ''; position: absolute; inset: -4px; }
 app-chat-composer.is-sheet .ws__close svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-/* The folded Duo keeps "+" in the existing sender row, below Close and above Send. */
-app-chat-composer.is-sheet:has(> app-writer-sheet) > .mc__writer-head { grid-area: 3 / 1; position: relative; min-height: 44px; padding-right: 48px; }
-app-chat-composer.mc.is-sheet:has(> app-writer-sheet) > .mc__plus { grid-area: 3 / 1; position: relative; inset: auto; place-self: center end; }
+/* The attachment action belongs to the top row beside the close button. */
+app-chat-composer.is-sheet:has(> app-writer-sheet) > .mc__writer-head { grid-area: 3 / 1; position: relative; min-height: 44px; }
+app-chat-composer.mc.is-sheet:has(> app-writer-sheet) > .mc__plus { grid-area: 2 / 1; position: relative; inset: auto; place-self: center end; }
 app-chat-composer.is-sheet:has(> app-writer-sheet) > .mc__field { grid-row: 4; grid-column: 1; max-height: var(--ws-room); }
 app-chat-composer.is-sheet:has(> app-writer-sheet) > .mc__field::before { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--em-c-surface);
   border-color: var(--em-c-hairline); box-shadow: none; }

@@ -101,7 +101,7 @@ export interface ComposerDetailsHost {
         </div>
       }
     }
-    @if (bar().fromOptions().length > 1) {
+    @if (!embedded() && bar().fromOptions().length > 1) {
       <button class="mcd__row mcd__pick" type="button" [attr.aria-expanded]="open() === 'from'" (click)="toggle('from')">
         <span class="mcd__label">Van</span><span class="mcd__value">{{ bar().from()?.email }}</span>
         <app-mail-icon class="mcd__chev" [name]="open() === 'from' ? 'up' : 'down'" [size]="16" />
@@ -138,6 +138,7 @@ export interface ComposerDetailsHost {
 export class ComposerDetails {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   readonly bar = input.required<ComposerDetailsHost>();
+  readonly embedded = input(false);
   /** The choice whose list is open in place. */
   readonly open = signal<'from' | 'subject' | null>(null);
   protected readonly String = String;

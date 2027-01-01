@@ -115,6 +115,7 @@ export class MailLayout {
   readonly readerActions = signal<TemplateRef<unknown> | null>(null);
   readonly openDuo = computed(() => this.landscapeRail() ||
     (this.canvas.pose() === 'up' && !this.hosted && !this.desktop.active()));
+  readonly duo = computed(() => this.openDuo() || this.foldedRail() || this.hybridActions());
   readonly railRoom = signal(false);
   readonly chatActionsInRail = computed(() => this.landscapeRail() && this.railRoom()
     && this.front() === 'main' && this.readerActions() !== null);

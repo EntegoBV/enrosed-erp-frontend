@@ -58,17 +58,6 @@ app-mail-chat-list .ml-search__clear { position: relative; display: grid; place-
 /* Touch: the 28 px look keeps a 44 px hit. */
 app-mail-app:not(.mail--desk) app-mail-chat-list .ml-search__clear::after { content: ''; position: absolute; inset: -8px; }
 app-mail-app[data-layout='duo-side'] app-mail-chat-list .ml-head:not(.is-desk) { right: var(--mf-list-guard); }
-app-mail-chat-list .ml-head__row .ml-split {
-  align-content: center; grid-template-rows: 21px auto; border-radius: var(--em-r-tint);
-  font: var(--em-fw-semibold) var(--em-fs-micro)/var(--em-lh-micro) var(--em-font);
-  &:focus-visible { outline-offset: -2px; }
-}
-/* Leave room for the query, clear and AI actions while searching in a narrow pane. */
-app-mail-chat-list .ml-head__row--search:has(.ml-split) .ml-search > app-mail-icon { display: none; }
-@media (horizontal-viewport-segments: 2) {
-  app-mail-chat-list .ml-head__row .ml-split { display: none; }
-}
-
 /* ---- the scroller: on touch it runs under the head (its top padding is the head); a floating tab bar keeps the last
    row above it; the large title (34 px in a 52 px row) scrolls away; the chips stick at the top */
 app-mail-chat-list .ml-scroll { position: relative; scrollbar-width: thin; }
@@ -181,7 +170,6 @@ app-mail-chat-list .ml-remind { display: inline-flex; align-items: center; gap: 
 app-mail-chat-list .ml-remind .mi { width: 14px; height: 14px; }
 app-mail-chat-list .ml-pin { display: grid; place-items: center; width: 16px; height: var(--em-sz-badge); color: var(--em-c-muted); }
 app-mail-chat-list .ml-pin .mi { width: 16px; height: 16px; }
-app-mail-chat-list .ml-word { padding: 0 8px; font-weight: 600; }
 app-mail-chat-list .ml-row.is-hover .ml-side { visibility: hidden; }
 app-mail-chat-list .ml-row mark { border-radius: 3px; background: var(--em-c-accent-soft); color: var(--em-c-ink); font-weight: 600; }
 /* The Meldingen row (SPEC 2.4): 60 high, a 40 neutral mark with the bell in the 52 column, one line, a grey count. */
@@ -215,7 +203,6 @@ app-mail-chat-list .ml-under__start { left: 0; background: var(--em-c-accent); }
 app-mail-chat-list .ml-under__end { right: 0; }
 app-mail-chat-list .ml-under[data-side='start'] .ml-under__end, app-mail-chat-list .ml-under[data-side='end'] .ml-under__start { display: none; }
 app-mail-chat-list .ml-under.is-settling > * { transition: width var(--em-t-move) var(--em-ease); }
-app-mail-chat-list .ml-under.is-leaving > * { transition: width var(--em-t-quick) var(--em-ease); }
 app-mail-chat-list .ml-under__btn { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding: 0;
   border: 0; background: transparent; color: var(--em-c-on-accent); font: var(--ml-f-cap); overflow: hidden; white-space: nowrap; }
 app-mail-chat-list .ml-under__start .ml-under__btn { flex: none; width: 76px; }
@@ -224,7 +211,6 @@ app-mail-chat-list .ml-under__btn--read { background: var(--em-c-ink2); }
 app-mail-chat-list .ml-under__btn--more { background: var(--em-c-neutral-soft); color: var(--em-c-ink2); }
 app-mail-chat-list .ml-row.is-swiping { z-index: 1; }
 app-mail-chat-list .ml-row.is-settling { transition: transform var(--em-t-move) var(--em-ease); }
-app-mail-chat-list .ml-row.is-leaving { transition: transform var(--em-t-quick) var(--em-ease); }
 
 /* ---- search groups (SPEC 2.26): a 32 px label in caption 600 ink2 at x 16; nothing found: one sentence */
 app-mail-chat-list .ml-group__head { display: flex; align-items: center; height: 32px; margin: 4px 0 0; padding: 0 16px; color: var(--em-c-ink2);

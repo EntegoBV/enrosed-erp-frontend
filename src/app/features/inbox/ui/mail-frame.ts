@@ -46,8 +46,10 @@ const MOVE_MS = 340;
     '[class.has-edge]': 'edge()',
   },
   template: `
-    @if (layout.panes() === 2 && span() === 'split' && !layout.hosted && (layout.pointer() || layout.openDuo())) {
-      <app-split-handle side="left" [minimum]="layout.openDuo() ? 270 : 312"
+    @if (layout.panes() === 2 && (span() === 'split' || canFocus()) && !layout.hosted && (layout.pointer() || layout.openDuo())) {
+      <app-split-handle side="left" [hidden]="span() === 'full'" [collapsible]="canFocus()"
+        (collapse)="layout.readingMode.set(true)" [attr.title]="canFocus() ? 'Sleep naar links voor alleen dit gesprek' : null"
+        [minimum]="layout.openDuo() ? 270 : 312"
         [reserve]="layout.openDuo() ? 324 : drawer() && layout.drawer() === 'beside' ? 824 : 430"
         label="Breedte berichtenlijst" measuredPane=".mf-list" [storage]="layout.openDuo() ? '' : 'mail'" />
     }
@@ -59,6 +61,7 @@ const MOVE_MS = 340;
 export class MailFrame {
   readonly open = input.required<'list' | 'main'>();
   readonly drawer = input(false);
+  readonly canFocus = input(false);
   readonly separator = viewChild(SplitHandle);
   readonly span = input<'split' | 'full'>('split');
   readonly root = input(true);

@@ -126,7 +126,7 @@ interface TrLine {
   changeDetection: ChangeDetectionStrategy.OnPush,
   encapsulation: ViewEncapsulation.None,
   imports: [MailIcon, ComposerDetails, MountBar, NgTemplateOutlet, ClaudeRow, SplitHandle, MailComparison],
-  styleUrls: ['./composer/composer.scss', './composer/duo-writer.scss'],
+  styleUrls: ['./composer/composer.scss', './composer/duo-writer.scss', './composer/inline-writer.scss'],
   host: {
     class: 'mc',
     '(mousedown)': 'keepTextFocus($event)',
@@ -135,6 +135,9 @@ interface TrLine {
     '[class.is-large]': 'large() && opened() && desk()',
     '[class.is-sheet]': 'sheet()',
     '[class.is-writer]': 'writerOpen()',
+    '[class.mc-duo]': 'inlineWriter()',
+    '[class.mc-editing]': 'inlineWriter() && inlinePanel() !== null',
+    '(keydown.escape)': 'escapePanel($event)',
     '[class.mc-tall]': 'wideWriter() && !smallWindow()',
     '[attr.data-go]': 'go()',
     /* ux5 (Aan/Cc on the Duo): the height the shown lines take; the writer sheet's text yields it (writer-sheet.scss). */
@@ -169,6 +172,13 @@ interface TrLine {
         <span class="mc__conversation" [title]="sheetTitle()">{{ sheetTitle() }}</span>
       }
       @if (from(); as current) {
+        @if (inlineWriter() && fromOptions().length > 1) {
+          <button type="button" class="mc__from" [title]="current.email"
+                  [attr.aria-expanded]="inlinePanel() === 'from'" (click)="togglePanel('from')">
+            Van <span>{{ current.email }}</span>
+            <app-mail-icon [name]="inlinePanel() === 'from' ? 'up' : 'down'" [size]="14" />
+          </button>
+        } @else {
         <label class="mc__from" [title]="current.email">
           Van
           <span>{{ current.email }}</span>
@@ -181,6 +191,7 @@ interface TrLine {
             </select>
           }
         </label>
+        }
       } @else {
         <span>Van · Standaardmailbox</span>
       }
@@ -194,16 +205,16 @@ interface TrLine {
                 (pointerdown)="keepTextFocus($event)" (click)="pickFiles()">
           <app-mail-icon name="clip" [size]="18" />
         </button>
-      } @else if (wideWriter()) {
-        <button #addresses class="mc__addresses" type="button" aria-haspopup="dialog"
+      } @else if (inlineWriter()) {
+        <button class="mc__addresses" type="button" [attr.aria-expanded]="inlinePanel() === 'details'"
                 [attr.aria-label]="rcptWords() + ' · Aan en Cc bewerken'" [title]="rcptWords()"
-                (pointerdown)="keepTextFocus($event)" (click)="openDetails(addresses)">
+                (pointerdown)="keepTextFocus($event)" (click)="togglePanel('details')">
           Aan
           <strong>{{ to().length ? nameOf(to()[0]) : toOverride() ? '(niemand)' : 'de relatie' }}</strong>
           @if (to().length > 1) { <b>+{{ to().length - 1 }}</b> }
           <span>{{ cc().length ? 'Cc ' + cc().length : 'Cc' }}</span>
           @if (bcc().length) { <span>Bcc {{ bcc().length }}</span> }
-          <app-mail-icon name="down" [size]="14" />
+          <app-mail-icon [name]="inlinePanel() === 'details' ? 'up' : 'down'" [size]="14" />
         </button>
         @if (files().length && !fold().shown.includes('files')) {
           <button type="button" class="mc__file-count" [attr.aria-label]="filesWords() + ' bekijken'"
@@ -221,11 +232,51 @@ interface TrLine {
       <button class="mc__writer-close" type="button" aria-label="Schrijven sluiten" title="Schrijven sluiten (Esc)"
               (click)="closeWriter()"><app-mail-icon name="close" [size]="18" /></button>
     </div>
-    <button #plus class="mc__plus mc__options" type="button" aria-haspopup="menu" aria-label="Toevoegen" title="Toevoegen"
+    <button #plus class="mc__plus mc__options" type="button" [attr.aria-haspopup]="inlineWriter() ? null : 'menu'"
+            [attr.aria-label]="inlineWriter() ? 'Bijlage of actie toevoegen' : 'Toevoegen'" title="Toevoegen"
             [attr.aria-expanded]="plusOpen()"
             (pointerdown)="keepTextFocus($event)" (click)="openPlus($event)"><app-mail-icon name="plus" [size]="22" /></button>
 
     <div #shape class="mc__field" (click)="shapeClick($event)">
+      @if (inlineWriter() && inlinePanel(); as panel) {
+        <section class="mc-panel" [attr.data-panel]="panel" [attr.aria-label]="panel === 'from' ? 'Van' : panel === 'details' ? 'Ontvangers' : 'Toevoegen'">
+          @switch (panel) {
+            @case ('from') {
+              @for (sender of fromOptions(); track idOf(sender)) {
+                <button class="mc-panel__item" type="button" [attr.aria-pressed]="sender === from()"
+                        (click)="chooseFrom(sender); closePanel()">
+                  <span>{{ sender.email }}</span>
+                  @if (sender === from()) { <app-mail-icon name="check" [size]="18" /> }
+                </button>
+              }
+            }
+            @case ('details') {
+              <app-composer-details [bar]="this" [embedded]="true" />
+            }
+            @case ('templates') {
+              <button type="button" class="mc-panel__item" (click)="togglePanel('tools')"><app-mail-icon name="back" /> Sjablonen</button>
+              @for (entry of templates(); track entry.id) {
+                <button class="mc-panel__item" type="button" (click)="useTool('tpl:' + entry.id)">{{ entry.title }}</button>
+              }
+            }
+            @case ('tools') {
+              <div class="mc-panel__tools">
+                <button type="button" (click)="useTool('file')"><app-mail-icon name="clip" />Bijlage</button>
+                @if (templates().length) {
+                  <button type="button" (click)="togglePanel('templates')"><app-mail-icon name="file" />Sjabloon</button>
+                }
+                @if (!isNew() || target() !== 'new') {
+                  <button type="button" (click)="useTool('new')"><app-mail-icon name="compose" />Nieuw onderwerp</button>
+                }
+                @if (asides()) {
+                  <button type="button" (click)="useTool('note')"><app-mail-icon name="note" />Notitie</button>
+                  <button type="button" (click)="useTool('task')"><app-mail-icon name="task" />Taak</button>
+                }
+              </div>
+            }
+          }
+        </section>
+      }
       @if (fold().hidden > 0) {
         <button class="mc__fold" type="button" [attr.aria-label]="expanded() ? 'Minder regels tonen' : fold().hidden + ' regels meer tonen'"
                 (pointerdown)="keepTextFocus($event)" (click)="expanded.set(!expanded())">{{ expanded() ? '−' : '+' + fold().hidden }}</button>
@@ -327,7 +378,7 @@ interface TrLine {
       <div class="mc__write">
         <textarea #field class="mc__text" rows="1" enterkeyhint="enter" [class.has-big]="bigShown()"
                   [attr.aria-label]="placeholder()" [value]="body()" (input)="typedBody($any($event.target))"
-                  (click)="fieldTap(field, $event)" (keydown)="bodyKey($event)" (paste)="pastedBody($event)" (focus)="focused$()" (blur)="blurred()"></textarea>
+                  (click)="closePanel(); fieldTap(field, $event)" (keydown)="bodyKey($event)" (paste)="pastedBody($event)" (focus)="focused$()" (blur)="blurred()"></textarea>
         @if (!body()) {
           <!-- The placeholder as the field draws it: one line, cut with an ellipsis (a textarea's own cannot be). -->
           <span class="mc__ph" aria-hidden="true">{{ placeholderShown() }}</span>
@@ -349,8 +400,10 @@ interface TrLine {
       }
     </div>
 
-    <button #goEl class="mc__go" type="button" [attr.data-go]="go()" [attr.aria-label]="goLabel()" [title]="goTitle()" (pointerdown)="keepTextFocus($event)"
-            [attr.aria-disabled]="go() === 'idle' ? 'true' : null" (click)="goPressed()">
+    @let finish = inlinePanel() !== null && go() !== 'stop';
+    <button #goEl class="mc__go" type="button" [attr.data-go]="finish ? 'finish' : go()" [attr.aria-label]="finish ? 'Klaar met bewerken' : goLabel()" [title]="finish ? 'Klaar' : goTitle()" (pointerdown)="keepTextFocus($event)"
+            [attr.aria-disabled]="!finish && go() === 'idle' ? 'true' : null" (click)="goPressed()">
+      @if (finish) { <app-mail-icon name="check" [size]="22" /> }
       <span class="mc__g mc__g--send"><app-mail-icon name="send" [size]="22" /></span>
       <span class="mc__g mc__g--stop"><i></i></span>
     </button>
@@ -382,7 +435,10 @@ export class ChatComposer implements ClaudeWriter {
   readonly launcher = viewChild<TemplateRef<unknown>>('launch');
   private readonly shape = viewChild<ElementRef<HTMLElement>>('shape');
   private readonly plus = viewChild<ElementRef<HTMLElement>>('plus');
-  readonly plusOpen = computed(() => this.overlay.openMenu()?.request.anchor === (this.plus()?.nativeElement ?? null));
+  readonly inlineWriter = computed(() => this.layout.duo() || this.sheet());
+  readonly inlinePanel = signal<'from' | 'details' | 'tools' | 'templates' | null>(null);
+  readonly plusOpen = computed(() => this.inlinePanel() === 'tools' || this.inlinePanel() === 'templates'
+    || this.overlay.openMenu()?.request.anchor === (this.plus()?.nativeElement ?? null));
   private readonly picker = viewChild<ElementRef<HTMLInputElement>>('picker');
   private readonly detailsSheet = viewChild.required<TemplateRef<unknown>>('detailsSheet');
   private readonly goEl = viewChild<ElementRef<HTMLElement>>('goEl');
@@ -787,7 +843,7 @@ export class ChatComposer implements ClaudeWriter {
     const all: Accessory[] = [];
     if (this.reply() || this.forwarding()) all.push('reply');
     // Desktop and the wide reply expose these same live recipients in their header.
-    if (!this.desk() && !this.wideWriter()) all.push('rcpt');
+    if (!this.desk() && !this.inlineWriter()) all.push('rcpt');
     if (this.files().length || this.lost().length || this.showReminder()) all.push('files');
     if (this.trLine()) all.push('tr');
     if (all.length === 0) return { shown: all, hidden: 0, foldFiles: false, height: 0 };
@@ -903,9 +959,9 @@ export class ChatComposer implements ClaudeWriter {
       this.layout.state();
       turned();
       untracked(() => {
-        const field = this.field()?.nativeElement;
         if (this.sheet() && !this.sheetable()) this.unsheet();
-        else if (!this.sheet() && this.sheetable() && !!field && document.activeElement === field) this.openSheet();
+        else if (!this.sheet() && this.sheetable() && this.writerOpen()) this.openSheet();
+        if (!this.inlineWriter() && this.inlinePanel()) this.closePanel();
       });
     });
     /* Fix round (F12): an emptied field takes Claude's line along ("Concept van Claude" over nothing says nothing). */
@@ -1343,6 +1399,11 @@ export class ChatComposer implements ClaudeWriter {
    */
   openDetails(anchor?: Element | null): void {
     if (this.detailsRef) return;
+    if (this.inlineWriter()) {
+      this.writerOpen.set(true);
+      this.inlinePanel.set('details');
+      return;
+    }
     const field = this.field()?.nativeElement;
     const typing = !!field && document.activeElement === field;
     this.anchorEl = anchor ?? this.shape()?.nativeElement ?? null;
@@ -1351,18 +1412,40 @@ export class ChatComposer implements ClaudeWriter {
     if (typing && !this.layout.pointer()) requestAnimationFrame(() => requestAnimationFrame(() => field?.focus({ preventScroll: true })));
     void ref.closed.then(() => {
       if (this.detailsRef === ref) this.detailsRef = null;
-      for (const kind of ['to', 'cc', 'bcc'] as const) {
-        this.commit(kind);
-      }
-      if (this.toWrong() || this.ccWrong() || this.bccWrong()) {
-        this.ui.toast('Vul het adres aan of kies een ontvanger uit de lijst.', 'err');
-      } else if (this.toOverride()?.length === 0) {
-        this.ui.toast('Kies minstens één ontvanger bij Aan.', 'err');
-      }
+      this.commitDetails();
     });
   }
 
+  private commitDetails(): void {
+    for (const kind of ['to', 'cc', 'bcc'] as const) this.commit(kind);
+    if (this.toWrong() || this.ccWrong() || this.bccWrong()) {
+      this.ui.toast('Vul het adres aan of kies een ontvanger uit de lijst.', 'err');
+    } else if (this.toOverride()?.length === 0) {
+      this.ui.toast('Kies minstens één ontvanger bij Aan.', 'err');
+    }
+  }
+
+  togglePanel(next: 'from' | 'details' | 'tools' | 'templates'): void {
+    const current = this.inlinePanel();
+    this.closePanel();
+    if (next !== current) this.inlinePanel.set(next);
+  }
+
+  closePanel(): void {
+    const details = this.inlinePanel() === 'details';
+    this.inlinePanel.set(null);
+    if (details) this.commitDetails();
+  }
+
+  escapePanel(event: Event): void {
+    if (!this.inlinePanel()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    this.closePanel();
+  }
+
   closeDetails(): void {
+    this.closePanel();
     this.detailsRef?.close();
   }
 
@@ -1530,6 +1613,7 @@ export class ChatComposer implements ClaudeWriter {
   /* ------------------------------------------------------------ the text */
 
   typedBody(field: HTMLTextAreaElement): void {
+    if (this.inlinePanel()) this.closePanel();
     this.body.set(field.value);
   }
 
@@ -1542,7 +1626,15 @@ export class ChatComposer implements ClaudeWriter {
   bodyKey(event: KeyboardEvent): void {
     // Touch keeps the keyboard and caret in the wide writer while its menu is
     // open. Never interpret a menu key as Send or a change to the draft.
-    if (this.plusOpen() && this.wideWriter()) {
+    if (this.inlinePanel()) {
+      if (event.key === 'Escape') { this.escapePanel(event); return; }
+      if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        this.closePanel();
+        return;
+      }
+      if (!event.isComposing && event.key.length === 1) this.closePanel();
+    } else if (this.plusOpen() && this.wideWriter()) {
       if (event.key === 'Escape') return;
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') return;
       this.overlay.closeMenu(null);
@@ -1686,6 +1778,11 @@ export class ChatComposer implements ClaudeWriter {
 
   /** "+" (D16): Bestanden, Sjabloon ▸, Nieuw onderwerp, Details, Notitie, Taak. */
   async openPlus(event?: MouseEvent): Promise<void> {
+    if (this.inlineWriter()) {
+      if (this.inlinePanel() === 'templates') this.closePanel();
+      else this.togglePanel('tools');
+      return;
+    }
     const plus = this.plus()?.nativeElement;
     if (!plus) return;
     const items: MailMenuItem[] = [{ id: 'file', label: 'Bestanden', iconName: 'clip' }];
@@ -1697,11 +1794,15 @@ export class ChatComposer implements ClaudeWriter {
       items.push({ id: 'task', label: 'Taak', iconName: 'task' });
     }
     const id = await this.menuFrom({ items, anchor: plus, title: 'Toevoegen', side: 'above', align: this.desk() ? 'start' : 'end' }, event);
-    if (!id) return;
+    if (id) this.useTool(id);
+  }
+
+  useTool(id: string): void {
+    this.closePanel();
     if (id === 'file') this.pickFiles();
     else if (id.startsWith('tpl:')) void this.pickTemplate(id.slice(4));
     else if (id === 'new') this.pickTarget('new');
-    else if (id === 'details') this.openDetails(this.shape()?.nativeElement ?? plus);
+    else if (id === 'details') this.openDetails(this.shape()?.nativeElement ?? this.plus()?.nativeElement);
     else if (id === 'note') this.note.emit();
     else if (id === 'task') this.task.emit();
   }
@@ -1714,6 +1815,10 @@ export class ChatComposer implements ClaudeWriter {
   /** "/" in an empty field: the templates in a menu at the field. */
   private async openTemplates(anchor: Element | null): Promise<void> {
     if (!anchor) return;
+    if (this.inlineWriter()) {
+      this.inlinePanel.set('templates');
+      return;
+    }
     const id = await this.overlay.menu({ items: this.templateItems(), anchor, title: 'Sjabloon', side: 'above', align: 'start' });
     if (id?.startsWith('tpl:')) void this.pickTemplate(id.slice(4));
   }
@@ -1781,7 +1886,8 @@ export class ChatComposer implements ClaudeWriter {
 
   goPressed(): void {
     const go = this.go();
-    if (this.plusOpen() && this.wideWriter()) {
+    if (this.inlinePanel() && go !== 'stop') { this.closePanel(); return; }
+    if (!this.inlineWriter() && this.plusOpen() && this.wideWriter()) {
       this.overlay.closeMenu(null);
       return;
     }
@@ -1873,6 +1979,7 @@ export class ChatComposer implements ClaudeWriter {
     this.expanded.set(false);
     this.filesOpen.set(false);
     this.large.set(false);
+    this.inlinePanel.set(null);
     this.detailsRef?.close();
     /* Close once the waiting bubble is drawn. */
     afterNextRender(() => requestAnimationFrame(() => {
@@ -2060,6 +2167,7 @@ export class ChatComposer implements ClaudeWriter {
 
   /** Close either presentation while keeping the draft signals and file tray. */
   closeWriter(restoreFocus = true): void {
+    this.closePanel();
     this.smallWindow.set(false);
     clearTimeout(this.sheetTimer);
     this.sheet.set(false);
@@ -2112,7 +2220,7 @@ export class ChatComposer implements ClaudeWriter {
     clearTimeout(this.sheetTimer);
     if (this.host.nativeElement.closest('app-mail-frame')?.classList.contains('is-moving')) {
       this.sheetTimer = window.setTimeout(() => {
-        if (!this.destroyed && document.activeElement === this.field()?.nativeElement) this.openSheet();
+        if (!this.destroyed && this.writerOpen() && this.sheetable()) this.openSheet();
       }, 120);
       return;
     }

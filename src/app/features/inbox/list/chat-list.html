@@ -70,7 +70,6 @@
     </div>
   } @else if (searchOpen() && !fixed) {
     <div class="ml-head__row ml-head__row--search">
-      <ng-container *ngTemplateOutlet="splitToggle" />
       <ng-container *ngTemplateOutlet="searchBox" />
       <button class="mu-btn mu-btn--quiet ml-head__cancel" type="button" (click)="closeSearch()">Annuleer</button>
     </div>
@@ -98,7 +97,6 @@
       } @else if (meldingen || !fixed) {
         <ng-container *ngTemplateOutlet="leading" />
       }
-      <ng-container *ngTemplateOutlet="splitToggle" />
       @if (fixed) {
         <ng-container *ngTemplateOutlet="quick" />
         <ng-container *ngTemplateOutlet="openLookup" />
@@ -130,7 +128,7 @@
   </button>
 </ng-template>
 <ng-template #inboxTools>
-  @if (store.can('bulk') && p.results().length && !p.billMode()) {
+  @if (!layout.duo() && store.can('bulk') && p.results().length && !p.billMode()) {
     <button class="ml-si mn__select" type="button" aria-label="Chats selecteren" (click)="select.start()">
       <svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><path d="m7.5 12 3 3 6-6"/></svg>
       <span>Selecteer</span>
@@ -147,25 +145,13 @@
     @if (meldingen) { {{ p.heading() }} }
     @else {
       <button class="ml-quick" type="button" aria-haspopup="menu" aria-label="Snel naar" title="Snel naar (⌘/Ctrl + K)" (click)="p.quickMenu($event)">
-        @if (!desk) {
+        @if (!desk && !layout.duo()) {
           <svg class="mi ml-quick-glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.3"/><path d="M7 9h10m-8 3h6m-4 3h2"/></svg>
         }
         <span>{{ layout.expandedNav() ? (p.show() === 'ALL' ? 'Postvak' : p.viewWord()) : p.heading() }}</span><app-mail-icon name="down" [size]="16" />
       </button>
     }
   </h1>
-</ng-template>
-
-<ng-template #splitToggle>
-  @if (duoChat() !== null && !layout.hosted) {
-    <button class="mu-disc ml-split" type="button" aria-label="50/50, chatlijst en gesprek even breed" aria-controls="mail-rows"
-            [attr.aria-pressed]="equalPanes()" [class.is-on]="equalPanes()"
-            (mousedown)="$event.preventDefault()"
-            [title]="equalPanes() ? 'Chatlijst smaller maken' : 'Chatlijst en gesprek even breed maken'" (click)="toggleSplit()">
-      <svg class="mi" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4.5" width="20" height="15" rx="3" /><path d="M12 5v14" /></svg>
-      <span>50/50</span>
-    </button>
-  }
 </ng-template>
 
 <div class="ml-scroll mf-scroll" #scroller id="mail-rows" [class.is-swapping]="p.swapping()" [attr.aria-busy]="p.loading()" (keydown)="rowKey($event)">
@@ -202,7 +188,7 @@
   } @else if (!compact() && !select.on()) {
     <!-- ONE row of chips that scrolls sideways (decision 3): what narrows the list first (each takes itself away), then the views.
          The bar sticks and is painted; only the row inside it fades at its end, so no row shows through the fade. -->
-    <div class="ml-chipbar" data-turn-top [class.ml-chipbar--desk]="desk" [class.ml-chipbar--notices]="meldingen">
+    <div class="ml-chipbar" [class.ml-chipbar--simple]="!p.category() && !p.narrowed().length && !meldingen" data-turn-top [class.ml-chipbar--desk]="desk" [class.ml-chipbar--notices]="meldingen">
       @if (desk) {
         <button class="ml-chip-scroll" type="button" aria-label="Vorige chatfilters" (click)="scrollFilters(-1)">
           <app-mail-icon name="back" [size]="15" />
@@ -223,7 +209,7 @@
             <app-mail-icon name="down" [size]="13" />
           </button>
         }
-        @if ((!meldingen && p.show() !== 'ALL') || p.narrowed().length) {
+        @if ((!layout.duo() && !meldingen && p.show() !== 'ALL') || p.narrowed().length) {
           <button type="button" class="mu-chip" (click)="p.clearAll()">Wis alles</button>
         }
         @for (chip of p.narrowed(); track chip.key) {
@@ -232,16 +218,18 @@
         }
         @if (!layout.expandedNav() || meldingen) {
           @for (option of p.chipShows(); track option.id) {
-            <a class="mu-chip" data-view (click)="option.id === 'ALL' && p.setCategory(null)" [attr.aria-pressed]="p.show() === option.id" routerLink="/mail" [queryParams]="{ toon: option.param }" queryParamsHandling="merge"
-               [replaceUrl]="true">{{ option.chip }}@if (p.countOf(option.id); as n) {<i>{{ n }}</i>}</a>
+            <a class="mu-chip" [attr.data-view]="option.id" [attr.aria-label]="option.chip" [title]="option.chip" (click)="option.id === 'ALL' && p.setCategory(null)" [attr.aria-pressed]="p.show() === option.id" routerLink="/mail" [queryParams]="{ toon: option.param }" queryParamsHandling="merge"
+               [replaceUrl]="true">@if (layout.duo() && option.id !== 'ALL' && option.id !== 'ARCHIVED') {
+                <app-mail-icon [name]="option.id === 'TO_ANSWER' ? 'reply' : option.id === 'STARRED' ? 'star' : 'mail'" [size]="17" />
+              }<span>{{ option.chip }}</span>@if (p.countOf(option.id); as n) {<i>{{ n }}</i>}</a>
           }
         }
         @if (find.files() && !meldingen && !p.billMode()) {
           <!-- Fix round (F8): straight into the files, without typing first: the newest files of every chat. -->
-          <button class="mu-chip" type="button" aria-pressed="false" (click)="find.show.set('FILES')">Bestanden</button>
+          <button class="mu-chip" type="button" data-view="FILES" aria-label="Bestanden" title="Bestanden" aria-pressed="false" (click)="find.show.set('FILES')">@if (layout.duo()) {<app-mail-icon name="clip" [size]="17" />}<span>Bestanden</span></button>
         }
       </div>
-      @if (store.can('bulk') && !select.on() && p.results().length && !p.billMode()) {
+      @if (!layout.duo() && store.can('bulk') && !select.on() && p.results().length && !p.billMode()) {
         <button class="ml-start-pick" type="button" title="Chats selecteren" aria-label="Chats selecteren" (click)="select.start()"><app-mail-icon name="check" [size]="17" /></button>
       }
       @if (desk) {

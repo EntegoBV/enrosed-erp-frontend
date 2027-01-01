@@ -9,9 +9,6 @@ const END_ACTIONS = 2;
 const GHOST_CLICK_MS = 350;
 /** The reference's `move` (240 ms): the spring back, a row settling on its actions. */
 const SETTLE_MS = 240;
-/** A committed row leaves to the right in the reference's `quick` (160 ms) before the list closes over it. */
-const LEAVE_MS = 160;
-
 /** What the list tells the controller, and hears from it. */
 export interface ListSwipeHost {
   /** The row a press went down on (a chat row that swipes), or null. */
@@ -143,7 +140,13 @@ export class ListSwipe {
     this.swallowUntil = Date.now() + GHOST_CLICK_MS;
     const decision = swipeRelease(this.offset, START_ACTIONS, END_ACTIONS, 'start');
     if (decision.action === 'commit' && decision.side === 'start') {
-      this.leave(row);
+      // A handled conversation keeps its place. Settle the swipe like any other row action.
+      this.openRow = null;
+      this.openSide = null;
+      this.paint(row, 0, true);
+      this.host.opened(null);
+      this.host.commit(row);
+      this.row = null;
     } else if (decision.action === 'reveal' && decision.side) {
       this.openRow = row;
       this.openSide = decision.side;
@@ -166,35 +169,6 @@ export class ListSwipe {
     if (row && this.locked) this.paint(row, this.rest, true);
     this.locked = false;
   };
-
-  /** A committed row slides out to the right; the list then takes it away (or keeps it, changed: it comes back in place). */
-  private leave(row: HTMLElement): void {
-    this.openRow = null;
-    this.openSide = null;
-    clearTimeout(this.settleTimer);
-    const width = Math.round(row.offsetWidth);
-    row.classList.remove('is-settling');
-    row.classList.add('is-leaving');
-    this.under.classList.remove('is-settling');
-    this.under.classList.add('is-leaving');
-    this.under.dataset['armed'] = 'start';
-    row.style.transform = `translateX(${width}px)`;
-    this.under.style.setProperty('--ml-x', `${width}px`);
-    this.settleTimer = setTimeout(() => {
-      this.host.commit(row);
-      this.row = null;
-      /* A row that stays (a search lists handled chats too) comes back in place; a row that went takes the underlay along. */
-      requestAnimationFrame(() => requestAnimationFrame(() => {
-        if (row.isConnected) {
-          row.classList.remove('is-swiping', 'is-leaving');
-          row.style.removeProperty('transform');
-        }
-        this.under.classList.remove('is-leaving');
-        this.hideUnder();
-      }));
-    }, LEAVE_MS);
-    this.host.opened(null);
-  }
 
   private restOf(side: RowSwipeSide | null): number {
     if (side === 'start') return swipeGeometry(START_ACTIONS).rest;

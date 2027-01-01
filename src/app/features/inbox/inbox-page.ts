@@ -1,4 +1,5 @@
 import { ChatCategories } from './data/chat-categories';
+import { matchesChatStatus } from './list/handled';
 import { CATEGORIES, CATEGORY_WORDS, badge, canCategorize, categories, categoryKeys, categoryOf, nextUnreadChat, type Category } from './list/mail-priority';
 import { BillsApi, billId, type Bill, type BillPage } from './data/bills-api';
 import { billWhat, billWord, money } from './list/bill-list';
@@ -66,8 +67,8 @@ const OLD_BILLS_ROW = { id: 'old-bills', label: 'Ouder dan 30 dagen afhandelen',
 
 /** How long "Ongedaan maken" stands on the undo bar (decision 14: 5 s), and a moment more before the read that goes with Afgehandeld. */
 const UNDO_MS = 5_500;
-/** The views as chips, in the reference's order (decision 3): Alle, Ongelezen, Te beantwoorden, Met ster, Afgehandeld. */
-const CHIP_ORDER: readonly ChatFilter[] = ['ALL', 'UNREAD', 'TO_ANSWER', 'STARRED', 'ARCHIVED'];
+/** The views as chips, in the reference's order (decision 3): Alle, Ongelezen, Te beantwoorden, Met ster. */
+const CHIP_ORDER: readonly ChatFilter[] = ['ALL', 'UNREAD', 'TO_ANSWER', 'STARRED'];
 /** A second press this soon after the button under the pointer handled a chat is the same press (a double click, the next row sliding under it). */
 const DONE_AGAIN_MS = 450;
 /** "/" on one pane goes back to the list first; its search takes the cursor if the list is in front within this time. */
@@ -90,7 +91,7 @@ const PARTY_WORDS: readonly { word: string; type: InboxPartyType }[] = [
  * frame moves the panes by CSS: nothing is destroyed by a turn, a fold or a resize, so the list keeps its place and the
  * chat what is written. With one pane a row pushes the chat (one history entry) and Back returns; with two panes a row
  * replaces (Back never walks through chats, decision 25). The list's head: the title, the menu ("…", or a filter glyph
- * with a rail), Nieuw bericht; the chips are ONE row (Alle, Ongelezen, Te beantwoorden, Met ster, Afgehandeld, and what
+ * with a rail), Nieuw bericht; the chips are ONE row (Alle, Ongelezen, Te beantwoorden, Met ster, and what
  * narrows the list first); the Meldingen row stands on top of Alle in every layout. The list itself is app-mail-chat-list
  * (I/list/, web-architecture 6): rows printed from view-models, one shared hover group, swipe and undo bar, search
  * groups, keys; this place keeps the address, the data, the actions, the chat, the drawer and the descriptors.
@@ -176,14 +177,13 @@ export class InboxPage {
       {id:'answer',label:'Te beantwoorden',icon:'reply',filter:'beantwoorden',count:counts?.toAnswer ?? info?.toAnswer},
       {id:'stars',label:'Met ster',icon:'star',filter:'ster',count:counts?.starred},
       {id:'notices',label:'Meldingen',icon:'bell',kind:'meldingen',count:info?.unreadNotices},
-      {id:'done',label:'Afgehandeld',icon:'check',filter:'afgehandeld'},
     ];
   });
 
-  /** The views as chips (decision 3): Alle, Ongelezen, Te beantwoorden, Met ster, Afgehandeld. */
+  /** The views as chips (decision 3): Alle, Ongelezen, Te beantwoorden, Met ster. */
   readonly shows = CHIP_ORDER.map((id) => SHOWS.find((show) => show.id === id)!);
-  /** Match the phone: handled notices can be found again, even after the undo bar closes. */
-  private readonly noticeShows = this.shows.filter((show) => show.id === 'ALL' || show.id === 'UNREAD' || show.id === 'ARCHIVED');
+  /** Handled notices stay in the normal list too. */
+  private readonly noticeShows = this.shows.filter((show) => show.id === 'ALL' || show.id === 'UNREAD');
   /** Two panes side by side (desk, laptop, the open Duo): a row replaces, the open chat's row stays beside it. */
   readonly beside = computed(() => this.layout.panes() === 2);
   /** The relation card beside the open chat (?kaart=1). */
@@ -490,7 +490,7 @@ export class InboxPage {
   /** The same views are used by the compact menu and the filter bar. */
   readonly chipShows = computed(() => (this.automatic() ? this.noticeShows : this.billMode() ? this.billShows : this.shows));
   /** Betalingen: open, or the ones handled (the other views are about chats). */
-  private readonly billShows = this.shows.filter((show) => show.id === 'ALL' || show.id === 'ARCHIVED');
+  private readonly billShows = SHOWS.filter((show) => show.id === 'ALL' || show.id === 'ARCHIVED');
   /**
    * The Meldingen row at the top of Chats (decision 3, every layout): only on the whole list, Alle, nothing searched or
    * narrowed; never in Meldingen itself.
@@ -634,7 +634,7 @@ export class InboxPage {
     const titleMenu: HostTitleRow[] | null = card ? [{ id: 'card', label: 'Relatiekaart', symbol: MAIL_SYMBOLS.card, current: false, url: '' }]
       : row.kind === 'CONVERSATION' ? [{ id: 'link', label: 'Koppelen', symbol: MAIL_SYMBOLS.link, current: false, url: '' }] : null;
     return {
-      actions: [row.archived ? { id: 'restore', label: 'Terugzetten', symbol: MAIL_SYMBOLS.restore } : { id: 'archive', label: 'Afgehandeld', symbol: MAIL_SYMBOLS.archive }],
+      actions: [row.archived ? { id: 'restore', label: 'Markering weghalen', symbol: MAIL_SYMBOLS.restore } : { id: 'archive', label: 'Afgehandeld', symbol: MAIL_SYMBOLS.archive }],
       menu: chat ? menuRows(chat.moreItems()) : [], titleMenu,
     };
   }
@@ -671,7 +671,7 @@ export class InboxPage {
 
   /**
    * Afgehandeld for the open chat from outside it (the native bar's button): the list's Afgehandeld with its undo bar;
-   * on one pane back to the list, where the bar shows (web-architecture 6.7). Terugzetten for a handled chat.
+   * keep the conversation open. The same action removes an existing mark.
    */
   archiveOpen(chat: InboxChat): void {
     const row = chat.row() ?? this.openRow();
@@ -680,8 +680,7 @@ export class InboxPage {
       chat.pickMore('restore');
       return;
     }
-    void this.archiveRow(row, true);
-    if (!this.beside()) this.closeChat();
+    void chat.archive();
   }
 
   /** The end of the desk overview: in sight, the next page comes (paging by scrolling, BESLUITEN-MAIL 6). */
@@ -842,7 +841,7 @@ export class InboxPage {
   /**
    * Takes what is shown from the address. An old address is translated first and replaced, so the rest of the page
    * only knows today's words: /mail/<id> asks the server which chat that conversation belongs to; one relation's
-   * mail (?klant= and its kin) is that relation's chat; ?map=klaar and ?map=ster are ?toon=; ?nieuw=1 opens a chat
+   * mail (?klant= and its kin) is that relation's chat; ?map=klaar returns to Alle, ?map=ster to starred chats; ?nieuw=1 opens a chat
    * to write in (the one ?chat= names, the relation's, the one of ?aan=, with ?onderwerp= as its subject), or the people picker.
    * Round 8: ?q= (the native search's hand-off, 'Meer in Meldingen') is searched for when it is new in the address;
    * typing never writes it there. Chats and Meldingen each keep their own search.
@@ -913,10 +912,10 @@ export class InboxPage {
     this.chosen.set(categoryOf(params.get('cat')));
     /* Meldingen entered by a step of the app's own (the Chats list's row): its back 'Chats' is a step back. */
     if (kind === 'NOTIFICATIONS' && !this.automatic()) this.noticesPushed = pushed;
-    this.show.set(showOf(params.get('toon')));
     this.kind.set(kind);
     const box = Number(params.get('box'));
     this.mailboxId.set(Number.isInteger(box) && box > 0 ? box : null);
+    this.show.set(showOf(params.get('toon')));
     const searched = this.takeQuery(kind === 'NOTIFICATIONS' ? 'notices' : 'people', params.get('q'));
     const chat = key !== null && parseChatKey(key) ? key : null;
     this.setChat(chat, Number.isInteger(message) && message > 0 ? message : null, arrived);
@@ -1547,15 +1546,9 @@ export class InboxPage {
     await this.reload(true);
   }
 
-  /** Whether a row belongs in the list as it is shown; a search through Alle shows the handled chats too. */
+  /** A shared check leaves the conversation in Alle at the same position. */
   private fits(row: ChatRow): boolean {
-    switch (this.show()) {
-      case 'UNREAD': return row.unread > 0;
-      case 'TO_ANSWER': return row.toAnswer;
-      case 'ARCHIVED': return row.archived;
-      case 'STARRED': return row.starred;
-      default: return !row.archived || this.searched !== '';
-    }
+    return matchesChatStatus(row, this.show());
   }
 
   search(value: string): void {
@@ -1696,7 +1689,7 @@ export class InboxPage {
     this.openFallback.set(row);
     if (this.automatic() && row.scope === 'people') {
       // One address, two lists: the detail represents the person. Keep the notification's own subject and mark.
-      if (!fallback || fallback.unread !== row.unread || fallback.archived !== row.archived) void this.reload(true);
+      if (!fallback || fallback.unread !== row.unread || fallback.archived !== row.archived || fallback.handledByName !== row.handledByName) void this.reload(true);
     } else {
       this.rows.update((rows) => rows.map((entry) => (entry.key === row.key ? row : entry)));
     }
@@ -1800,7 +1793,9 @@ export class InboxPage {
     const index = this.rows().findIndex((entry) => entry.key === row.key);
     /* A read still waiting for this chat goes: it is handled again, or put back by hand. */
     this.dropRead(row.key);
-    this.place(archived ? { ...row, archived: true, toAnswer: false, unread: 0 } : { ...row, archived: false }, false);
+    this.place(archived
+      ? { ...row, archived: true, handledByName: this.store.staffName(), toAnswer: false, unread: 0 }
+      : { ...row, archived: false, handledByName: null }, false);
     try {
       /* The mark covers what the row showed: a mail synced a moment ago that it did not show yet brings the chat back
          in the server's answer at once, with its unread mail, and no read follows. */
@@ -1809,7 +1804,11 @@ export class InboxPage {
       if (back) this.restoreRow(answer.chat, index);
       this.place(reads && !back ? { ...answer.chat, unread: 0 } : answer.chat);
       if (!archived) return;
-      if (reads && !back) {
+      if (back) {
+        this.ui.toast('Er is nieuwe mail. De chat blijft open.');
+        return;
+      }
+      if (reads) {
         this.pendingReads.set(row.key, setTimeout(() => {
           this.pendingReads.delete(row.key);
           void this.readHandled(answer);
@@ -1973,9 +1972,9 @@ export class InboxPage {
   rowMenuItems(row: ChatRow): MailMenuItem[] {
     const items: MailMenuItem[] = [
       /* ux3 (point D): the selection starts with this row (capability bulk; a long press on touch starts it too). */
-      ...(this.store.can('bulk') && !this.select.on() ? [{ id: 'select', label: 'Selecteren', iconName: 'check' }] : []),
+      ...(!this.layout.duo() && this.store.can('bulk') && !this.select.on() ? [{ id: 'select', label: 'Selecteren', iconName: 'check' }] : []),
       ...(canCategorize(row) ? [this.labels.menu([row.key])] : []),
-      row.archived ? { id: 'archive', label: 'Terugzetten', iconName: 'restore' } : { id: 'archive', label: 'Afgehandeld', iconName: 'check' },
+      row.archived ? { id: 'archive', label: 'Markering weghalen', iconName: 'restore' } : { id: 'archive', label: 'Afgehandeld', iconName: 'check' },
       { id: 'read', label: row.unread > 0 ? 'Als gelezen markeren' : 'Als ongelezen markeren', iconName: 'mail' },
       { id: 'star', label: row.starred ? 'Ster weghalen' : 'Ster geven', iconName: row.starred ? 'star-fill' : 'star' },
     ];
@@ -1989,7 +1988,7 @@ export class InboxPage {
     /* Round 9 (`fast`, 6.13): pinned for the team (at most three), and for an address without a relation the half of
        the mail it belongs to. */
     if (this.store.can('fast')) {
-      if (!row.archived && row.kind === 'CONVERSATION') items.push({ id: 'pin', label: row.pinned ? 'Losmaken' : 'Vastmaken', iconName: 'pin' });
+      if (row.kind === 'CONVERSATION') items.push({ id: 'pin', label: row.pinned ? 'Losmaken' : 'Vastmaken', iconName: 'pin' });
       if (!row.party && row.key.startsWith('e-')) {
         items.push({ id: 'scope', label: (row.scope ?? (row.kind === 'NOTIFICATION' ? 'notifications' : 'people')) === 'notifications' ? 'Dit is een persoon' : 'Naar Meldingen', iconName: 'bell' });
       }
@@ -2154,7 +2153,7 @@ export class InboxPage {
     const items: MailMenuItem[] = [];
     if (this.oldBillsWanted()) items.push({ id: 'old-bills', label: 'Ouder dan 30 dagen afhandelen', iconName: 'check' });
     /* ux3 (point D): choose chats to delete or mark as spam (capability bulk). */
-    else if (this.store.can('bulk') && this.results().length) items.push({ id: 'select', label: 'Selecteren', iconName: 'check' });
+    else if (!this.layout.duo() && this.store.can('bulk') && this.results().length) items.push({ id: 'select', label: 'Selecteren', iconName: 'check' });
     if (this.compact()) {
       for (const [index, show] of this.chipShows().entries()) {
         const count = this.countOf(show.id);
@@ -2363,16 +2362,18 @@ function partyOf(params: ParamMap): { type: InboxPartyType; id: number } | null 
 }
 
 /**
- * The old words of an address as what to change in it: every one of them goes, and ?map=klaar and ?map=ster come
- * back as ?toon= (the other folders are gone: Alle holds them). Null for an address without old words.
+ * Convert old folders. Strip the previous chat-only status from the URL too, so selecting Betalingen
+ * later cannot accidentally open its closed bills. Only an explicit bill status survives.
  */
 function oldWords(params: ParamMap): Record<string, string | null> | null {
   const patch: Record<string, string | null> = {};
   for (const word of ['map', 'nieuw', 'aan', 'onderwerp', ...PARTY_WORDS.map((entry) => entry.word)]) {
     if (params.has(word)) patch[word] = null;
   }
-  if (!Object.keys(patch).length) return null;
-  const map = params.get('map');
-  if (!params.has('toon') && (map === 'klaar' || map === 'ster')) patch['toon'] = map === 'klaar' ? 'afgehandeld' : 'ster';
-  return patch;
+  if (showOf(params.get('toon')) === 'ARCHIVED'
+    && (categoryOf(params.get('cat')) !== 'payments' || kindOf(params.get('soort')) === 'NOTIFICATIONS' || Number(params.get('box')) > 0)) {
+    patch['toon'] = null;
+  }
+  if (!params.has('toon') && params.get('map') === 'ster') patch['toon'] = 'ster';
+  return Object.keys(patch).length ? patch : null;
 }

@@ -94,12 +94,6 @@
     }
   }
   .ml-stripacts::before { content:none; }
-  &[data-layout=duo-side]:has(.mt) app-mail-nav .mn {
-    .mn__erp,.mn__item.is-on {background:var(--mail-control);color:var(--em-c-ink);}
-    .mn__places { flex:0 1 auto;padding-block:5px;border-radius:26px;
-      background:var(--mail-control);box-shadow:inset 0 0 0 1px var(--mail-hairline); }
-    .mn__erp { margin-top:auto; }
-  }
   .ml-stripacts.is-folded .ml-si,.ml-stripacts.is-folded .mc__launch {
     color:var(--em-c-ink);
   }

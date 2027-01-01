@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, ElementRef, OnChanges, OnDestroy, afterNextRender, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, OnChanges, OnDestroy, afterNextRender, inject, input, output, signal } from '@angular/core';
 
 /** A grid separator. The grid owns its default width and can return to it with a double click. */
 @Component({
@@ -10,6 +10,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, OnChanges, OnDestroy, a
     '[attr.aria-label]': 'label()', '[attr.aria-valuemin]': 'minimum()', '[attr.aria-valuemax]': 'maximum()',
     '[attr.aria-valuenow]': 'width()', '[class.leading]': 'side() === "left"', '[class.dragging]': 'dragging()',
     '(pointerdown)': 'start($event)', '(pointermove)': 'move($event)', '(lostpointercapture)': 'end()',
+    '(pointerup)': 'release($event)', '[class.can-close]': 'closing()',
     '(keydown)': 'key($event)', '(dblclick)': 'reset()',
   },
   styles: `
@@ -26,6 +27,10 @@ export class SplitHandle implements OnChanges, OnDestroy {
   readonly side = input<'left' | 'right'>('right');
   readonly storage = input.required<string>();
   readonly minimum = input(340);
+  /** Only a pane with a separate way back may close beyond its minimum. */
+  readonly collapsible = input(false);
+  readonly collapse = output<void>();
+  readonly closing = signal(false);
   readonly reserve = input(560);
   /** Optional direct child whose measured width includes CSS clamp() and viewport insets. */
   readonly measuredPane = input('');
@@ -79,9 +84,21 @@ export class SplitHandle implements OnChanges, OnDestroy {
   move(e: PointerEvent): void {
     if (!this.drag || this.drag.id !== e.pointerId) return;
     this.desired = this.drag.width + (e.clientX - this.drag.x) * (this.side() === 'right' ? -1 : 1);
+    this.closing.set(this.collapsible() && this.desired < this.minimum() - 64);
     this.apply();
   }
+  release(e: PointerEvent): void {
+    // Lost capture or a cancelled drag never hides content. Retain the width from before this pull.
+    if (!this.drag || this.drag.id !== e.pointerId || !this.collapsible()) return;
+    this.move(e);
+    if (!this.closing()) return;
+    this.desired = this.drag.width;
+    this.apply();
+    this.end();
+    this.collapse.emit();
+  }
   end(): void {
+    this.closing.set(false);
     this.drag = undefined;
     this.dragging.set(false);
     this.desired = this.width();
@@ -95,6 +112,12 @@ export class SplitHandle implements OnChanges, OnDestroy {
     try { localStorage.removeItem('erp.split.' + this.storage()); } catch { /* session only */ }
   }
   key(e: KeyboardEvent): void {
+    if (e.key === 'Enter' && this.collapsible()) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.collapse.emit();
+      return;
+    }
     if (e.key === 'Home') { e.preventDefault(); this.reset(); return; }
     const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
     if (!step) return;

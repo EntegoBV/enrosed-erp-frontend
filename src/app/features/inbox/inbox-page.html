@@ -12,7 +12,8 @@
   </div>
   <span class="mn-section">Werkruimte</span>
 </ng-template>
-<app-mail-frame [span]="focusReader() ? 'full' : 'split'" [open]="openKey || opening() ? 'main' : 'list'" [drawer]="(cardOpen() && !!openKey) || claudeBeside()" (back)="frameBack()"
+<app-mail-frame [canFocus]="layout.landscapeRail() && !!openKey && !cardOpen() && !claudeBeside()"
+                [span]="focusReader() ? 'full' : 'split'" [open]="openKey || opening() ? 'main' : 'list'" [drawer]="(cardOpen() && !!openKey) || claudeBeside()" (back)="frameBack()"
                 [hostPage]="descriptor()" (hostAction)="hostAction($event)">
 
   <!-- ===================================================================== the list (I/list/chat-list.ts) -->

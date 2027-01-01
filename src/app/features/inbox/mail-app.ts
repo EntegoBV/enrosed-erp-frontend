@@ -89,7 +89,7 @@ const THEME_PAGE = '#f9f7f8';
     }
     <app-mail-overlays />
   `,
-  styleUrls: ['./ui/styles/mail-tokens.scss', './ui/styles/mail-frame.scss', './ui/styles/mail-kit.scss', './ui/styles/mail-overlay.scss', './ui/styles/mail-desktop.scss'],
+  styleUrls: ['./ui/styles/mail-tokens.scss', './ui/styles/mail-frame.scss', './ui/styles/mail-kit.scss', './ui/styles/mail-overlay.scss', './ui/styles/mail-desktop.scss', './ui/styles/mail-duo.scss'],
 })
 export class MailApp {
   readonly desktop = inject(DesktopViewport);

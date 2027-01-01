@@ -1,0 +1,132 @@
+/* A handled chat is still a chat. Use the same short signature in both panes. */
+app-mail-app {
+  --mail-done:light-dark(#116744,#83e4b4);
+  .ml-handled, .mt-handled {
+    display:inline-flex; align-items:center; gap:3px; flex:none; align-self:center;
+    max-width:42%; overflow:hidden; white-space:nowrap; border-radius:12px;
+    padding:2px 6px; color:var(--mail-done); background:color-mix(in srgb,var(--mail-done) 12%,transparent);
+    font:610 11.5px/14px var(--em-font); letter-spacing:0;
+    > span:not(.sr-only) { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .mi { flex:none; width:13px; height:13px; stroke-width:2.6; }
+  }
+  app-inbox-chat .mt-who__title { display:flex; align-items:center; min-width:0; gap:6px; }
+  app-inbox-chat .mt-who__title b { min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mt-head .mt-handled-action { color:var(--mail-done); background:color-mix(in srgb,var(--mail-done) 13%,transparent); }
+}
+
+/* The right strip belongs to the shell. Its background and selected destination
+   are independent of which lazy route, such as Agenda, was loaded first. */
+:root app-mail-app[data-layout=duo-side]:not(.mail--desk,[data-hosted]),
+:root[data-side-strip] app-mail-app[data-layout=stack]:not(.mail--desk,[data-hosted]) {
+  --mail-rail-ground:var(--em-c-ground);
+  --mail-rail-glass:rgb(224 225 233 / .65);
+  --mail-rail-line:rgb(28 29 38 / .10);
+  app-mail-agenda .ag-page { background:var(--mail-rail-ground); }
+  app-mail-nav .mn {
+    color:var(--em-c-ink); background:transparent;
+    .mn__erp,.mn__item.is-on { background:var(--mail-rail-glass); color:var(--em-c-ink); }
+    .mn__item:not(.is-on) { color:var(--em-c-ink2); }
+  }
+  &[data-layout=duo-side] {
+    background:var(--mail-rail-ground);
+    app-mail-nav .mn {
+      .mn__places { flex:0 1 auto; padding-block:5px; border-radius:26px;
+        background:var(--mail-rail-glass); box-shadow:inset 0 0 0 1px var(--mail-rail-line); }
+      .mn__erp { margin-top:auto; }
+    }
+  }
+}
+:root[data-appearance=dark] app-mail-app:is([data-layout=duo-side],[data-layout=stack]):not(.mail--desk,[data-hosted]) {
+  --mail-rail-ground:var(--em-c-surface); --mail-rail-glass:rgb(77 77 84 / .44); --mail-rail-line:rgb(255 255 255 / .13);
+}
+
+:root app-mail-app:not(.mail--desk,[data-hosted]) app-mail-chat-list.ml-duo {
+  .ml-head.ml-head--fixed .ml-head__row { gap:3px; padding-inline:10px; min-height:50px; padding-block:3px; }
+  .ml-head__row .ml-quick { margin:0; gap:3px; font-size:21px; }
+  .ml-head.ml-head--fixed .ml-head__title .ml-quick > app-mail-icon { display:inline-flex; }
+  .ml-chipbar { container:filter-row / inline-size; }
+  .ml-chipbar .ml-chips.mu-chips { width:100%; min-width:0; }
+  .ml-chipbar .ml-chips.mu-chips {
+    gap:4px; padding:2px 8px; align-items:center; min-height:42px;
+    .mu-chip { min-width:38px; min-height:36px; border-radius:18px; padding-inline:10px; gap:4px;
+      display:inline-flex; justify-content:center; font-size:13px; }
+    .mu-chip i { display:none; }
+    .mu-chip :is(app-mail-icon, svg) { flex:none; }
+    .mu-chip app-mail-icon .mi, .ml-categories > svg.mi { width:17px; height:17px; }
+    .ml-categories > app-mail-icon { display:none; }
+    [data-view] app-mail-icon { display:none; }
+  }
+  .ml-chipbar--simple .ml-chips.mu-chips { -webkit-mask-image:none; mask-image:none; }
+  .ml-places {
+    margin:3px 8px 5px; padding:2px; gap:1px; border-radius:16px;
+    grid-template-columns:1fr 1fr 1.25fr;
+    :is(a,button) { font-size:11.5px; min-height:44px; gap:2px; padding:2px 0; border-radius:13px; }
+    .mi { width:16px; height:16px; }
+    b { font-size:13px; }
+  }
+  @container filter-row (max-width:530px) {
+    .ml-chipbar .ml-chips.mu-chips {
+      .mu-chip[data-view]:not([data-view=ALL],[data-view=UNREAD],[data-view=ARCHIVED]) {
+        padding-inline:7px;
+        > span { display:none; }
+        > app-mail-icon { display:inline-flex; }
+      }
+      .ml-categories > app-mail-icon { display:none; }
+    }
+  }
+  @container filter-row (max-width:320px) {
+    .ml-chipbar .ml-chips.mu-chips [data-view=UNREAD] {
+      padding-inline:7px;
+      > span { display:none; }
+      > app-mail-icon { display:inline-flex; }
+    }
+    .ml-chipbar--simple .ml-chips.mu-chips { gap:2px; justify-content:space-between; }
+  }
+  &.ml-reading .ml-places :is(a,button) { font-size:10.5px; letter-spacing:-.02em; }
+  .ml-rows.is-picking .ml-row {
+    --ml-m:24px; --ml-gap:8px;
+    .ml-mark { color:transparent; background:transparent; }
+    .ml-mark .mi { display:none; }
+    .ml-mark::after { inset:0; width:24px; height:24px; }
+  }
+  .ml-rows:not(.is-found) .ml-row:not(.ml-row--pin,.ml-row--hit) {
+    --ml-l1:19px; --ml-h:67px; --ml-n:2; --ml-f-sub:400 13px/16px var(--em-font);
+    padding-block:6px; padding-inline:12px;
+    .ml-top { gap:5px; align-items:center; }
+    .ml-name { font-size:15px; letter-spacing:-.015em; }
+    .ml-time { font-size:11.5px; }
+    .ml-tag { font-size:10.5px; line-height:15px; padding-block:1px; }
+    .ml-bot { margin-left:0; gap:5px; }
+    .ml-topic,.ml-subj { display:block; font-size:13px; line-height:16px; }
+    .ml-words, .ml-topic + .ml-prev { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; }
+  }
+}
+
+/* A short extra pull closes the list. Keep the handle attached to the
+   finger while dragging. The reader's back arrow restores the chosen width. */
+:root app-mail-app[data-layout=duo-side] app-mail-frame {
+  &:has(> app-split-handle.dragging) { transition:none; }
+  > app-split-handle.can-close::after {
+    content:'‹'; position:absolute; top:calc(50% - 17px); right:18px; border-radius:50%;
+    display:grid; place-items:center; width:34px; height:34px;
+    background:var(--em-c-accent); color:var(--em-c-on-accent); font:550 26px/1 var(--em-font);
+  }
+  &:has(> app-split-handle.can-close) .mf-list { opacity:.62; }
+}
+
+/* A photo mosaic can share the width of the text, without pushing the text
+   off the display. Keep the header opaque through the address line. */
+:root app-mail-app[data-layout=duo-side]:not(.mail--desk,[data-hosted]),
+:root[data-duo] app-mail-app[data-layout=stack]:not(.mail--desk,[data-hosted]) {
+  app-inbox-chat .mt {
+    &::after { -webkit-mask-image:linear-gradient(#000 calc(100% - 17px),transparent); mask-image:linear-gradient(#000 calc(100% - 17px),transparent); }
+    .mb[data-mail] > .mb__box { max-width:min(94%,650px); font-size:16px; line-height:1.35; }
+    .mb.has-photos:not(.is-over-photo) > .mb__box { width:min(94%,650px); }
+    .mb.has-photos:not(.is-over-photo) .mb__photos:not([data-n='1']) {
+      grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr);
+      .mb__photo { grid-column:auto; width:100%; min-width:0; aspect-ratio:1; max-height:155px; }
+    }
+    .mb.has-photos:not(.is-over-photo) .mb__photos[data-n='1'] .mb__photo { max-height:220px; width:100%; }
+    .mb.has-photos:not(.is-over-photo) .mb__photo img { object-fit:contain; }
+  }
+}

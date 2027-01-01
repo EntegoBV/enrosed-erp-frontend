@@ -95,7 +95,7 @@ function refusal(failure: unknown): { status: number; code: string | null } {
     <div class="ml-under" #under aria-hidden="true">
       @if (swiped(); as s) {
         <span class="ml-under__start"><button class="ml-under__btn" type="button" tabindex="-1" (click)="underDone()">
-          <svg class="mi" focusable="false"><use [attr.href]="s.archived ? '#mi-restore' : '#mi-check'" /></svg>{{ s.archived ? 'Terugzetten' : 'Afgehandeld' }}</button></span>
+          <svg class="mi" focusable="false"><use [attr.href]="s.archived ? '#mi-restore' : '#mi-check'" /></svg>{{ s.archived ? 'Heropenen' : 'Afgehandeld' }}</button></span>
         <span class="ml-under__end">
           <button class="ml-under__btn ml-under__btn--read" type="button" tabindex="-1" (click)="underRead()">
             <svg class="mi" focusable="false"><use href="#mi-mail" /></svg>{{ s.unread ? 'Gelezen' : 'Ongelezen' }}</button>
@@ -115,7 +115,9 @@ function refusal(failure: unknown): { status: number; code: string | null } {
       <a class="ml-row" [attr.href]="v.href" [attr.data-row]="v.key" [attr.data-turn-anchor]="v.key" [attr.data-open]="v.key" [attr.data-m]="v.href.split('&m=')[1] || null" [class.is-unread]="v.unread > 0" [class.is-current]="v.current" [class.is-before]="v.beforeCurrent" [class.is-notice]="v.notice"
          [class.is-picked]="select.on() && select.has(v.key)" [attr.aria-current]="v.current ? 'true' : null" [attr.aria-label]="select.on() ? (select.has(v.key) ? 'Geselecteerd, ' : 'Niet geselecteerd, ') + v.label : v.label">
         <span class="ml-mark" [attr.title]="store.can('bulk') ? 'Selecteer ' + v.name : null" [class.is-plain]="v.plain" [class.is-square]="v.square" [style.--em-hue]="v.hue">@if (v.glyph) {<svg class="mi" focusable="false"><use [attr.href]="'#mi-' + v.glyph" /></svg>} @else {{{ v.initials }}}</span>
-        <span class="ml-top"><span class="ml-name">{{ v.name }}</span>@if (v.badge; as tag) {@if (tag.key !== place().category()) {<span class="ml-tag" [attr.data-tag]="tag.key">{{ tag.label }}</span>}}<span class="ml-time" [attr.data-tone]="v.timeTone || null">{{ v.time }}</span></span>
+        <span class="ml-top"><span class="ml-name">{{ v.name }}</span>@if (v.handled; as mark) {
+          <span class="ml-handled" [title]="mark.description"><svg class="mi" aria-hidden="true"><use href="#mi-check" /></svg><span>{{ mark.word }}</span></span>
+        } @else if (v.badge; as tag) {@if (tag.key !== place().category()) {<span class="ml-tag" [attr.data-tag]="tag.key">{{ tag.label }}</span>}}<span class="ml-time" [attr.data-tone]="v.timeTone || null">{{ v.time }}</span></span>
         <span class="ml-bot">
           @if (v.subject) {
             <span class="ml-prev ml-prev--notice"><span class="ml-subj">{{ v.subject }}</span><span class="ml-words">{{ v.preview }}</span></span>
@@ -137,8 +139,6 @@ function refusal(failure: unknown): { status: number; code: string | null } {
           }
           @if (v.countText) {
             <span class="mu-count ml-side" [class.is-pop]="v.pop">{{ v.countText }}</span>
-          } @else if (v.archivedWord) {
-            <span class="mu-count mu-count--grey ml-side ml-word">{{ v.archivedWord }}</span>
           } @else if (v.reminder) {
             <span class="ml-side ml-remind"><svg class="mi" focusable="false"><use href="#mi-clock" /></svg>{{ v.reminder }}</span>
           }
@@ -273,7 +273,10 @@ export class ChatRows {
   };
 
   private readonly onLeave = (event: PointerEvent): void => {
-    if (event.pointerType === 'mouse') this.unhover();
+    if (event.pointerType === 'mouse') {
+      this.onHoldEnd();
+      this.unhover();
+    }
   };
 
   /**
@@ -288,7 +291,7 @@ export class ChatRows {
     /* a new touch: what a long press before it swallowed is over */
     this.held = 0;
     if (!event.isPrimary || event.button > 0) return;
-    if (event.pointerType !== 'mouse' && this.store.can('bulk')) {
+    if ((event.pointerType !== 'mouse' || this.layout.duo()) && this.store.can('bulk') && !this.place().fromCopy()) {
       const key = this.rowOf((event.target as Element).closest<HTMLElement>('a.ml-row[data-row]'))?.key;
       if (key) this.hold = { x: event.clientX, y: event.clientY, key, timer: setTimeout(() => this.held$(key), ROW_LONG_PRESS_MS) };
     }
@@ -329,6 +332,7 @@ export class ChatRows {
   private held$(key: ChatKey): void {
     this.hold = null;
     this.swipe?.close();
+    this.previousPress = null;
     this.held = performance.now();
     if (this.select.on()) {
       if (!this.select.has(key)) this.select.toggle(key);
@@ -414,8 +418,8 @@ export class ChatRows {
     group.classList.toggle('is-archived', archived);
     const done = group.querySelector<HTMLElement>('[data-act="done"]');
     const name = found?.name ?? '';
-    done?.setAttribute('title', archived ? 'Terugzetten' : 'Afgehandeld');
-    done?.setAttribute('aria-label', `${archived ? 'Terugzetten' : 'Afgehandeld'}: ${name}`);
+    done?.setAttribute('title', archived ? 'Heropenen' : 'Afgehandeld');
+    done?.setAttribute('aria-label', `${archived ? 'Heropenen' : 'Afgehandeld'}: ${name}`);
     group.querySelector<HTMLElement>('[data-act="menu"]')?.setAttribute('aria-label', `Meer: ${name}`);
     clearTimeout(this.prefetchTimer);
     const key = found?.key;
@@ -493,7 +497,7 @@ export class ChatRows {
   encapsulation: ViewEncapsulation.None,
   host: {
     '[class.ml-reading]': 'duoChat() !== null',
-    '[class.ml-even]': 'duoChat() !== null && equalPanes()',
+    '[class.ml-duo]': 'layout.duo()',
     '[class.ml-lookup]': 'lookup()',
     '[attr.role]': "lookup() ? 'dialog' : null",
     '[attr.aria-modal]': "lookup() ? 'true' : null",
@@ -741,14 +745,6 @@ export class ChatList {
   readonly compact = computed(() => this.layout.state() === 'compact');
   /** Only a selected chat narrows the Duo list. Keep the same rows, filters and search field mounted. */
   readonly duoChat = computed(() => this.layout.state() === 'duo-side' ? this.place().chatKey() : null);
-  /** Local to Chats. A turn or a different chat keeps the chosen split; a fresh visit starts with a wide reader. */
-  readonly equalPanes = signal(false);
-
-  toggleSplit(): void {
-    this.equalPanes.update(even => !even);
-    afterNextRender(() => this.place().inboxFrame()?.separator()?.reset(),{injector:this.injector});
-  }
-
   /* ------------------------------------------------------------ view-models (6.2) */
 
   private readonly views = new RowViews();
@@ -786,12 +782,11 @@ export class ChatList {
     const place = this.place();
     const clean = this.store.can('clean');
     const notices = place.automatic();
-    const filter = place.show();
     const me = this.me();
     const signatures = this.signatures();
     return {
-      stamp: `${stamp}|${clean ? 1 : 0}|${notices ? 1 : 0}|${filter}|${me}|${signatures.join('|')}`, nowMs: untracked(() => this.store.now()),
-      today: stamp.slice(0, 10), clean, notices, filter, hrefBase: this.hrefBase(), me, signatures,
+      stamp: `${stamp}|${clean ? 1 : 0}|${notices ? 1 : 0}|${me}|${signatures.join('|')}`, nowMs: untracked(() => this.store.now()),
+      today: stamp.slice(0, 10), clean, notices, hrefBase: this.hrefBase(), me, signatures,
     };
   }, { equal: (a, b) => a.stamp === b.stamp && a.hrefBase === b.hrefBase });
   /** What each row needs beyond the server's row: open beside the list, a draft, an open send of the client's own. */
@@ -1058,7 +1053,6 @@ export class ChatList {
       const row = this.chipRow()?.nativeElement;
       const place = this.place();
       this.duoChat();
-      this.equalPanes();
       place.show();
       this.store.summary();
       place.narrowed();

@@ -58,7 +58,10 @@
                           [initials]="who.initials ?? null" [hue]="who.hue ?? null" />
         <span class="mt-who__text">
           @let addressAsName = needsLink() && who.counterpartEmail === who.name;
-          <b class="mt-who__name">{{ addressAsName ? whoLine(who) || 'Onbekend adres' : who.name }}@if (who.starred) {<app-mail-icon class="mt-who__star" name="star-fill" [size]="14" />}</b>
+          <span class="mt-who__title"><b class="mt-who__name">{{ addressAsName ? whoLine(who) || 'Onbekend adres' : who.name }}@if (who.starred) {<app-mail-icon class="mt-who__star" name="star-fill" [size]="14" />}</b>
+          @if (handled(); as mark) {
+            <span class="mt-handled"><app-mail-icon name="check" [size]="13" /><span class="sr-only">{{ mark.description }}</span><span aria-hidden="true">{{ mark.word }}</span></span>
+          }</span>
           @if (needsLink()) {
             <small class="mt-who__line mt-who__address">
               <span>{{ addressAsName ? who.name : whoLine(who) || 'Onbekend adres' }}</span>
@@ -98,7 +101,7 @@
           <button class="mu-disc" [class.mt-head__find]="!desk" type="button" aria-label="Zoek in chat" title="Zoek in chat" (click)="openFind()"><app-mail-icon name="search" /></button>
         }
         @if (!layout.hybridActions()) {
-          <button class="mu-disc" type="button" [attr.aria-label]="who.archived ? 'Terugzetten' : 'Afgehandeld'" [attr.title]="who.archived ? 'Terugzetten' : 'Afgehandeld'"
+          <button class="mu-disc" type="button" [class.mt-handled-action]="who.archived" [attr.aria-pressed]="who.archived" [attr.aria-label]="who.archived ? 'Markering weghalen' : 'Afgehandeld'" [attr.title]="who.archived ? 'Markering weghalen' : 'Afgehandeld'"
                   [disabled]="!open || busy()" (click)="who.archived ? pickMore('restore') : archive()"><app-mail-icon [name]="who.archived ? 'restore' : 'check'" /></button>
         }
         @if (desk) {

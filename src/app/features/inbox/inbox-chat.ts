@@ -1,5 +1,6 @@
 import { ChatCategories } from './data/chat-categories';
 import { canCategorize } from './list/mail-priority';
+import { handledMark } from './list/handled';
 import {
   ChangeDetectionStrategy, ChangeDetectorRef, Component, DestroyRef, ElementRef, Injector, ViewEncapsulation, afterNextRender, computed, effect, inject, input, output,
   signal, untracked, viewChild,
@@ -303,7 +304,7 @@ export class InboxChat {
     const row = this.row();
     if (row) {
       if (this.layout.hybridActions()) items.push({
-        id: row.archived ? 'restore' : 'archive', label: row.archived ? 'Terugzetten' : 'Afgehandeld',
+        id: row.archived ? 'restore' : 'archive', label: row.archived ? 'Markering weghalen' : 'Afgehandeld',
         iconName: row.archived ? 'restore' : 'check', disabled: !this.detail() || this.busy(),
       });
       if (this.findable() && this.detail()?.subjects?.length) items.push({ id: 'search', label: 'Zoek in chat', iconName: 'search' });
@@ -1274,8 +1275,7 @@ export class InboxChat {
   }
 
   /**
-   * Afgehandeld (the header's check): the chat leaves the list until a mail comes in. The mail app's undo bar says
-   * which chat for 5 s and puts it back with the states its conversations had (decision 14); one pane goes back to the list.
+   * Handling adds a shared mark without navigating. Undo also restores the previous conversation states.
    */
   async archive(): Promise<void> {
     const detail = this.detail();
@@ -1286,10 +1286,12 @@ export class InboxChat {
       /* The mark covers what the chat showed from them: its row's newest incoming mail or the newest incoming mail on
          screen, whichever is later (never our own reply). */
       const answer = await this.api.setArchived(key, true, { seenAt: seenAt(detail.chat, this.mails()) });
-      const leaves = this.onePane();
       this.patch(answer.chat);
+      if (!answer.chat.archived) {
+        this.ui.toast('Er is nieuwe mail. De chat blijft open.');
+        return;
+      }
       this.undoBar.show({ text: `Afgehandeld · ${shortName(detail.chat.name)}`, undo: () => void this.unarchive(key, answer) });
-      if (leaves && !this.destroyed) this.closed.emit();
     } catch (failure: unknown) {
       this.ui.toast(messageOf(failure, 'Afhandelen is niet gelukt.'), 'err');
     } finally {
@@ -1316,7 +1318,8 @@ export class InboxChat {
   /** The header's "…": the mail app's menu at its button (one level of submenus). */
   async openMenu(anchor: Element): Promise<void> {
     if (!this.detail()) return;
-    await this.chooseMore({ items: this.moreItems(), anchor, title: this.row()?.name || 'Chat', align: 'end' });
+    await this.chooseMore({ items: this.moreItems(), anchor, title: this.row()?.name || 'Chat', align: 'end',
+      navigation: this.layout.duo() });
   }
 
   /** The chat's menus (the "…", a parent's choices, a bubble's) close with it: a pick never reaches a chat that is gone. */
@@ -1466,6 +1469,10 @@ export class InboxChat {
    * Zoek in chat (4.15) needs `fast` and the web's header, its place: inside the native app on one pane that header is
    * the native bar (the web's is not drawn), so the search is not offered there (release B1).
    */
+  readonly handled = computed(() => {
+    const row = this.row();
+    return row ? handledMark(row) : null;
+  });
   readonly findable = computed(() => this.store.can('fast') && !(this.layout.hosted && this.onePane()));
 
   private senderActions(): MailMenuItem[] {
@@ -1489,28 +1496,32 @@ export class InboxChat {
     const detail = this.detail();
     if (!detail) return [];
     const chat = detail.chat;
+    const duo = this.layout.duo();
+    // In a short landscape window the strip hides Files. Only omit actions that are reachable.
+    const filesInStrip = this.layout.foldedRail()
+      && !!this.host.nativeElement.closest('app-mail-frame')?.querySelector('.ml-si--files')?.getClientRects().length;
     const shortcuts: MailMenuItem[] = [
-      ...(this.findable() && !this.desktop.active() && detail.subjects.length ? [{ id: 'find', label: 'Zoek in chat', iconName: 'search' }] : []),
-      ...(this.canBrowseFiles() && !this.desktop.active() ? [{ id: 'files', label: 'Bijlagen in chat', iconName: 'clip' }] : []),
+      ...(this.findable() && !this.desktop.active() && !this.layout.duo() && detail.subjects.length ? [{ id: 'find', label: 'Zoek in chat', iconName: 'search' }] : []),
+      ...(this.canBrowseFiles() && !this.desktop.active() && !filesInStrip ? [{ id: 'files', label: 'Bijlagen in chat', iconName: 'clip' }] : []),
     ];
-    // Both shortcuts already have buttons on the closed Duo's rail. Keep them in the menu below the sender actions.
+    // The short folded rail can hide its file shortcut. Retain the fallback below the sender actions.
     const folded = this.layout.foldedRail();
     const items: MailMenuItem[] = folded ? [] : [...shortcuts];
     if (this.liveThread()) items.unshift({ id: 'mail-live', label: 'Open in Mail · Live', iconName: 'mail' });
     const assistant = this.claudeItem();
     if (assistant) items.push(assistant);
-    if (!this.layout.hosted) items.push(chat.archived
-      ? { id: 'restore', label: 'Terug naar inbox', iconName: 'restore', disabled: this.busy(), divider: !!items.length }
+    if (!this.layout.hosted && !this.layout.duo()) items.push(chat.archived
+      ? { id: 'restore', label: 'Markering weghalen', iconName: 'restore', disabled: this.busy(), divider: !!items.length }
       : { id: 'archive', label: 'Chat afhandelen', iconName: 'check', disabled: this.busy(), divider: !!items.length });
     items.push(chat.unread > 0 ? { id: 'read', label: 'Markeer als gelezen', iconName: 'mail' }
       : { id: 'unread', label: 'Markeer als ongelezen', iconName: 'mail' });
     const sender = this.senderActions();
-    if (sender.length) items.push({ ...sender[0], divider: true }, ...sender.slice(1));
+    if (!duo && sender.length) items.push({ ...sender[0], divider: true }, ...sender.slice(1));
     if (this.nextName() && !this.desktop.active()) {
       items.push({id:'next-unread',label:'Volgende ongelezen chat',iconName:'next-unread',disabled:this.busy()});
     }
     if (canCategorize(chat)) items.push(this.categories.menu([chat.key]));
-    items.push({ id: 'star', label: chat.starred ? 'Ster verwijderen' : 'Ster toevoegen', iconName: chat.starred ? 'star-fill' : 'star', divider: !!sender.length });
+    items.push({ id: 'star', label: chat.starred ? 'Ster verwijderen' : 'Ster toevoegen', iconName: chat.starred ? 'star-fill' : 'star', divider: !duo && !!sender.length });
     if (detail.subjects.length) {
       items.push({
         id: 'remind', label: 'Herinner mij', hint: chat.reminderOn ? dayWords(chat.reminderOn, todayIso(this.now())) : undefined, iconName: 'recent',
@@ -1520,6 +1531,9 @@ export class InboxChat {
     const work: MailMenuItem[] = [];
     if (this.canNote() && this.detail()?.messages.length) work.push({id:'agenda',label:'In agenda plannen',iconName:'calendar'});
     if (this.canNote()) work.push({ id: 'note', label: 'Notitie toevoegen', iconName: 'note' }, { id: 'task', label: 'Taak maken', iconName: 'task' });
+    if (duo && work.length > 1) {
+      items.push({ id: 'follow-up', label: 'Opvolgen', iconName: 'calendar', children: work.splice(0) });
+    }
     if (this.aiAvailable() && chat.kind === 'CONVERSATION' && (this.theirLanguage() !== 'nl' || detail.autoTranslate || this.showDutch())) {
       work.push({
         id: 'translate', label: 'Vertalen', iconName: 'globe', children: [
@@ -1529,16 +1543,23 @@ export class InboxChat {
       });
     }
     const who: MailMenuItem[] = [];
-    if (chat.counterpartEmail?.trim()) who.push({ id: 'copyAddress', label: 'E-mailadres kopiëren', iconName: 'copy' });
+    if (chat.counterpartEmail?.trim()) {
+      const copy = { id: 'copyAddress', label: 'E-mailadres kopiëren', iconName: 'copy' };
+      if (duo) sender.unshift(copy);
+      else who.push(copy);
+    }
+    if (duo && sender.length) {
+      who.push(sender.length === 1 ? sender[0] : { id: 'sender', label: 'Afzender', iconName: 'person', children: sender });
+    }
     if (chat.party) {
-      who.push({ id: 'card', label: 'Relatiekaart', iconName: 'customers' });
+      if (!this.layout.duo()) who.push({ id: 'card', label: 'Relatiekaart', iconName: 'customers' });
       who.push({
         id: 'koppeling', label: 'Koppeling', iconName: 'link', children: [
           { id: 'party', label: 'Gegevens bewerken', iconName: 'pencil' }, { id: 'link', label: 'Anders koppelen', iconName: 'link' },
           { id: 'unlink', label: 'Ontkoppelen', iconName: 'unlink' },
         ],
       });
-    } else if (chat.kind === 'CONVERSATION') {
+    } else if (chat.kind === 'CONVERSATION' && !(duo && this.needsLink())) {
       who.push({ id: 'link', label: 'Koppelen', iconName: 'link' });
     }
     const staff = this.store.summary()?.staff ?? [];
@@ -1635,8 +1656,9 @@ export class InboxChat {
    */
   whoLine(row: ChatRow): string {
     const parts: string[] = [];
-    if (row.archived) parts.push('Afgehandeld');
-    else if (row.reminderOn) parts.push(`Herinnering ${dayWords(row.reminderOn, todayIso(this.now()))}`);
+    const mark = this.layout.hosted && handledMark(row);
+    if (mark) parts.push(mark.description);
+    else if (!row.archived && row.reminderOn) parts.push(`Herinnering ${dayWords(row.reminderOn, todayIso(this.now()))}`);
     if (row.party) {
       const firm = row.party.name && row.party.name !== row.name ? row.party.name : null;
       const person = row.counterpartName && row.counterpartName !== row.name && row.counterpartName !== row.counterpartEmail ? row.counterpartName : null;

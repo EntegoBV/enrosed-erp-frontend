@@ -12,7 +12,7 @@ import { MailPush } from './mail-push';
 import type { MailIconName } from './ui/mail-icon';
 
 /**
- * What the chat list shows, with its word in the address (?toon=): every chat that is not handled (none), or one
+ * What the chat list shows, with its word in the address (?toon=): all chats including handled ones (none), or one
  * narrower view. `label` names the place in the desk's side bar, `chip` the phone's chip.
  */
 export const SHOWS: readonly { id: ChatFilter; label: string; chip: string; icon: string; param: string | null }[] = [
@@ -139,6 +139,7 @@ export class MailStore {
   readonly unreadNotices = computed(() => this.summary()?.unreadNotices ?? 0);
 
   private readonly auth = inject(Auth);
+  readonly staffName = this.auth.username;
   /**
    * The category figures (capability `categories`): the summary's, else the last ones this user saw (localStorage,
    * numbers only), so the buttons never start at 0 (BESLUITEN-MAIL 7).

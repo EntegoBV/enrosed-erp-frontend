@@ -1,0 +1,100 @@
+/* One editing surface on both Duo displays. The textarea stays mounted while
+   an address, sender or file action is open. Only the inset section scrolls. */
+:root app-mail-app app-chat-composer.mc.mc-duo.is-writer {
+  .mc__writer-head {
+    gap:4px;
+    .mc__from, .mc__addresses {
+      font:inherit; border:0; color:var(--em-c-ink2); background:transparent;
+      min-height:44px; min-width:0; padding:0 7px; gap:4px; cursor:pointer;
+      display:flex; align-items:center; border-radius:14px;
+      app-mail-icon { flex:none; }
+      &[aria-expanded=true] { color:var(--em-c-accent-deep); background:var(--em-c-accent-soft); }
+      &:focus:not(:focus-visible) { outline:none; }
+    }
+    label.mc__from { cursor:default; }
+    .mc__from { flex:0 1 auto; }
+    .mc__addresses { flex:1 1 36%; }
+    .mc__addresses strong { min-width:0; font-weight:580; color:var(--em-c-ink);
+      overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .mc__addresses :is(span,b) { flex:none; font-size:12px; }
+  }
+  .mc__plus[aria-expanded=true] { color:var(--em-c-accent-deep); background:var(--em-c-accent-soft); }
+  .mc__plus app-mail-icon { transition:transform .16s ease; }
+  .mc__plus[aria-expanded=true] app-mail-icon { transform:rotate(45deg); }
+  .mc-panel {
+    flex:none; margin:4px 4px 0; border-radius:15px; cursor:default;
+    max-height:clamp(72px,calc(var(--mf-vvh,100dvh) - 180px),260px);
+    overflow:auto; overscroll-behavior:contain; scrollbar-width:thin;
+    background:var(--em-c-surface); color:var(--em-c-ink);
+    box-shadow:inset 0 0 0 1px var(--em-c-hairline);
+    app-composer-details { padding:0; }
+    app-composer-details .mcd__row { min-height:44px; padding-inline:10px; }
+    .mcd__input { font-size:16px; }
+    .mcd__row:not(.mcd__pick) .mcd__label { width:32px; }
+    .mcd__row.mcd__pick .mcd__label { width:auto; }
+    button:focus-visible { outline:2px solid var(--em-c-accent); outline-offset:-3px; }
+  }
+  .mc-panel__item, .mc-panel__tools button {
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    font:510 15px/1.26 var(--em-font); text-align:left; color:inherit;
+    cursor:pointer; padding:6px 12px; margin:0; width:100%; min-height:44px;
+    background:none; border:none; overflow-wrap:anywhere; border-radius:12px;
+    app-mail-icon { color:var(--em-c-accent-deep); flex:none; }
+    &[aria-pressed=true] { color:var(--em-c-accent-deep); font-weight:650; }
+    &:active { background:var(--em-c-accent-soft); }
+  }
+  .mc__go[data-go=finish] { background:var(--em-c-accent-soft); color:var(--em-c-accent-deep); }
+  .mc-panel__tools {
+    display:grid; grid-template-columns:repeat(auto-fit,minmax(min(126px,100%),1fr));
+    button { justify-content:flex-start; font-size:14px; padding-inline:9px; }
+  }
+  &.mc-editing {
+    .mc__write { min-height:44px; }
+    .mc__write > .mc__text { min-height:44px; max-height:100%; }
+    .mc__field { overflow-y:auto; overscroll-behavior:contain; scroll-padding-block:6px; }
+  }
+  /* Leave the visible upper edge fixed in the short window too. The inset
+     shows beside the text, with no second layer above the draft. */
+  &:not(.mc-tall,.is-sheet) {
+    --mini-h:min(var(--mc-room,260px),max(120px,calc(var(--mf-vvh,100dvh) - 150px)),162px);
+    .mc__field { height:var(--mini-h); min-height:0; max-height:var(--mini-h); overflow-y:auto; }
+    .mc__write { flex:1 1 auto; }
+    .mc__write .mc__text { flex:1 1 auto; min-height:44px; max-height:100%; transition:none; }
+    .mc-panel { position:absolute; inset:0 auto 4px 0; width:45%; max-height:none; z-index:1; }
+    .mc-panel ~ :not(.mc__fold) { margin-left:calc(45% + 6px); }
+  }
+  /* A subject, the attachment button and Close share the uppermost row.
+     Leave the two address controls at the same height as their own buttons. */
+  &.is-sheet:has(> app-writer-sheet) {
+    --ws-cap:max(8px,var(--safe-t));
+    .ws__scrim { background:var(--mail-reading); }
+    grid-template-rows:var(--ws-cap) auto auto minmax(0,1fr);
+    row-gap:0;
+    .ws__head { padding-right:52px; }
+    .ws__subj { padding-inline:7px; }
+    .mc__writer-head { padding-right:0; }
+    > .mc__plus { grid-area:2/1; position:relative; inset:auto; place-self:center end; margin-top:6px; }
+    > .mc__field { min-height:0; max-height:none; align-self:stretch; }
+    .mc__write { flex:1 1 auto; }
+    .mc__write .mc__text { flex:1 1 auto; min-height:44px; max-height:100%; }
+    .mc__from { max-width:55%; }
+    .mc__addresses { justify-content:flex-end; }
+  }
+  @media (prefers-reduced-motion:no-preference) {
+    .mc-panel { animation:mc-show .16s ease-out; }
+  }
+  @media (prefers-reduced-motion:reduce) { .mc__plus app-mail-icon { transition:none; } }
+}
+/* Keep the sender address legible even beside a long contact name. */
+:root app-mail-app[data-layout=duo-side]:not(.mail--desk,[data-hosted]) app-chat-composer.mc.mc-duo.is-writer .mc__writer-head {
+  .mc__from { flex:0 1 auto; max-width:39%; }
+  .mc__conversation { flex:1 1 16%; }
+  .mc__addresses { flex:1 1 25%; }
+}
+/* On the inner display the system clock extends over the first row
+   of choices when the keyboard is up. Keep those controls clear too. */
+:root app-mail-app[data-layout=duo-side] app-chat-composer.mc.mc-duo.mc-tall {
+  .mc-panel { margin-right:max(4px,var(--editor-safe)); }
+  .mc__text { padding-right:max(var(--editor-safe),var(--mc-in) + 8px); }
+}
+@keyframes mc-show { from { opacity:0; transform:translateY(-3px); } }

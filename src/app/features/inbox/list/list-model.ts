@@ -1,6 +1,7 @@
 import { splitClosing } from '../data/mail-closing';
 import { badge } from './mail-priority';
-import type { ChatFilter, ChatHit, ChatKey, ChatPending, ChatRow } from '../../../core/api/chat-api';
+import { handledMark } from './handled';
+import type { ChatHit, ChatKey, ChatPending, ChatRow } from '../../../core/api/chat-api';
 import { initials, markWords, snippetAfterSubject } from '../inbox-model';
 import { greetingEnd, signOffAt } from '../mail-words';
 import { brusselsClock, chatTime, reminderWords } from '../ui/mail-kit';
@@ -56,8 +57,8 @@ export interface RowView {
   current: boolean;
   /** The row right above the open one: its hairline gives way to the tint (no :has() in the stylesheet). */
   beforeCurrent: boolean;
-  /** "Afgehandeld" where the list holds the others too (search, beside its open chat). */
-  archivedWord: string;
+  /** The shared check in the list and the accessible name of the row. */
+  handled: ReturnType<typeof handledMark>;
   /** The row's one accessible name. */
   label: string;
 }
@@ -72,8 +73,6 @@ export interface ListEnv {
   clean: boolean;
   /** The Meldingen screen: subject and first words, neutral marks. */
   notices: boolean;
-  /** The view on screen: a handled chat says so outside Afgehandeld. */
-  filter: ChatFilter;
   /** The address of the list without its chat ("/mail?toon=ster&"): a row's link adds its chat. */
   hrefBase: string;
   /** The signed-in user's first name: our own mail's preview ends without it ("In bijlage onze offerte. Emre"). */
@@ -224,7 +223,7 @@ interface RowBase {
   notice: boolean;
   countText: string;
   reminder: string;
-  archivedWord: string;
+  handled: ReturnType<typeof handledMark>;
 }
 
 /** How long someone's mail may wait before its row says so. */
@@ -254,7 +253,7 @@ function baseOf(row: ChatRow, env: ListEnv): RowBase {
     notice: env.notices && notice,
     countText: row.unread > 0 ? (row.unread > 99 ? '99+' : String(row.unread)) : '',
     reminder: reminderWords(row.reminderOn, env.today) ?? '',
-    archivedWord: row.archived && env.filter !== 'ARCHIVED' ? 'Afgehandeld' : '',
+    handled: handledMark(row),
   };
 }
 
@@ -328,14 +327,14 @@ function viewOf(row: ChatRow, base: RowBase, extra: RowOverlay, href: string, po
   if (row.pinned) parts.push('vastgemaakt');
   if (row.unread > 0) parts.push(row.unread === 1 ? '1 ongelezen' : `${row.unread} ongelezen`);
   if (base.time) parts.push(base.time);
-  if (base.archivedWord) parts.push(base.archivedWord);
+  if (base.handled) parts.push(base.handled.description);
   const said = `${LEAD_WORDS[lead]}${base.subject ? `${base.subject}. ` : ''}${preview}`.trim();
   if (said) parts.push(said);
   if (!base.countText && base.reminder) parts.push(`herinnering ${base.reminder}`);
   return {
     key: row.key, href, name: base.name, initials: base.initials, hue: base.hue, square: base.square, plain: base.plain, glyph: base.glyph,
     time: base.time, timeTone: base.timeTone, lead, preview, topic, badge:tag, subject: base.subject, notice: base.notice, unread: row.unread, countText: base.countText, pop,
-    reminder: base.reminder, pinned: !!row.pinned, current: extra.current, beforeCurrent: extra.beforeCurrent, archivedWord: base.archivedWord, label: parts.join(', '),
+    reminder: base.reminder, pinned: !!row.pinned, current: extra.current, beforeCurrent: extra.beforeCurrent, handled: base.handled, label: parts.join(', '),
   };
 }
 
@@ -394,6 +393,6 @@ export function hitViews(hits: readonly ChatHit[], words: string, nowMs: number,
  */
 export function sameRow(a: ChatRow, b: ChatRow): boolean {
   if (a === b) return true;
-  if (a.key !== b.key || a.lastMessageAt !== b.lastMessageAt || a.unread !== b.unread || a.archived !== b.archived || a.toAnswer !== b.toAnswer) return false;
+  if (a.key !== b.key || a.lastMessageAt !== b.lastMessageAt || a.unread !== b.unread || a.archived !== b.archived || a.handledByName !== b.handledByName || a.toAnswer !== b.toAnswer) return false;
   return JSON.stringify(a) === JSON.stringify(b);
 }

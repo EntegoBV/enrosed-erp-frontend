@@ -82,6 +82,8 @@ export interface ChatRow {
   toAnswer: boolean;
   /** Afgehandeld: handled by someone and nothing came in since. */
   archived: boolean;
+  /** Display name of the colleague who handled the chat, absent on old servers. */
+  handledByName?: string | null;
   starred: boolean;
   hasAttachments: boolean;
   /** yyyy-MM-dd: the earliest day a waiting conversation of this chat comes back ("Herinner mij"); null without one. */

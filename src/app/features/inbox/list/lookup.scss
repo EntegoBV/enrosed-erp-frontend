@@ -138,12 +138,7 @@ app-mail-app .ml-quick-glyph { display:none; }
     }
     .ml-head__row > .mu-disc { color:var(--em-c-ink);padding:0; }
     .ml-head__row > .ml-inline-action[aria-haspopup=dialog] { color:var(--em-c-accent-deep); }
-    .ml-split { order:4; }
-    .ml-split span { display:none; }
-    .ml-split .mi { width:22px;height:22px; }
     @container (max-width:342px) {
-      .ml-head__row:has(.ml-split) {gap:3px;padding-inline:5px;}
-      .ml-head__row:has(.ml-split) .ml-quick-glyph { width:42px;height:42px;padding:9px; }
       .ml-quick {gap:5px;}
     }
     @container (max-width:296px) {
@@ -174,8 +169,7 @@ app-mail-app .ml-quick-glyph { display:none; }
   .ml-chipbar {display:flex;align-items:center;}
 }
 
-/* The cover's seven touch targets stay on the original grid. The two
-   tools and destinations share the same glass as the open chat rail. */
+/* The folded grid has a filter, four destinations and New mail. */
 :root[data-duo-closed][data-side-strip=right] app-mail-app[data-layout=stack][data-front=list][data-tabs=show]:not(.mail--desk,[data-hosted],.is-kb):has(.mn__inbox-tools) {
   app-mail-nav .mn {
     isolation:isolate;
@@ -186,12 +180,8 @@ app-mail-app .ml-quick-glyph { display:none; }
       border:1px solid var(--em-c-hairline-strong);border-radius:29px;pointer-events:none;
       -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
     }
-    &::before {grid-row:1 / 3;}
-    &::after {grid-row:3 / -2;}
-    @media (max-height:651px) {
-      &::before {grid-row:1 / 2;}
-      &::after {grid-row:2 / -2;}
-    }
+    &::before {grid-row:1 / 2;}
+    &::after {grid-row:2 / -2;}
     .mn__item.is-on {background:color-mix(in srgb,var(--em-c-ink) 9%,transparent);border-radius:22px;width:58px;}
   }
 }
